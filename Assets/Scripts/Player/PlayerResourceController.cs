@@ -153,7 +153,7 @@ public class PlayerResourceController : NetworkBehaviour, IPlayerResource
 		// スタン中は自然回復せず、待機時間も進めません。
 		// スタン直前の経過時間を維持し、解除後に残り時間から再開します。
 		if (m_PlayerController != null &&
-			m_PlayerController.CurrentState == PlayerController.EPlayerState.Stunned)
+			m_PlayerController.IsStunned)
 		{
 			SetDebugRegenerating(false);
 			return;
@@ -195,7 +195,7 @@ public class PlayerResourceController : NetworkBehaviour, IPlayerResource
 			(m_AimGuide != null && m_AimGuide.IsTakingOff) ||
 			(m_ElectricAction != null && m_ElectricAction.IsCharging) ||
 			(m_PlayerController != null &&
-			m_PlayerController.CurrentState == PlayerController.EPlayerState.ChargingSubAction);
+			m_PlayerController.IsChargingSubAction);
 	}
 
 	/// <summary>移動距離に応じた消費量を求め、1回分の消費上限を適用します。</summary>

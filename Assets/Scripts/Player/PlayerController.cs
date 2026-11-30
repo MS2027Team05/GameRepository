@@ -1,4 +1,4 @@
-
+﻿
 using System;
 using System.Collections;
 using Unity.Netcode;
@@ -26,6 +26,10 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	[Header("新アクションフロー設定")]
 	[Tooltip("L1の短押しと長押しを区別する時間です(秒)。0以下ではコード側の代替値を使用します。")]
 	[SerializeField] private float m_ShortTapMaxDuration;
+
+	[Header("飛行中デバッグ/検証設定")]
+	[Tooltip("オンにすると、サブアクション長押し(チャージ)中は飛行中のWASD着地点シフトを無効化します。")]
+	[SerializeField] private bool m_DisableAirShiftDuringSubActionCharge;
 
 	/// <summary>
 	/// 現在の入力デバイスと行動状態に応じた操作補助UIコンポーネント
@@ -68,16 +72,11 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 	private PlayerChargeProgress m_ChargeProgressUI;
 
-	// プレイヤーの内部状態
-	public enum EPlayerState
-	{
-		Idle,
-		Falling,
-		Stunned,
-		ChargingSubAction
-	}
-
-	public EPlayerState CurrentState { get; private set; } = EPlayerState.Idle;
+	// プレイヤーの各状態(直交する軸ごとに管理し、同時成立時の上書きを防止する)
+	public bool IsFalling => m_GravityMover != null && m_GravityMover.IsFalling;
+	public bool IsChargingSubAction => m_IsSubActionHeld && !m_IsPassModeTapHeld;
+	public bool IsStunned => m_IsStunned;
+	public bool IsIdle => !IsFalling && !IsChargingSubAction && !IsStunned;
 	public bool IsMatchActionEnabled => m_IsMatchActionEnabled;
 
 	/// <summary>
@@ -89,6 +88,10 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 	// 今回の移動中に空中再移動(旧: 移動中エイム)を使用したか
 	private bool m_UsedAimMove;
+	// 飛行開始から着地完了までのセッション中か(GravityMoverの停止後も着地後処理の1回保証に使用)
+	private bool m_IsFlightActive;
+	// スタン状態中か
+	private bool m_IsStunned;
 
 	// 試合進行によるアクション許可フラグ(カウントダウン中・演出中はfalse)
 	private bool m_IsMatchActionEnabled = true;
@@ -225,12 +228,13 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 	private void HandleLanded()
 	{
-		if (CurrentState == EPlayerState.Falling)
+		if (m_IsFlightActive)
 		{
-			CurrentState = EPlayerState.Idle;
+			m_IsFlightActive = false;
 			m_IsMoveActionHeld = false;
 			m_IsMoveActionPending = false;
 			m_AnimationController?.PlaySpecialMoveLanding();
+			DeactivateMovingEffect();
 		}
 
 		m_AimGuide?.EndLandingTracking();
@@ -288,29 +292,29 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		UpdatePendingMoveAction();
 
 		// 飛行中は移動中エフェクトの始点と終点を現在の座標に更新
-		if (CurrentState == EPlayerState.Falling && m_AimGuide != null)
+		if (m_IsFlightActive && IsFalling && !IsStunned && m_AimGuide != null)
 		{
 			UpdateMovingEffectPositions(m_AimGuide.TargetLandingPoint);
 		}
 
+		// 接地状態のまま飛行セッションが継続していた場合は着地処理を補完する
+		if (m_IsFlightActive &&
+			m_GroundDetector != null &&
+			m_GroundDetector.IsGrounded &&
+			!IsFalling)
+		{
+			HandleLanded();
+		}
+
 		// 飛行中に電撃受けていたら着地したときにスタン
-		if (CurrentState == EPlayerState.Idle && m_IsStunnedOnFlying)
+		if (!IsFalling && !m_IsFlightActive && !IsStunned && m_IsStunnedOnFlying)
 		{
 			m_StunCoroutine = StartCoroutine(StunRoutine(m_StunDuration));
 			m_IsStunnedOnFlying = false;
 		}
 
-		// 着地した場合、EPlayerStateをIdleに戻してエフェクト非表示
-		if (CurrentState == EPlayerState.Falling &&
-			m_GroundDetector != null &&
-			m_GroundDetector.IsGrounded &&
-			(m_GravityMover == null || !m_GravityMover.IsFalling))
-		{
-			HandleLanded();
-		}
-
-		// 通常状態のとき、移動中エフェクトを非表示にする
-		if (CurrentState == EPlayerState.Idle)
+		// 非飛行時は移動中エフェクトを非表示にする
+		if (!m_IsFlightActive && !IsFalling)
 		{
 			DeactivateMovingEffect();
 		}
@@ -323,7 +327,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		{
 			bool suppressSurfaceMove =
 				!m_IsMatchActionEnabled ||
-				CurrentState == EPlayerState.Stunned ||
+				IsStunned ||
 				(m_AimGuide != null && m_AimGuide.IsTakingOff);
 
 			Vector2 moveInput = suppressSurfaceMove
@@ -347,9 +351,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			return;
 		}
 
-		bool isGroundedLocomotionState =
-			CurrentState == EPlayerState.Idle ||
-			(CurrentState == EPlayerState.ChargingSubAction && (m_GravityMover == null || !m_GravityMover.IsFalling));
+		bool isGroundedLocomotionState = !IsFalling && !IsStunned;
 
 		// 地上待機・歩行中は接地検知および地上移動物理処理を実行(予備浮上中は除外)
 		if (isGroundedLocomotionState && (m_AimGuide == null || !m_AimGuide.IsTakingOff))
@@ -369,7 +371,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	{
 		if (m_AimGuide != null)
 		{
-			bool canShowReticle = m_IsMatchActionEnabled && CurrentState != EPlayerState.Stunned;
+			bool canShowReticle = m_IsMatchActionEnabled && !IsStunned;
 			m_AimGuide.SetConstantReticleActive(canShowReticle);
 
 			if (canShowReticle && !m_AimGuide.IsTakingOff)
@@ -382,9 +384,11 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		UpdateActionHelpUI();
 
 		// 飛行中の空中WASD操作による着地点マーカーのシフト更新
-		if (CurrentState == EPlayerState.Falling &&
-			m_GravityMover != null &&
-			m_GravityMover.IsFalling &&
+		// 検証用フラグ(m_DisableAirShiftDuringSubActionCharge)が有効な場合はサブアクション長押し中のシフトを無効化する
+		bool isAirShiftBlockedByCharge = m_DisableAirShiftDuringSubActionCharge && IsChargingSubAction;
+		if (IsFalling &&
+			!IsStunned &&
+			!isAirShiftBlockedByCharge &&
 			m_AimGuide != null &&
 			m_InputReceiver != null &&
 			m_IsMatchActionEnabled)
@@ -419,7 +423,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		}
 
 		if (!m_IsMatchActionEnabled ||
-			CurrentState == EPlayerState.Stunned)
+			IsStunned)
 		{
 			CancelActiveSubAction();
 			return;
@@ -492,13 +496,13 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	/// </summary>
 	private bool ExecuteMoveAction(Vector3 aimDirection)
 	{
-		if (!m_IsMatchActionEnabled || CurrentState == EPlayerState.Stunned)
+		if (!m_IsMatchActionEnabled || IsStunned)
 		{
 			return false;
 		}
 
 		// L1長押しチャージ中のR1入力はキャンセル専用として消費し、移動を発火させない
-		if (m_IsSubActionHeld || CurrentState == EPlayerState.ChargingSubAction)
+		if (m_IsSubActionHeld || IsChargingSubAction)
 		{
 			CancelActiveSubAction();
 			return false;
@@ -621,7 +625,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	/// </summary>
 	private void CompleteGroundTakeoff(Vector3 targetPoint, Vector3 targetNormal, float moveCost)
 	{
-		if (!m_IsMatchActionEnabled || CurrentState == EPlayerState.Stunned ||
+		if (!m_IsMatchActionEnabled || IsStunned ||
 			m_GravityMover == null || m_AimGuide == null ||
 			(m_PlayerResource != null && !m_PlayerResource.CanAfford(moveCost)))
 		{
@@ -666,14 +670,14 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	private void HandleMoveActionPressed()
 	{
 		if (!m_IsMatchActionEnabled ||
-			CurrentState == EPlayerState.Stunned)
+			IsStunned)
 		{
 			return;
 		}
 
 		// L1チャージ中のR1入力はキャンセル専用
 		if (m_IsSubActionHeld ||
-			CurrentState == EPlayerState.ChargingSubAction)
+			IsChargingSubAction)
 		{
 			CancelActiveSubAction();
 			return;
@@ -703,14 +707,14 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		m_IsMoveActionHeld = false;
 
 		if (!m_IsMatchActionEnabled ||
-			CurrentState == EPlayerState.Stunned)
+			IsStunned)
 		{
 			m_AnimationController?.CancelSpecialMoveAnimation();
 			return;
 		}
 
 		if (m_IsSubActionHeld ||
-			CurrentState == EPlayerState.ChargingSubAction)
+			IsChargingSubAction)
 		{
 			m_AnimationController?.CancelSpecialMoveAnimation();
 			return;
@@ -724,7 +728,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	private void UpdatePendingMoveAction()
 	{
 		if (!m_IsMoveActionPending) return;
-		if (!m_IsMatchActionEnabled || CurrentState == EPlayerState.Stunned || m_IsSubActionHeld)
+		if (!m_IsMatchActionEnabled || IsStunned || m_IsSubActionHeld)
 		{
 			CancelPendingMoveAction();
 			return;
@@ -754,7 +758,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 	private void CompleteFallStart(Vector3 targetPoint, Vector3 targetNormal)
 	{
-		CurrentState = EPlayerState.Falling;
+		m_IsFlightActive = true;
 		ActivateMovingEffect(targetPoint);
 		m_AimGuide?.BeginLandingTracking(targetPoint, targetNormal);
 		m_CameraEffect?.PlayFallEffect();
@@ -860,6 +864,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 	private void CancelAllActiveActionsAndEffects()
 	{
+		m_IsFlightActive = false;
 		CancelPendingMoveAction(false);
 
 		if (m_IsPassModeActive)
@@ -880,7 +885,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	private void HandleSubActionStarted()
 	{
 		if (!m_IsMatchActionEnabled ||
-			CurrentState == EPlayerState.Stunned ||
+			IsStunned ||
 			(m_AimGuide != null && m_AimGuide.IsTakingOff))
 		{
 			return;
@@ -911,7 +916,6 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			m_IsChargingElectric = false;
 			m_HasStartedPassCharge = false;
 			m_SubActionHoldTimer = 0.0f;
-			CurrentState = EPlayerState.ChargingSubAction;
 			return;
 		}
 
@@ -930,7 +934,6 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		m_IsChargingElectric = true;
 		m_HasStartedPassCharge = false;
 		m_SubActionHoldTimer = 0.0f;
-		CurrentState = EPlayerState.ChargingSubAction;
 
 		m_LockOnProvider?.SetSearchMode(ELockOnSearchMode.NonBallHolder);
 		m_ElectricAction?.BeginCharge();
@@ -969,8 +972,6 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		m_SubActionHoldTimer = 0.0f;
 
 		m_LastLoggedPassTarget = null;
-
-		RestoreStateAfterSubAction();
 
 		// 電撃アクション
 		if (wasChargingElectric)
@@ -1065,8 +1066,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	/// </summary>
 	private void CancelActiveSubAction()
 	{
-		if (!m_IsSubActionHeld &&
-			CurrentState != EPlayerState.ChargingSubAction)
+		if (!m_IsSubActionHeld)
 		{
 			return;
 		}
@@ -1082,8 +1082,6 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 		m_LockOnProvider?.SetSearchMode(
 			ELockOnSearchMode.None);
-
-		RestoreStateAfterSubAction();
 
 		UpdateActionHelpUI();
 	}
@@ -1118,21 +1116,6 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			$"[PassMode] ロックオン成功！ 対象：{target.name} / 種類：{m_LockOnProvider.CurrentTargetType}",
 			this
 		);
-	}
-
-	/// <summary>
-	/// サブアクション終了・キャンセル後に地上(Idle)または飛行中(Falling)へステートを戻します。
-	/// </summary>
-	private void RestoreStateAfterSubAction()
-	{
-		if (CurrentState == EPlayerState.Stunned)
-		{
-			return;
-		}
-
-		CurrentState = (m_GravityMover != null && m_GravityMover.IsFalling)
-			? EPlayerState.Falling
-			: EPlayerState.Idle;
 	}
 
 	/// <summary>
@@ -1251,8 +1234,8 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	private void HandleViewReset()
 	{
 		// [デバッグ用]
-		// 現在のEPlayerStateの状態を確認
-		Debug.Log($"[ViewReset] 現在のEPlayerState: {CurrentState}");
+		// 現在の各状態を確認
+		Debug.Log($"[ViewReset] 現在の状態 IsFalling={IsFalling}, IsChargingSubAction={IsChargingSubAction}, IsStunned={IsStunned}");
 
 		// GravityMoverがなければ処理しない
 		if (m_GravityMover == null)
@@ -1260,28 +1243,16 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			return;
 		}
 
-		// Idle状態は通常どおりリセット可能
-		if (CurrentState == EPlayerState.Idle)
+		// スタン中またはサブアクションチャージ中はリセットしない
+		if (IsStunned || IsChargingSubAction)
 		{
-			// Idle状態でも、実際に接地しているか確認
-			if (m_GroundDetector == null || !m_GroundDetector.IsGrounded)
-			{
-				Debug.Log("[ViewReset] 未接地のためリセットを中止しました。");
-				return;
-			}
+			return;
 		}
-		// Falling状態は、接地していて移動も終了している場合のみ許可
-		else if (CurrentState == EPlayerState.Falling)
+
+		// 飛行中または未接地の場合はリセットしない
+		if (IsFalling || m_GroundDetector == null || !m_GroundDetector.IsGrounded)
 		{
-			if (m_GravityMover.IsFalling || m_GroundDetector == null || !m_GroundDetector.IsGrounded)
-			{
-				Debug.Log("[ViewReset] 移動中または未接地のためリセットを中止しました。");
-				return;
-			}
-		}
-		// Aiming・Stunned状態ではリセットしない
-		else
-		{
+			Debug.Log("[ViewReset] 移動中または未接地のためリセットを中止しました。");
 			return;
 		}
 
@@ -1382,7 +1353,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			m_GravityMover?.StopFalling();
 			m_SurfaceMover?.SetMoveInput(Vector2.zero, transform);
 		}
-		m_AimGuide?.SetConstantReticleActive(actionEnabled && CurrentState != EPlayerState.Stunned);
+		m_AimGuide?.SetConstantReticleActive(actionEnabled && !IsStunned);
 		if (m_MatchRigidbody != null)
 		{
 			if (!m_MatchRigidbody.isKinematic)
@@ -1441,7 +1412,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		{
 			m_NetworkTransform.Teleport(position, rotation, transform.localScale);
 		}
-		CurrentState = EPlayerState.Idle;
+		m_IsStunned = false;
 		m_UsedAimMove = false;
 		m_SurfaceMover?.ResetMovement();
 		m_GroundDetector?.DetectGround(Vector3.zero, 0f);
@@ -1461,7 +1432,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	{
 		// サブアクション中にボール状態が変化した場合はチャージをキャンセルした上で速度補正を更新する
 		if (m_IsSubActionHeld ||
-			CurrentState == EPlayerState.ChargingSubAction)
+			IsChargingSubAction)
 		{
 			CancelActiveSubAction();
 		}
@@ -1482,7 +1453,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			StopCoroutine(m_StunCoroutine);
 		}
 
-		if (CurrentState == EPlayerState.Falling)
+		if (IsFalling || m_IsFlightActive)
 		{
 			m_IsStunnedOnFlying = true;
 			m_StunDuration = duration;
@@ -1497,7 +1468,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	{
 		CancelAllActiveActionsAndEffects();
 
-		CurrentState = EPlayerState.Stunned;
+		m_IsStunned = true;
 
 		// スタン中は常時レティクルを非表示
 		m_AimGuide?.SetConstantReticleActive(false);
@@ -1506,7 +1477,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 		yield return new WaitForSeconds(duration);
 
-		CurrentState = EPlayerState.Idle;
+		m_IsStunned = false;
 		m_StunCoroutine = null;
 
 		// 試合中であればレティクルを再表示
@@ -1564,7 +1535,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		bool canShow =
 			IsOwner &&
 			m_IsMatchActionEnabled &&
-			CurrentState != EPlayerState.Stunned;
+			!IsStunned;
 
 		bool hasBall = m_BallCarrier != null && m_BallCarrier.HasBall;
 		bool isPassChargeFull =

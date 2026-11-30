@@ -1338,6 +1338,7 @@ MonoBehaviour:
   m_InputReceiver: {fileID: 60831561983994870}
   m_CinemachineCameraTransform: {fileID: 5892072697104370858}
   m_ShortTapMaxDuration: 0
+  m_DisableAirShiftDuringSubActionCharge: 0
   m_ActionHelpUI: {fileID: 6206892268485690237}
   m_MovingEffect: {fileID: 392562595453950173}
   m_StartPoint: {fileID: 827173490743744242}

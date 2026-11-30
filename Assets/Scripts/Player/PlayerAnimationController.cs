@@ -74,7 +74,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 
 		bool shouldMove =
 			m_PlayerController.IsMatchActionEnabled &&
-			m_PlayerController.CurrentState == PlayerController.EPlayerState.Idle &&
+			m_PlayerController.IsIdle &&
 			m_SurfaceMover.CurrentPlaneSpeed > m_MoveSpeedThreshold;
 
 		// NetworkObjectとしてスポーンしていない単体テスト時は、Animatorのみ直接更新する。
