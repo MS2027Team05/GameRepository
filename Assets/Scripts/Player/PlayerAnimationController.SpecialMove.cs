@@ -44,6 +44,7 @@ public sealed partial class PlayerAnimationController
 	private static readonly int m_IdleHash = Animator.StringToHash("Base Layer.Idle");
 	private static readonly int m_IdleBallHash = Animator.StringToHash("Base Layer.Idle_Ball");
 	private static readonly int m_RunHash = Animator.StringToHash("Base Layer.Run");
+	private static readonly int m_RunBallHash = Animator.StringToHash("Base Layer.Run_Ball");
 
 	private readonly NetworkVariable<SpecialMoveAnimationState> m_SpecialMoveState = new NetworkVariable<SpecialMoveAnimationState>(
 		default,
@@ -233,8 +234,9 @@ public sealed partial class PlayerAnimationController
 
 	private int GetLocomotionStateHash()
 	{
-		if (IsMoving) return m_RunHash;
-		return m_BallCarrier != null && m_BallCarrier.HasBall ? m_IdleBallHash : m_IdleHash;
+		bool hasBall = m_BallCarrier != null && m_BallCarrier.HasBall;
+		if (IsMoving) return hasBall ? m_RunBallHash : m_RunHash;
+		return hasBall ? m_IdleBallHash : m_IdleHash;
 	}
 
 	private Animator GetActivePlayerAnimator()

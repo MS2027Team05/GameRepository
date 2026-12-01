@@ -193,3 +193,4 @@ GameRepository/
 - 共通の`ThrowAnimationSettings`が2つのクリップと手離れフレームを保持する。設定値は`Assets/Animation/ThrowAnimationSettings.asset`で調整する。発射直前に指定フレームの姿勢を評価し、既存の所持ジョイントを発射位置に使用する。
 - 投球中の体の向きは`IPlayerFacingSource`で移動方向から分離する。`PlayerController`が構え中のカメラ回転と解放時に固定した回転を提供し、`PlayerSurfaceMover`が接地面に沿う向き、`GravityMover`が空中の向きを適用する。回転は既存のプレイヤーTransform同期で他端末へ伝わる。
 - `PlayerController`の向き提供部分クラスが投球と特殊移動の構えを共通管理する。特殊移動はAim・Standby中にカメラ回転へ追従し、解放後のAim完了待ちは解放時の回転を保持する。移動開始・中断時は行動による向きの指定を解除する。
+- 通常移動は`IsMoving`と`HasBall`からIdle・Idle_Ball・Run・Run_Ballの4状態を選択する。走行中の所持変更、着地完了、男女モデルの切り替えでも同じ判定を用いる。
