@@ -47,6 +47,7 @@ public sealed partial class PlayerAnimationController
 	/// Ownerの投球が設定された手離れ位置に到達した際、一度だけ通知します。
 	/// </summary>
 	public event Action ThrowReleaseReached;
+	public bool IsThrowAiming => m_LocalThrowState.m_Phase == EThrowPhase.Set;
 	public bool IsThrowPlaying => m_LocalThrowState.m_Phase == EThrowPhase.Play &&
 		m_ThrowAnimationSettings != null && ThrowElapsed < m_ThrowAnimationSettings.PlayDuration;
 	private bool CanControlThrow => !IsSpawned || IsOwner;

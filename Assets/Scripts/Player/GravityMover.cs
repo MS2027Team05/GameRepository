@@ -34,6 +34,7 @@ public class GravityMover : NetworkBehaviour, IGravityMover
 	private Rigidbody m_Rigidbody;
 	private CapsuleCollider m_CapsuleCollider;
 	private PlayerGroundDetector m_GroundDetector;
+	private IPlayerFacingSource m_FacingSource;
 	private Vector3 m_CurrentDirection;
 	private float m_SpeedMultiplier = 1.0f;
 	private bool m_IsFalling;
@@ -60,6 +61,7 @@ public class GravityMover : NetworkBehaviour, IGravityMover
 		m_Rigidbody = GetComponent<Rigidbody>();
 		m_CapsuleCollider = GetComponent<CapsuleCollider>();
 		m_GroundDetector = GetComponent<PlayerGroundDetector>();
+		m_FacingSource = GetComponent<IPlayerFacingSource>();
 
 		if (m_Rigidbody != null)
 		{
@@ -245,6 +247,7 @@ public class GravityMover : NetworkBehaviour, IGravityMover
 
 		if (m_IsAimHovering)
 		{
+			ApplyActionFacingRotation();
 			return;
 		}
 
@@ -255,8 +258,21 @@ public class GravityMover : NetworkBehaviour, IGravityMover
 			//飛行中、現在の着地点へ向かって進行方向を調整する。
 			UpdateFallingDirection();
 			m_Rigidbody.linearVelocity = m_CurrentDirection * (speed * m_SpeedMultiplier);
-			UpdateFallingRotation();
+			if (!ApplyActionFacingRotation()) UpdateFallingRotation();
 		}
+		else if (m_GroundDetector == null || !m_GroundDetector.IsGrounded)
+		{
+			ApplyActionFacingRotation();
+		}
+	}
+
+	private bool ApplyActionFacingRotation()
+	{
+		if (m_Rigidbody == null || m_FacingSource == null ||
+			!m_FacingSource.TryGetFacingRotation(out Quaternion rotation)) return false;
+		// 空中の体の向きだけを更新し、飛行速度・着地点・進行方向は変更しません。
+		m_Rigidbody.MoveRotation(rotation);
+		return true;
 	}
 
 	/// <summary>

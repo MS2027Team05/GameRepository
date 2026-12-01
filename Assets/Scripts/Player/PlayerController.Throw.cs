@@ -15,6 +15,7 @@ public partial class PlayerController
 
 	private PendingBallThrow m_PendingBallThrow;
 	private bool m_HasPendingBallThrow;
+	private Quaternion? m_ThrowFacingRotation;
 
 	private void InitializeBallThrow()
 	{
@@ -24,7 +25,8 @@ public partial class PlayerController
 	private void QueueBallThrow(GameObject homingTarget)
 	{
 		if (m_HasPendingBallThrow || m_BallCarrier == null || !m_BallCarrier.HasBall) return;
-		Vector3 direction = GetAimDirection();
+		Quaternion aimRotation = GetAimRotation();
+		Vector3 direction = aimRotation * Vector3.forward;
 		PendingBallThrow request = new PendingBallThrow
 		{
 			m_Direction = direction,
@@ -38,6 +40,7 @@ public partial class PlayerController
 		}
 		m_PendingBallThrow = request;
 		m_HasPendingBallThrow = true;
+		m_ThrowFacingRotation = aimRotation;
 		if (m_AnimationController == null || !m_AnimationController.BeginThrowPlay())
 		{
 			CancelPendingBallThrow();
@@ -48,6 +51,10 @@ public partial class PlayerController
 	private void UpdatePendingBallThrow()
 	{
 		if (m_HasPendingBallThrow && !CanReleasePendingBallThrow()) CancelPendingBallThrow();
+		if (!m_HasPendingBallThrow && (m_AnimationController == null || !m_AnimationController.IsThrowPlaying))
+		{
+			m_ThrowFacingRotation = null;
+		}
 	}
 
 	private bool CanReleasePendingBallThrow()
@@ -87,6 +94,7 @@ public partial class PlayerController
 	{
 		m_HasPendingBallThrow = false;
 		m_PendingBallThrow = default;
+		m_ThrowFacingRotation = null;
 		m_AnimationController?.CancelThrowAnimation();
 	}
 }

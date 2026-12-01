@@ -191,3 +191,5 @@ GameRepository/
 - `PlayerController`の投球部分クラスが、押下時の構え開始と解放時の発射予約を扱う。通常投げの照準と追尾パスの対象は解放時に保持し、`ThrowReleaseReached`で一度だけ既存のボール処理へ発射を要求する。所持喪失・行動禁止・スタン・復帰時は未発射の予約を破棄する。
 - `PlayerAnimationController`の投球部分クラスが、専用の`Throw Layer`で構えと投球を再生する。段階・開始時刻・更新番号をOwnerから同期し、男女切り替えにも現在の再生位置を反映する。終了時はレイヤーの重みを戻して、その時点の移動用アニメーションへ復帰する。
 - 共通の`ThrowAnimationSettings`が2つのクリップと手離れフレームを保持する。設定値は`Assets/Animation/ThrowAnimationSettings.asset`で調整する。発射直前に指定フレームの姿勢を評価し、既存の所持ジョイントを発射位置に使用する。
+- 投球中の体の向きは`IPlayerFacingSource`で移動方向から分離する。`PlayerController`が構え中のカメラ回転と解放時に固定した回転を提供し、`PlayerSurfaceMover`が接地面に沿う向き、`GravityMover`が空中の向きを適用する。回転は既存のプレイヤーTransform同期で他端末へ伝わる。
+- `PlayerController`の向き提供部分クラスが投球と特殊移動の構えを共通管理する。特殊移動はAim・Standby中にカメラ回転へ追従し、解放後のAim完了待ちは解放時の回転を保持する。移動開始・中断時は行動による向きの指定を解除する。

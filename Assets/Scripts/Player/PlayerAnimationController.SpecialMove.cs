@@ -54,6 +54,11 @@ public sealed partial class PlayerAnimationController
 	private bool[] m_TentacleAnimatorsWereActive;
 
 	/// <summary>
+	/// AimからStandbyまで、特殊移動の構えが継続しているかを取得します。
+	/// </summary>
+	public bool IsSpecialMoveAiming => m_LocalSpecialMoveState.m_Phase == ESpecialMoveAnimationPhase.Aim;
+
+	/// <summary>
 	/// Aimの完了後に解放待ちの移動を開始できるかを取得します。
 	/// </summary>
 	public bool IsSpecialMoveAimComplete

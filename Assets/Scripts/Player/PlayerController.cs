@@ -10,7 +10,7 @@ using UnityEngine.Serialization;
 /// プレイヤー全体の「状態管理(ステート)」と「各専門モジュールへの命令ルーティング」を担当するクラス。
 /// 自ら物理計算や描画は行わず、インターフェース経由で各モジュールに委託します。
 /// </summary>
-public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
+public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler, IPlayerFacingSource
 {
 	[Header("自端末専用オブジェクト")]
 	[FormerlySerializedAs("playerCameraObject")]
@@ -103,6 +103,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	// Aim終了前の解放を記録し、終了後に一度だけ移動を実行する。
 	private bool m_IsMoveActionPending;
 	private Vector3 m_ReleasedMoveAimDirection;
+	private Quaternion m_ReleasedMoveAimRotation;
 
 	private bool m_IsChargingElectric;
 	private bool m_HasStartedPassCharge;
@@ -723,7 +724,8 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			return;
 		}
 
-		m_ReleasedMoveAimDirection = GetAimDirection();
+		m_ReleasedMoveAimRotation = GetAimRotation();
+		m_ReleasedMoveAimDirection = m_ReleasedMoveAimRotation * Vector3.forward;
 		m_IsMoveActionPending = true;
 		UpdatePendingMoveAction();
 	}
@@ -1187,17 +1189,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	/// </summary>
 	private Vector3 GetAimDirection()
 	{
-		if (Camera.main != null)
-		{
-			return Camera.main.transform.forward;
-		}
-
-		if (m_PlayerCameraObject != null)
-		{
-			return m_PlayerCameraObject.transform.forward;
-		}
-
-		return transform.forward;
+		return GetAimRotation() * Vector3.forward;
 	}
 
 	// --- 旧フロー互換および状態遷移ロジック ---
@@ -1469,8 +1461,11 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 	public override void OnNetworkDespawn()
 	{
+		m_IsMoveActionHeld = false;
+		m_IsMoveActionPending = false;
 		m_HasPendingBallThrow = false;
 		m_PendingBallThrow = default;
+		m_ThrowFacingRotation = null;
 		if (!IsOwner)
 		{
 			m_NetIsMovingEffectActive.OnValueChanged -= HandleNetMovingEffectActiveChanged;
