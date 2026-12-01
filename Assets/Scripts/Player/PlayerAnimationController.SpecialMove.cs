@@ -92,7 +92,7 @@ public sealed partial class PlayerAnimationController
 	}
 
 	/// <summary>
-	/// 予備浮上または空中追加移動の開始時に両モデルのJumpを開始します。
+	/// 地上からの予備浮上開始時に両モデルのJumpを開始します。
 	/// </summary>
 	public void PlaySpecialMoveJump()
 	{
@@ -100,7 +100,7 @@ public sealed partial class PlayerAnimationController
 	}
 
 	/// <summary>
-	/// 予備浮上後にFallを開始し、空中追加移動の取り消し時には飛行表示へ戻します。
+	/// 予備浮上完了時・空中追加移動時にFallを開始し、取り消し時にも飛行表示へ戻します。
 	/// </summary>
 	public void PlaySpecialMoveFall()
 	{

@@ -579,7 +579,8 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			// 移動開始に成功したのでリソースを消費
 			m_PlayerResource?.TryConsume(airMoveCost);
 
-			m_AnimationController?.PlaySpecialMoveJump();
+			// 空中ではJumpを再生し直さず、Fallへ戻して移動を継続します。
+			m_AnimationController?.PlaySpecialMoveFall();
 			CompleteFallStart(airTargetPoint, airTargetNormal);
 
 			return true;
