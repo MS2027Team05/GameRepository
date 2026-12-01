@@ -185,3 +185,9 @@ GameRepository/
 - `Assets/Scripts/Player/PlayerController.cs`が移動ボタンの押下・解放予約・移動成立・着地を扱う。Aim途中の解放はAim完了まで保留する。地上ではInspectorに設定された高さ・時間で予備浮上し、浮上完了時にJumpを打ち切って、浮上完了位置からの飛行とFallを開始する。浮上中に中断した場合は飛行を開始しない。
 - `Assets/Scripts/Player/PlayerAnimationController.cs`と部分クラス`PlayerAnimationController.SpecialMove.cs`が通常移動と特殊移動の表示を分担する。特殊移動の段階・開始時刻・更新番号をOwnerから同期し、男女それぞれのプレイヤー・テンタクル用Animatorを配列で保持し、表示中モデルの同名動作を同時に開始する。モデル切り替え時は同期済みの段階と経過時間を再適用する。
 - `Assets/Animation/`のプレイヤー・テンタクル用Animatorが再生終了による遷移を管理する。Aim後はStandbyをループし、Jump後はプレイヤーがFall、テンタクルがIdleとなる。プレイヤーのLanding終了後は移動・ボール所持状態で通常状態に戻る。予備浮上の高さ・時間とカメラ補正は`PlayerAimGuide`が担当し、`IAimGuide.StartGroundTakeoff(Action)`の完了通知を飛行・Fallへの切り替え基準にする。
+
+### 投球アニメーションと手離れ発射
+
+- `PlayerController`の投球部分クラスが、押下時の構え開始と解放時の発射予約を扱う。通常投げの照準と追尾パスの対象は解放時に保持し、`ThrowReleaseReached`で一度だけ既存のボール処理へ発射を要求する。所持喪失・行動禁止・スタン・復帰時は未発射の予約を破棄する。
+- `PlayerAnimationController`の投球部分クラスが、専用の`Throw Layer`で構えと投球を再生する。段階・開始時刻・更新番号をOwnerから同期し、男女切り替えにも現在の再生位置を反映する。終了時はレイヤーの重みを戻して、その時点の移動用アニメーションへ復帰する。
+- 共通の`ThrowAnimationSettings`が2つのクリップと手離れフレームを保持する。設定値は`Assets/Animation/ThrowAnimationSettings.asset`で調整する。発射直前に指定フレームの姿勢を評価し、既存の所持ジョイントを発射位置に使用する。

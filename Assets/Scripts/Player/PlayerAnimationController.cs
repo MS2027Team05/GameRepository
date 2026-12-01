@@ -40,6 +40,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 	{
 		m_BallCarrier = GetComponent<IBallCarrier>();
 		InitializeSpecialMoveAnimation();
+		InitializeThrowAnimation();
 
 		if (m_SurfaceMover == null)
 		{
@@ -54,18 +55,21 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 
 	public override void OnNetworkSpawn()
 	{
+		m_ThrowState.OnValueChanged += HandleThrowChanged;
 		m_SpecialMoveState.OnValueChanged += HandleSpecialMoveChanged;
 		m_IsMoving.OnValueChanged += HandleMovingChanged;
 		m_RespawnVersion.OnValueChanged += HandleRespawnChanged;
 		ApplyMovingState(m_IsMoving.Value);
 		ApplyBallState();
 		ApplySpecialMoveState(m_SpecialMoveState.Value);
+		ApplyThrowState(m_ThrowState.Value);
 	}
 
 	private void Update()
 	{
 		// 所持情報は既存のボール同期から各端末へ反映されるため、所有者以外も更新する。
 		ApplyBallState();
+		UpdateThrowAnimation();
 
 		if (m_SurfaceMover == null || m_PlayerController == null)
 		{
@@ -96,6 +100,8 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 
 	public override void OnNetworkDespawn()
 	{
+		m_ThrowState.OnValueChanged -= HandleThrowChanged;
+		ResetLocalThrowAnimation();
 		m_SpecialMoveState.OnValueChanged -= HandleSpecialMoveChanged;
 		m_IsMoving.OnValueChanged -= HandleMovingChanged;
 		m_RespawnVersion.OnValueChanged -= HandleRespawnChanged;
@@ -106,6 +112,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 	/// </summary>
 	public void ResetForRespawn()
 	{
+		CancelThrowAnimation();
 		CancelSpecialMoveAnimation();
 		if (!IsSpawned)
 		{
@@ -125,6 +132,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 
 	private void ResetAnimators()
 	{
+		ResetLocalThrowAnimation();
 		if (m_TentacleAnimators != null)
 		{
 			foreach (Animator animator in m_TentacleAnimators)

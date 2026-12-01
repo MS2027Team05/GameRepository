@@ -1683,6 +1683,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerAnimationController
   ShowTopMostFoldoutHeaderGroup: 1
+  m_ThrowAnimationSettings: {fileID: 11400000, guid: e0a70f1f2c495ec46ad2da2bde2c7ed3, type: 2}
   m_Animators:
   - {fileID: 6264371105760102432}
   - {fileID: 4843181947419752757}

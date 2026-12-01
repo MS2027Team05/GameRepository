@@ -159,6 +159,7 @@ public sealed partial class PlayerAnimationController
 		ApplyBallState();
 		ApplySpecialMoveToActiveAnimators(m_Animators, m_SpecialMoveAnimatorWasActive, false, false);
 		ApplySpecialMoveToActiveAnimators(m_TentacleAnimators, m_TentacleAnimatorsWereActive, true, false);
+		ApplyThrowAnimationToActiveModels();
 	}
 
 	private void LateUpdate()
@@ -166,6 +167,7 @@ public sealed partial class PlayerAnimationController
 		// モデル切り替えで有効になったAnimatorにも、現在の段階と経過時間を反映します。
 		ApplySpecialMoveToActiveAnimators(m_Animators, m_SpecialMoveAnimatorWasActive, false, true);
 		ApplySpecialMoveToActiveAnimators(m_TentacleAnimators, m_TentacleAnimatorsWereActive, true, true);
+		UpdateThrowModelActivation();
 	}
 
 	private void ApplySpecialMoveToActiveAnimators(Animator[] animators, bool[] previouslyActive, bool isTentacle, bool onlyNewlyActive)
