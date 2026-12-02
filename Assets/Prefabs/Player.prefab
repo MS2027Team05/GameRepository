@@ -547,8 +547,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 1010, y: 590}
-  m_SizeDelta: {x: 675, y: 675}
+  m_AnchoredPosition: {x: 616, y: 368.5}
+  m_SizeDelta: {x: 398.12497, y: 398.12497}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &365736332269386701
 CanvasRenderer:
@@ -2787,7 +2787,7 @@ MonoBehaviour:
     FieldOfView: 60.000004
     OrthographicSize: 5
     NearClipPlane: 0.3
-    FarClipPlane: 1000
+    FarClipPlane: 1300
     Dutch: 0
     ModeOverride: 0
     PhysicalProperties:
