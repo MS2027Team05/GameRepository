@@ -141,27 +141,27 @@ public class SettingsPanelController : MonoBehaviour
 	// --- 将来的な設定項目のプレースホルダー/拡張ポイント ---
 
 	/// <summary>
-	/// マスター音量を変更します(将来的なAudioMixer連携用)。
+	/// マスター音量を変更します。
 	/// </summary>
 	public void SetMasterVolume(float volume)
 	{
-		// 将来実装: AudioMixerへの反映およびPlayerPrefs保存
+		SoundSystem.SoundMixerController.SetMaster(volume);
 	}
 
 	/// <summary>
-	/// BGM音量を変更します(将来的なAudioMixer連携用)。
+	/// BGM音量を変更します。
 	/// </summary>
 	public void SetBgmVolume(float volume)
 	{
-		// 将来実装: AudioMixerへの反映およびPlayerPrefs保存
+		SoundSystem.SoundMixerController.SetBgm(volume);
 	}
 
 	/// <summary>
-	/// SE音量を変更します(将来的なAudioMixer連携用)。
+	/// SE音量を変更します。
 	/// </summary>
 	public void SetSeVolume(float volume)
 	{
-		// 将来実装: AudioMixerへの反映およびPlayerPrefs保存
+		SoundSystem.SoundMixerController.SetSe(volume);
 	}
 
 	/// <summary>

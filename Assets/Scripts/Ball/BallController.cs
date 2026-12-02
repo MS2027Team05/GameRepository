@@ -1,4 +1,4 @@
-// BallController.cs
+﻿// BallController.cs
 using System;
 using System.Collections;
 using Unity.Netcode;
@@ -25,7 +25,7 @@ using UnityEngine;
 [RequireComponent(typeof(NetworkObject))]
 [RequireComponent(typeof(Rigidbody))]
 [RequireComponent(typeof(NetworkTransform))]
-public class BallController : NetworkBehaviour
+public partial class BallController : NetworkBehaviour
 {
 	[Header("ボールの当たり判定")]
 	[Tooltip("ボールの物理衝突とキャッチ判定に使用するColliderです。")]
@@ -683,6 +683,7 @@ public class BallController : NetworkBehaviour
 
 				// 新しい所持者の状態を設定
 				m_HasHolder.Value = true;
+				PlayBallSoundRpc(EGameSound.BallCatch);
 				m_IsShotInFlight.Value = false;
 
 				// 所持者の描画・PlayerBallCarrier状態はRefreshHolderAttachmentで更新します。
@@ -836,6 +837,7 @@ public class BallController : NetworkBehaviour
 		}
 
 		// 味方へのロックオンパス(useTransform=true)とそれ以外のシュート/投げを区別して通知します。
+		PlayBallSoundRpc(EGameSound.BallThrow);
 		BallThrownServer?.Invoke(previousHolderClientId, useTransform);
 
 		Debug.Log(
@@ -946,6 +948,7 @@ public class BallController : NetworkBehaviour
 		// BallPhysicsControllerへ、
 		// シュート開始を通知します。
 		OnShot?.Invoke();
+		PlayBallSoundRpc(EGameSound.BallThrow);
 		BallThrownServer?.Invoke(previousHolderClientId, false);
 
 		return true;

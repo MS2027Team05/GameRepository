@@ -163,6 +163,7 @@ public sealed partial class PlayerAnimationController
 
 	private void LateUpdate()
 	{
+		SampleFootsteps();
 		// モデル切り替えで有効になったAnimatorにも、現在の段階と経過時間を反映します。
 		ApplySpecialMoveToActiveAnimators(m_Animators, m_SpecialMoveAnimatorWasActive, false, true);
 		ApplySpecialMoveToActiveAnimators(m_TentacleAnimators, m_TentacleAnimatorsWereActive, true, true);

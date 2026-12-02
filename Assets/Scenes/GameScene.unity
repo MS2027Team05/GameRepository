@@ -14578,6 +14578,7 @@ GameObject:
   - component: {fileID: 1908607705}
   - component: {fileID: 1908607708}
   - component: {fileID: 1908607707}
+  - component: {fileID: 1908607709}
   m_Layer: 0
   m_Name: MatchManager
   m_TagString: Untagged
@@ -14638,6 +14639,23 @@ MonoBehaviour:
   m_ReplayPlayer: {fileID: 1908607707}
   m_ReplayTimeoutSeconds: 0
   m_LimitGoalScore: 1
+--- !u!114 &1908607709
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1908607703}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e58b683055a6caf419f2b492b1579ead, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::MatchSoundController
+  m_ManagerPrefab: {fileID: 8295218643295084348, guid: 6c36c897a5159b6479b04987cebb9fec, type: 3}
+  m_StartSound: {fileID: 11400000, guid: 186ce41b6bdf78942be6920405321dd0, type: 2}
+  m_GoalSound: {fileID: 11400000, guid: 196e23dc611d394499a1bdf2af102543, type: 2}
+  m_BallLoop: {fileID: 11400000, guid: e7b5e2f49f2ddaa4c9a3cf26522224fe, type: 2}
+  m_MatchMusic: {fileID: 11400000, guid: 6b55c0d64b5792d4ab43723d9a368c09, type: 2}
 --- !u!4 &1908607706
 Transform:
   m_ObjectHideFlags: 0

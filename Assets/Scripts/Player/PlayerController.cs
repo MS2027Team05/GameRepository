@@ -10,7 +10,7 @@ using UnityEngine.Serialization;
 /// プレイヤー全体の「状態管理(ステート)」と「各専門モジュールへの命令ルーティング」を担当するクラス。
 /// 自ら物理計算や描画は行わず、インターフェース経由で各モジュールに委託します。
 /// </summary>
-public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
+public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 {
 	[Header("自端末専用オブジェクト")]
 	[FormerlySerializedAs("playerCameraObject")]
@@ -233,6 +233,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			m_IsFlightActive = false;
 			m_IsMoveActionHeld = false;
 			m_IsMoveActionPending = false;
+			EmitMovementSound(EGameSound.Landing);
 			m_AnimationController?.PlaySpecialMoveLanding();
 			DeactivateMovingEffect();
 		}
@@ -289,6 +290,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			return;
 		}
 
+		UpdateActionAudio();
 		UpdatePendingMoveAction();
 
 		// 飛行中は移動中エフェクトの始点と終点を現在の座標に更新
@@ -549,6 +551,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			if (m_PlayerResource != null &&
 				!m_PlayerResource.CanAfford(airMoveCost))
 			{
+				GameSoundBank.Play(EGameSound.LowEnergy, transform);
 				return false;
 			}
 
@@ -603,6 +606,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 		if (m_PlayerResource != null && !m_PlayerResource.CanAfford(moveCost))
 		{
+			GameSoundBank.Play(EGameSound.LowEnergy, transform);
 			return false;
 		}
 
@@ -626,9 +630,15 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	private void CompleteGroundTakeoff(Vector3 targetPoint, Vector3 targetNormal, float moveCost)
 	{
 		if (!m_IsMatchActionEnabled || IsStunned ||
-			m_GravityMover == null || m_AimGuide == null ||
-			(m_PlayerResource != null && !m_PlayerResource.CanAfford(moveCost)))
+			m_GravityMover == null || m_AimGuide == null)
 		{
+			CancelGroundMoveAction();
+			return;
+		}
+
+		if (m_PlayerResource != null && !m_PlayerResource.CanAfford(moveCost))
+		{
+			GameSoundBank.Play(EGameSound.LowEnergy, transform);
 			CancelGroundMoveAction();
 			return;
 		}
@@ -722,6 +732,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 		m_ReleasedMoveAimDirection = GetAimDirection();
 		m_IsMoveActionPending = true;
+		UpdateActionAudio();
 		UpdatePendingMoveAction();
 	}
 
@@ -764,6 +775,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		m_CameraEffect?.PlayFallEffect();
 		if (IsOwner)
 		{
+			EmitMovementSound(EGameSound.SpecialMove);
 			OnLocalPlayerAirMoveStarted?.Invoke(OwnerClientId);
 		}
 	}
@@ -927,6 +939,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 		if (!m_PlayerResource.CanAfford(m_ElectricAction.RequiredCost))
 		{
+			GameSoundBank.Play(EGameSound.LowEnergy, transform);
 			return;
 		}
 
@@ -986,10 +999,15 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 				m_ElectricAction != null &&
 				m_ElectricAction.TryReleaseAndFire())
 			{
+				EmitMovementSound(EGameSound.Discharge);
 				m_PlayerResource.TryConsume(cost);
 			}
 			else
 			{
+				if (m_PlayerResource != null && m_ElectricAction != null && !m_PlayerResource.CanAfford(cost))
+				{
+					GameSoundBank.Play(EGameSound.LowEnergy, transform);
+				}
 				m_ElectricAction?.CancelCharge();
 			}
 
@@ -1281,6 +1299,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	[Rpc(SendTo.Owner)]
 	public void ApplyStunOwnerRpc(float duration)
 	{
+		EmitMovementSound(EGameSound.Stunned);
 		ApplyStun(duration);
 	}
 
@@ -1339,6 +1358,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	{
 		if (!IsOwner) return;
 		m_IsMatchActionEnabled = actionEnabled;
+		if (!actionEnabled) StopActionAudio();
 		m_InputReceiver?.SetInputAllowed(actionEnabled);
 
 		if (!actionEnabled)
@@ -1422,6 +1442,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		{
 			m_MatchRigidbody.isKinematic = true;
 		}
+		EmitMovementSound(EGameSound.Respawn);
 	}
 
 	/// <summary>
@@ -1489,6 +1510,7 @@ public class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 	public override void OnNetworkDespawn()
 	{
+		StopActionAudio();
 		if (!IsOwner)
 		{
 			m_NetIsMovingEffectActive.OnValueChanged -= HandleNetMovingEffectActiveChanged;

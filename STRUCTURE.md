@@ -5,9 +5,24 @@
 ## 全体アーキテクチャ・主要フロー
 
 ### 1. 試合進行・リスタート・得点演出
+
+- `GameScene` の `MatchSoundController` は `MatchManager` の同期済み試合状態と得点通知を購読し、各端末で開始音・得点音・ボール追従音・試合BGMを再生します。音源設定は `Assets/Audios/Data/` にあり、`Editor/MatchSoundClipImporter` が所定のWAVを先頭Clipへ割り当てます。
+- 試合のアクション音は `GameSoundBank` の対応表を経由します。歩行は所有端末で左右の足の接触開始を検出し、移動・着地と同じ通知経路で各端末へ届けます。ボールの接触と投球はサーバーで確定します。Mixerの出力先は各 `SoundCategory` に割り当てます。
+- Sound DebuggerのPlayer選択は、ホストから選択した開発端末だけに再生状態を問い合わせます。距離減衰を含む音量の推定と、素材待ちを含む直近のアクション履歴を表示します。
+- 得点クリップは試合中の単発音の時刻・設定・位置を保持します。`ReplayPlayer` がクリップに合わせて単発音を再生し、常時音をリプレイボールに追従させ、終了時に聴取視点を復元します。
 - **エントリーポイント**: `Game/MatchManager` がサーバー権限で試合状態 (`Waiting` / `PreparingRestart` / `Countdown` / `Playing` / `GoalCelebration` / `GoalReplay` / `Finished`)・制限時間・チーム得点・全端末のシーン読込完了待機およびデバッグ用時間/燃料無制限設定を統括します。
 - **スポーンとリスタート**: `Network/PlayerSpawner` が陣営別・配置番号別の自陣ゴール付近/中央付近スポーン地点 (`RedGoalSpawn` / `RedCenterSpawn` / `BlueGoalSpawn` / `BlueCenterSpawn`) を保持し、初期配置は両チーム自陣ゴール付近、得点後は得点側を自陣ゴール付近・失点側を中央付近へ `PlayerController.PrepareForRestart` で再配置します。Owner 側は `PlayerController.Respawn` による姿勢・カメラ・アニメーション初期化に加えて `IPlayerResource.ResetToFull` で燃料を100%へ戻し、完了応答後に `Countdown` へ遷移します。
 - **得点演出とHUD**: `MatchManager.TryAddGoalScore` で得点確定後に全端末へ通知し、各端末の `GoalController` が配置済み ParticleSystem を再生します。全端末での粒子消滅完了を受けて次フェーズへ移行し、`UI/MatchHudController` が同期状態に応じた得点メッセージやカウントダウンを表示します。
+
+**音声素材の置き場所**　効果音は `Assets/Audios/SE/` に以下の名前でWAVを置くと、同名のSoundDataへ自動で割り当てられます。
+
+| 用途 | WAVファイル名 (拡張子の前) |
+|---|---|
+| 長押し・ロック完了・電力不足 | ActionHold / LockComplete / LowEnergy |
+| 特殊移動・投球・放電 | SpecialMove / BallThrow / Discharge |
+| キャッチ・被スタン・歩行・着地・復帰 | BallCatch / Stunned / Footstep / Landing / Respawn |
+| ボール常時音・地形衝突・ゴール | BallLoop / BallImpact / Goal |
+| メニュー決定・試合開始 (得点後の再開も共用) | MenuClick / MatchStart |
 
 ### 2. ゴールリプレイ・戦績・統計
 - **リプレイ記録・再生**: `Game/Replay/ReplayRecorder` がクライアント側リングバッファへプレイヤーおよびボール (`BallController.VisualTransform`) の座標・状態を記録し、`MatchManager` の設定 (`AfterEveryGoal` / `AfterMatchBestGoal` / `Both`) に応じて `ReplayPlayer` が表示専用アクターとゴールカメラ視点で再生します。ベストゴール評価は `IGoalHighlightEvaluator` に分離しています。
@@ -49,6 +64,13 @@ GameRepository/
 │   ├── Resources/                   # 動的読み込み用アセット格納
 │   ├── Scenes/                      # 各画面・遷移用シーン格納
 │   ├── Scripts/                     # プロジェクト固有のC#スクリプト
+│   │   ├── Sound/                   # ゲームや通信から独立したサウンド基盤
+│   │   │   ├── Core/                # [EntryPoint] SoundManager.Playが発生元とSoundDataの設定から再生し、SoundHandleで個別停止
+│   │   │   ├── Data/                # 音のカテゴリ・再生位置・形式・寿命、空間設定、共通プール容量を管理
+│   │   │   ├── Playback/            # BgmPlayerが2曲のフェード切り替え、SePlayerが音ごとの上限と待ち時間を管理し、音源を再利用
+│   │   │   ├── Spatial/             # 端末ごとのListenerから壁を検出し、3D音源の遮蔽効果を制御
+│   │   │   ├── Mixer/               # 全体・BGM・SEの端末音量を保存し、再生時に適用
+│   │   │   └── Editor/              # SoundDataの分類をInspectorで編集し、Sound Debuggerで再生履歴・使用数を確認し、Sceneビューに音源と距離を表示
 │   │   ├── Ball/                    # ボール制御・物理・Surface・UI・場外復帰
 │   │   │   ├── BallController.cs            # [EntryPoint] ボール所持・奪取・シュート・復帰統括
 │   │   │   ├── BallHoldAttachment.cs        # 描画専用階層(VisualRoot)の所持ジョイント付け替え・復元

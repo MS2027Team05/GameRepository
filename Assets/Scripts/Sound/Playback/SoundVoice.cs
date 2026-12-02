@@ -1,0 +1,316 @@
+﻿using UnityEngine;
+
+using UnityEngine.SceneManagement;
+
+namespace SoundSystem
+{
+	/// <summary>1台のAudioSourceに設定を適用し、現在貸し出している1音を再生します。</summary>
+	/// <remarks>
+	/// 再生開始ごとに世代番号を更新します。終了時は今回使った設定を解除し、
+	/// 次に同じ音源で異なる素材を鳴らせる状態に戻します。
+	/// </remarks>
+	internal sealed class SoundVoice
+	{
+		private readonly AudioSource m_Source;
+		private readonly Transform m_Transform;
+		private readonly AnimationCurve m_DefaultRolloff;
+		private Vector3? m_WorldPosition;
+		private Transform m_Target;
+		private bool m_IsAttached;
+		private ESoundLifetime m_Lifetime;
+		private Scene m_OriginScene;
+		private double m_FadeStart;
+		private float m_FadeDuration;
+		private float m_StartVolume;
+		private float m_Envelope;
+		private float m_PitchSample;
+		private float? m_ReplayPitch;
+		private int m_Revision;
+		private bool m_Music;
+		private bool m_Configured;
+		private ESoundPosition m_PositionMode;
+		internal AudioSource Source => m_Source;
+		internal Transform FollowTarget => m_IsAttached ? m_Target : null;
+		private bool m_FadingOut;
+		private bool m_SilentBeyondMax;
+		private OcclusionProcessor m_Occlusion;
+		private static AudioListener m_Listener;
+		private static double m_NextListenerSearch;
+
+		internal SoundData Data { get; private set; }
+		internal ulong Generation { get; private set; }
+		internal bool InUse { get; private set; }
+
+		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+		private static void ResetListener()
+		{
+			m_Listener = null;
+			m_NextListenerSearch = 0d;
+		}
+
+		internal SoundVoice(Transform parent)
+		{
+			GameObject sourceObject = new GameObject("SoundVoice");
+			m_Transform = sourceObject.transform;
+			m_Transform.SetParent(parent, false);
+			m_Source = sourceObject.AddComponent<AudioSource>();
+			m_Source.playOnAwake = false;
+			m_DefaultRolloff = m_Source.GetCustomCurve(AudioSourceCurveType.CustomRolloff);
+		}
+
+		/// <summary>新しい貸し出しとして識別し、前回の停止指示が届かないようにします。</summary>
+		internal void BeginLease()
+		{
+			Generation++;
+			InUse = true;
+		}
+
+		/// <summary>開始位置と距離減衰を先に設定し、最初のフレームから指定した場所で鳴らします。</summary>
+		internal void Play(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null)
+		{
+			m_WorldPosition = position;
+			m_Target = target;
+			m_IsAttached = follow;
+			m_Lifetime = lifetime;
+			m_OriginScene = scene;
+			m_Configured = configured;
+			m_PositionMode = data.Position;
+			m_Music = music;
+			Data = data;
+			m_FadingOut = false;
+			m_FadeStart = AudioSettings.dspTime;
+			m_FadeDuration = data.FadeInDuration;
+			m_Envelope = m_FadeDuration > 0f ? 0f : 1f;
+			m_ReplayPitch = pitch;
+			m_Source.clip = clip != null ? clip : data.GetClip(Random.Range(0, data.ClipCount));
+			m_PitchSample = Random.value;
+			if (position.HasValue)
+			{
+				m_Transform.position = position.Value;
+			}
+			ApplySettings();
+			m_Source.outputAudioMixerGroup = data.OutputMixerGroup;
+			UpdateOcclusion();
+			m_Source.volume = CurrentVolume;
+			m_Source.Play();
+		}
+
+		private float CurrentVolume => OutsideSilentRange() ? 0f : Data.Volume * m_Envelope * (m_Occlusion != null ? m_Occlusion.Gain : 1f) * (Data.Category != null ? Data.Category.Gain : 1f) * SoundMixerController.GetGain(m_Music);
+
+		/// <summary>終点が無音のカーブでは、2D成分が混ざる設定でも最大距離の外へ音を通しません。</summary>
+		private bool OutsideSilentRange()
+		{
+			if (!m_SilentBeyondMax)
+			{
+				return false;
+			}
+			AudioListener listener = GetListener();
+			float radius = m_Source.maxDistance;
+			return listener == null || (m_Transform.position - listener.transform.position).sqrMagnitude >= radius * radius;
+		}
+
+		private static AudioListener GetListener()
+		{
+			if ((m_Listener == null || !m_Listener.isActiveAndEnabled) && Time.realtimeSinceStartupAsDouble >= m_NextListenerSearch)
+			{
+				m_NextListenerSearch = Time.realtimeSinceStartupAsDouble + 0.25;
+				m_Listener = null;
+				foreach (var listener in Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+				{
+					if (listener.isActiveAndEnabled)
+					{
+						m_Listener = listener;
+						break;
+					}
+				}
+			}
+			return m_Listener != null && m_Listener.isActiveAndEnabled ? m_Listener : null;
+		}
+
+		private void UpdateOcclusion()
+		{
+			if (!m_WorldPosition.HasValue || Data.SpatialSettings.OcclusionLayers == 0)
+			{
+				return;
+			}
+			AudioListener listener = GetListener();
+			if (listener == null)
+			{
+				m_Occlusion?.Clear();
+				return;
+			}
+			if (m_Occlusion == null)
+			{
+				m_Occlusion = m_Source.gameObject.AddComponent<OcclusionProcessor>();
+			}
+			m_Occlusion.Tick(Data.SpatialSettings, listener.transform.position);
+		}
+
+		/// <summary>選曲と再生時間を保ったまま、Inspectorで変更した値を現在の音源に適用します。</summary>
+		private void ApplySettings()
+		{
+			m_Revision = Data.Revision;
+			if (m_Configured)
+			{
+				m_Lifetime = Data.Lifetime;
+				if (Data.Position != m_PositionMode)
+				{
+					m_PositionMode = Data.Position;
+					m_IsAttached = m_PositionMode == ESoundPosition.Attached;
+					m_WorldPosition = m_PositionMode == ESoundPosition.TwoDimensional ? (Vector3?)null :
+						(m_Target != null ? m_Target.position : m_Transform.position);
+				}
+			}
+			if (!m_WorldPosition.HasValue || Data.SpatialSettings.OcclusionLayers == 0)
+			{
+				m_Occlusion?.Clear();
+			}
+			m_SilentBeyondMax = false;
+			if (m_WorldPosition.HasValue)
+			{
+				SoundSpatialSettings spatial = Data.SpatialSettings;
+				m_Source.maxDistance = spatial.MaxDistance;
+				m_Source.minDistance = spatial.MinDistance;
+				if (spatial.RolloffMode == AudioRolloffMode.Custom)
+				{
+					m_Source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, spatial.VolumeRolloff);
+					m_SilentBeyondMax = spatial.VolumeRolloff.Evaluate(1f) == 0f;
+				}
+				m_Source.rolloffMode = spatial.RolloffMode;
+				m_Source.spatialBlend = spatial.SpatialBlend;
+				m_Source.spread = spatial.Spread;
+				m_Source.dopplerLevel = spatial.DopplerLevel;
+				m_Source.reverbZoneMix = spatial.ReverbZoneMix;
+			}
+			else
+			{
+				m_Source.spatialBlend = 0f;
+			}
+			m_Source.pitch = m_ReplayPitch ?? Mathf.Lerp(Data.PitchRange.x, Data.PitchRange.y, m_PitchSample);
+			m_Source.priority = Data.Priority;
+			m_Source.loop = Data.Loop;
+		}
+
+		/// <summary>現在の音量から徐々に下げ、指定秒数が経過したら回収します。</summary>
+		internal void BeginFadeOut(float duration)
+		{
+			m_FadingOut = true;
+			m_FadeStart = AudioSettings.dspTime;
+			m_StartVolume = m_Envelope;
+			m_FadeDuration = duration;
+		}
+
+		/// <summary>移動後の座標に音源を合わせ、対象の消失または再生終了で返却が必要ならtrueを返します。</summary>
+		internal bool UpdatePositionAndCheckFinished()
+		{
+			if (!InUse)
+			{
+				return false;
+			}
+			if (Data.Revision != m_Revision)
+			{
+				m_Revision = Data.Revision;
+				bool spatial = m_Configured ? Data.Position != ESoundPosition.TwoDimensional : m_WorldPosition.HasValue;
+				if (Data.TryValidate(out _) && (!spatial || Data.TryValidateSpatial(out _)))
+				{
+					ApplySettings();
+				}
+			}
+			if (m_Lifetime == ESoundLifetime.Scene && !m_OriginScene.isLoaded)
+			{
+				return true;
+			}
+			if (m_IsAttached || m_Lifetime == ESoundLifetime.Target)
+			{
+				// 追従対象の子にすると、対象の破棄に巻き込まれてプールの音源も失われます。
+				if (m_Target == null || !m_Target.gameObject.activeInHierarchy)
+				{
+					if (m_Lifetime == ESoundLifetime.Target)
+					{
+						return true;
+					}
+					// 寿命が残る音は最後に聞こえた位置で鳴り続けます。
+					m_IsAttached = false;
+					m_Target = null;
+				}
+				else if (m_IsAttached)
+				{
+					m_WorldPosition = m_Target.position;
+				}
+			}
+			if (m_WorldPosition.HasValue)
+			{
+				m_Transform.position = m_WorldPosition.Value;
+			}
+			if (m_FadeDuration > 0f)
+			{
+				float progress = Mathf.Clamp01((float)((AudioSettings.dspTime - m_FadeStart) / m_FadeDuration));
+				m_Envelope = m_FadingOut ? Mathf.Lerp(m_StartVolume, 0f, progress) : progress;
+				if (progress >= 1f)
+				{
+					m_FadeDuration = 0f;
+					if (m_FadingOut)
+					{
+						return true;
+					}
+				}
+			}
+			UpdateOcclusion();
+			float volume = CurrentVolume;
+			if (m_Source.volume != volume)
+			{
+				m_Source.volume = volume;
+			}
+			if (m_Source.outputAudioMixerGroup != Data.OutputMixerGroup)
+			{
+				m_Source.outputAudioMixerGroup = Data.OutputMixerGroup;
+			}
+			return !AudioListener.pause && !m_Source.isPlaying;
+		}
+
+		/// <summary>再生を止め、素材とMixerへの参照および再生設定を解放します。</summary>
+		internal void Reset()
+		{
+			m_Source.Stop();
+			m_Occlusion?.Clear();
+			if (m_WorldPosition.HasValue)
+			{
+				if (m_Source.rolloffMode == AudioRolloffMode.Custom)
+				{
+					m_Source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, m_DefaultRolloff);
+				}
+				m_Source.rolloffMode = AudioRolloffMode.Logarithmic;
+				m_Source.minDistance = 1f;
+				m_Source.maxDistance = 500f;
+				m_Source.spread = 0f;
+				m_Source.dopplerLevel = 1f;
+				m_Source.reverbZoneMix = 1f;
+				m_Transform.localPosition = Vector3.zero;
+			}
+			m_WorldPosition = null;
+			m_Target = null;
+			m_IsAttached = false;
+			Data = null;
+			m_FadeDuration = 0f;
+			m_OriginScene = default;
+			m_Lifetime = default;
+			m_Source.clip = null;
+			m_Source.outputAudioMixerGroup = null;
+			m_Source.loop = false;
+			m_Source.volume = 1f;
+			m_Source.pitch = 1f;
+			m_Source.priority = 128;
+			m_Source.spatialBlend = 0f;
+			InUse = false;
+		}
+
+		/// <summary>管理コンポーネントだけが取り外された場合も、所有していた音源を片付けます。</summary>
+		internal void Dispose()
+		{
+			if (m_Source != null)
+			{
+				Object.Destroy(m_Source.gameObject);
+			}
+		}
+	}
+}

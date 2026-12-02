@@ -39,6 +39,8 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 	private void Awake()
 	{
 		m_BallCarrier = GetComponent<IBallCarrier>();
+		m_StepGround = GetComponent<IGroundDetector>();
+		m_StepCapsule = GetComponent<CapsuleCollider>();
 		InitializeSpecialMoveAnimation();
 
 		if (m_SurfaceMover == null)

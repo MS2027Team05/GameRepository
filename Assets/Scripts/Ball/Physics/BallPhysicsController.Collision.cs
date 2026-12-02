@@ -50,6 +50,12 @@ public partial class BallPhysicsController
 		ContactPoint contact =
 			collision.GetContact(0);
 
+		int layer = collision.gameObject.layer;
+		if (layer == LayerMask.NameToLayer("Ground") || layer == LayerMask.NameToLayer("BallSurface"))
+		{
+			m_BallController.PlayBallSoundRpc(EGameSound.BallImpact);
+		}
+
 		Vector3 incomingVelocity =
 			GetIncomingVelocity(
 				collision);

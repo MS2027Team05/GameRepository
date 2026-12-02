@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
@@ -8,7 +8,7 @@ using UnityEngine.Serialization;
 /// <summary>
 /// 試合の進行状態、残り時間、チーム得点をサーバー権限で管理します。
 /// </summary>
-public class MatchManager : NetworkBehaviour
+public partial class MatchManager : NetworkBehaviour
 {
 	/// <summary>
 	/// 現在の試合状態。
@@ -223,6 +223,15 @@ public class MatchManager : NetworkBehaviour
 		}
 
 		Instance = this;
+		if (IsClient && Debug.isDebugBuild)
+		{
+			GameSoundBank.CueUnavailable += RecordMissingCue;
+			SoundSystem.SoundManager.VoiceStarted += RecordStartedCue;
+		}
+		if (IsClient && TryGetComponent(out MatchSoundController sound))
+		{
+			sound.Bind(this, m_Ball);
+		}
 		EnsureReplayComponents();
 		EnsureStatsTracker();
 		if (m_GoalHighlightEvaluator == null)
@@ -254,6 +263,13 @@ public class MatchManager : NetworkBehaviour
 
 	public override void OnNetworkDespawn()
 	{
+		GameSoundBank.CueUnavailable -= RecordMissingCue;
+		SoundSystem.SoundManager.VoiceStarted -= RecordStartedCue;
+		m_EarHistory.Clear();
+		if (TryGetComponent(out MatchSoundController sound))
+		{
+			sound.Unbind();
+		}
 		if (IsServer)
 		{
 			NetworkManager.OnClientDisconnectCallback -= HandleGoalEffectClientDisconnected;
