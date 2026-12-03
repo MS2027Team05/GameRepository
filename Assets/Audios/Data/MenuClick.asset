@@ -20,8 +20,9 @@ MonoBehaviour:
   - m_Clip: {fileID: 8300000, guid: 01cf2b4d5f81ecc4d9197e21d70d47f0, type: 3}
     m_Gain: 1
     m_Id: 79cdc208b7864075af85dbe86ba057c7
+  m_Clips: []
   m_OutputMixerGroup: {fileID: 0}
-  m_Volume: 0.8
+  m_Volume: 0.2
   m_PitchRange: {x: 1, y: 1}
   m_FadeInDuration: 0
   m_FadeOutDuration: 0
