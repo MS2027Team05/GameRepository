@@ -5,28 +5,12 @@
 ## 全体アーキテクチャ・主要フロー
 
 ### 1. 試合進行・リスタート・得点演出
-
-- `GameScene` の `MatchSoundController` は `MatchManager` の同期済み試合状態と得点通知を購読し、各端末で開始音・得点音・ボール追従音・試合BGMを再生します。試合BGMは MatchMusicController が試合時計と直近の再開時刻から MatchMusicSettings の曲を選び、切り替え時だけ BgmPlayer に渡します。音源設定は `Assets/Audios/Data/` にあり、`Editor/MatchSoundClipImporter` が所定のWAVを先頭Clipへ割り当てます。
-- 試合のアクション音は `GameSoundBank` の対応表を経由します。歩行は所有端末で左右の足の接触開始を検出し、移動・着地と同じ通知経路で各端末へ届けます。ボールの接触と投球はサーバーで確定します。Mixerの出力先は各 `SoundCategory` に割り当てます。
-- `GameSoundBank` の再生対象は、プレイヤー起因の合図に対して本人・全員・本人以外・味方・敵から選べます。チャージの共有状態と対象は所有者のNetworkVariableで通知し、各端末が自身のプレイヤー所属で判定します。地形衝突と試合進行音は全員が対象です。単発の座標指定音は発生時の座標を使い、Cooldownと寿命は従来の発生元を使います。
-- Sound DebuggerのPlayer選択は、ホストから選択した開発端末だけに再生状態を問い合わせます。距離減衰を含む音量の推定と、素材待ちを含む直近のアクション履歴を表示します。
-- 得点クリップは試合中の単発音の時刻・設定・位置を保持します。`ReplayPlayer` がクリップに合わせて単発音を再生し、常時音をリプレイボールに追従させ、終了時に聴取視点を復元します。
 - **エントリーポイント**: `Game/MatchManager` がサーバー権限で試合状態 (`Waiting` / `PreparingRestart` / `Countdown` / `Playing` / `GoalCelebration` / `GoalReplay` / `Finished`)・制限時間・チーム得点・全端末のシーン読込完了待機およびデバッグ用時間/燃料無制限設定を統括します。
 - **スポーンとリスタート**: `Network/PlayerSpawner` が陣営別・配置番号別の自陣ゴール付近/中央付近スポーン地点 (`RedGoalSpawn` / `RedCenterSpawn` / `BlueGoalSpawn` / `BlueCenterSpawn`) を保持し、初期配置は両チーム自陣ゴール付近、得点後は得点側を自陣ゴール付近・失点側を中央付近へ `PlayerController.PrepareForRestart` で再配置します。Owner 側は `PlayerController.Respawn` による姿勢・カメラ・アニメーション初期化に加えて `IPlayerResource.ResetToFull` で燃料を100%へ戻し、完了応答後に `Countdown` へ遷移します。
 - **得点演出とHUD**: `MatchManager.TryAddGoalScore` で得点確定後に全端末へ通知し、各端末の `GoalController` が配置済み ParticleSystem を再生します。全端末での粒子消滅完了を受けて次フェーズへ移行し、`UI/MatchHudController` が同期状態に応じた得点メッセージやカウントダウンを表示します。
 
-**音声素材の置き場所**　効果音は `Assets/Audios/SE/` に以下の名前でWAVを置くと、同名のSoundDataへ自動で割り当てられます。
-
-| 用途 | WAVファイル名 (拡張子の前) |
-|---|---|
-| 長押し・ロック完了・電力不足 | ActionHold / LockComplete / LowEnergy |
-| 特殊移動・投球・放電 | SpecialMove / BallThrow / Discharge |
-| キャッチ・被スタン・歩行・着地・復帰 | BallCatch / Stunned / Footstep / Landing / Respawn |
-| ボール常時音・地形衝突・ゴール | BallLoop / BallImpact / Goal |
-| メニュー決定・試合開始 (得点後の再開も共用) | MenuClick / MatchStart |
-
 ### 2. ゴールリプレイ・戦績・統計
-- **リプレイ記録・再生**: `Game/Replay/ReplayRecorder` がクライアント側リングバッファへプレイヤーおよびボール (`BallController.VisualTransform`) の座標・状態を記録し、`MatchManager` の設定 (`AfterEveryGoal` / `AfterMatchBestGoal` / `Both`) に応じて `ReplayPlayer` が表示専用アクターとゴールカメラ視点で再生します。リプレイ音声はボール付近を聞き取り位置とし、記録した2D・3Dの試合音を再生します。ベストゴール評価は `IGoalHighlightEvaluator` に分離しています。
+- **リプレイ記録・再生**: `Game/Replay/ReplayRecorder` がクライアント側リングバッファへプレイヤーおよびボール (`BallController.VisualTransform`) の座標・状態を記録し、`MatchManager` の設定 (`AfterEveryGoal` / `AfterMatchBestGoal` / `Both`) に応じて `ReplayPlayer` が表示専用アクターとゴールカメラ視点で再生します。ベストゴール評価は `IGoalHighlightEvaluator` に分離しています。
 - **行動統計・表彰・ログ**: `Game/Stats/MatchStatsTracker` がクライアント・サーバー双方の行動記録を集約し、`MatchAwardEvaluator` が個人表彰を選出して `SessionPlayerDataStore` 経由で `ResultUIController` へ引き継ぎます。展示用累計統計は `ExhibitionStatsStore`、1試合ごとの詳細統計は `MatchDebugStatsStore` がそれぞれ永続化します。
 - **ロビー復帰**: `ResultUIController` から `LobbyScene` へ戻る際は通信を維持したまま `SessionPlayerDataStore.ResetAllReadyStates()` とシーン同期遷移を実行し、`TitleScene` へ戻る場合のみ切断します。
 
@@ -40,6 +24,12 @@
 - **色連動**: `PlayerAppearance.TryGetEffectColor` / `EffectColorChanged` が `EEffectColorSource` (選択色またはチーム色) に応じた色とパレット種別を提供し、ボール所持時は `BallHoldAttachment` が描画配下の電撃へ所有者を明示します。
 - **箱表面の電撃**: `CubeSurfaceLightningBolt` がローカル座標で定義した箱の表面を這う線を描画し、`CubeSurfaceLightningPath` が面上の移動と辺での方向変換を担当します。面の境界を描画頂点に追加し、各線分を同一面上に収めます。
 - **自プレイヤーの回復演出**: `PlayerResourceController` が回復状態と表示設定を通知し、`PlayerRecoveryEffectController` が直接登録された急速回復用・パス回復用の `ALightningBolt` コンポーネントを有効・無効に切り替えます。未指定の側はデバッグ稲妻を表示し、パス回復の表示時間は回復演出側で管理します。同じ電流を両方に登録した場合は、どちらかの表示条件が成立している間だけ有効にします。
+
+### 5. サウンド制御
+- **エントリーポイント**: `Sound/Core/SoundManager` がBGM・SEの再生・停止・個別操作を統括します。`SoundData` が音源・個別音量・再生形式・空間音響の設定を保持し、再生側は音源プールを利用します。
+- **ゲーム連携**: `Game/GameSoundBank` がゲームイベントと音声設定・再生対象の対応を保持し、ゲーム側の通知処理と `GameSoundAudience` が各端末での再生対象を判定します。
+- **試合音声・BGM**: `Game/MatchSoundController` が同期済みの試合状態と得点通知に応じた音声再生を制御し、`MatchMusicController` が試合進行率と得点後の再開時刻に応じてBGMを切り替えます。
+- **リプレイ・音量設定**: `Game/Replay/ReplaySoundTrack` と `ReplayPlayer` がリプレイ音声の記録・再生を担当し、`UI/SettingsPanelController` が端末別のMaster・SE・BGM音量設定と連携します。
 
 ---
 
@@ -65,13 +55,14 @@ GameRepository/
 │   ├── Resources/                   # 動的読み込み用アセット格納
 │   ├── Scenes/                      # 各画面・遷移用シーン格納
 │   ├── Scripts/                     # プロジェクト固有のC#スクリプト
-│   │   ├── Sound/                   # ゲームや通信から独立したサウンド基盤
-│   │   │   ├── Core/                # [EntryPoint] SoundManager.Playが発生元とSoundDataの設定から再生し、SoundHandleで状態確認・一時停止・再開・音量・ピッチ・フェード停止を個別に操作
-│   │   │   ├── Data/                # 音のカテゴリ・再生位置・形式・寿命、空間設定、共通プール容量を管理
-│   │   │   ├── Playback/            # BgmPlayerが2曲のフェード切り替え、SePlayerが音ごとの上限と待ち時間を管理し、満杯時は低優先度の単発音を入れ替えて音源を再利用
-│   │   │   ├── Spatial/             # 端末ごとのListenerから壁を検出し、3D音源の遮蔽効果を制御
-│   │   │   ├── Mixer/               # 設定パネルのMaster・SE・BGMを端末に保存し、再生中にも適用。素材倍率はSoundDataの各行で管理し、SoundVoiceが音源ごとに適用
-│   │   │   └── Editor/              # SoundDataの分類をInspectorで編集し、Sound Debuggerで再生履歴・使用数を確認し、Sceneビューに音源と距離を表示
+│   │   ├── Sound/                   # 汎用サウンド制御
+│   │   │   ├── Core/                # 再生・個別操作管理
+│   │   │   │   └── SoundManager.cs  # [EntryPoint] 音声再生統括
+│   │   │   ├── Data/                # 音源・カテゴリ・空間音響設定
+│   │   │   ├── Playback/            # BGM・SE再生・音源プール
+│   │   │   ├── Spatial/             # 空間音響・遮蔽制御
+│   │   │   ├── Mixer/               # 端末別音量管理
+│   │   │   └── Editor/              # Inspector・音声デバッグ
 │   │   ├── Ball/                    # ボール制御・物理・Surface・UI・場外復帰
 │   │   │   ├── BallController.cs            # [EntryPoint] ボール所持・奪取・シュート・復帰統括
 │   │   │   ├── BallHoldAttachment.cs        # 描画専用階層(VisualRoot)の所持ジョイント付け替え・復元
@@ -92,6 +83,9 @@ GameRepository/
 │   │   │   ├── MatchManager.cs              # [EntryPoint] 試合状態・制限時間・得点・遷移演出のサーバー管理
 │   │   │   ├── GoalController.cs            # ゴール構造管理・得点判定委譲・ゴール演出再生制御
 │   │   │   ├── GoalArea.cs                  # ゴール判定コライダー検知・GoalControllerへの通知
+│   │   │   ├── GameSoundBank.cs             # ゲームイベントと音声設定の対応管理
+│   │   │   ├── MatchSoundController.cs      # [EntryPoint] 試合音声制御
+│   │   │   ├── MatchMusicController.cs      # 試合進行に応じたBGM制御
 │   │   │   ├── Replay/                      # ゴールリプレイ記録・評価・表示専用再生
 │   │   │   │   ├── GoalHighlightEvaluation.cs # ハイライト評価コンテキスト・IGoalHighlightEvaluator定義
 │   │   │   │   ├── ReplayFrameData.cs       # リプレイフレーム・クリップデータ構造体
