@@ -53,7 +53,7 @@ public partial class BallPhysicsController
 		int layer = collision.gameObject.layer;
 		if (layer == LayerMask.NameToLayer("Ground") || layer == LayerMask.NameToLayer("BallSurface"))
 		{
-			m_BallController.PlayBallSoundRpc(EGameSound.BallImpact);
+			m_BallController.PlayBallSoundRpc(EGameSound.BallImpact, contact.point, 0, ETeamType.None, ESoundAudience.Everyone);
 		}
 
 		Vector3 incomingVelocity =

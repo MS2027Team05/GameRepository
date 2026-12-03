@@ -23,7 +23,7 @@ namespace SoundSystem
 	/// </summary>
 	/// <remarks>ゲーム側は同じ設定を複数回指定できます。再生位置や終了状態は再生ごとのSoundVoiceが管理します。</remarks>
 	[CreateAssetMenu(fileName = "SoundData", menuName = "Sound/Sound Data")]
-	public sealed class SoundData : ScriptableObject
+	public sealed class SoundData : ScriptableObject, ISerializationCallbackReceiver
 	{
 		[Header("音の分類")]
 		[InspectorName("カテゴリ"), Tooltip("BGM・SE・UI・Voice・Ambientなどの分類アセットを選びます。カテゴリには共通のMixer出力先を指定できます。")]
@@ -37,7 +37,48 @@ namespace SoundSystem
 
 		[Header("音声素材")]
 		[Tooltip("再生する音声素材(AudioClip)を登録します。複数ある場合は再生のたびに1つを選びます。空の要素があると再生できません。")]
-		[SerializeField] private AudioClip[] m_Clips;
+		[SerializeField, InspectorName("クリップと個別音量")] private ClipEntry[] m_Entries;
+		// 以前のアセットを読み込むため、旧配列のシリアライズ名を保持します。
+		[SerializeField, HideInInspector] private AudioClip[] m_Clips;
+
+		[System.Serializable]
+		internal sealed class ClipEntry
+		{
+			[SerializeField, Tooltip("この行で再生する音声素材です。")] private AudioClip m_Clip;
+			[SerializeField, Range(0f, 4f), Tooltip("この素材だけの音量倍率です。1は原音、0は無音です。大きくすると出力が音割れする場合があります。")] private float m_Gain = 1f;
+			[SerializeField, HideInInspector] private string m_Id;
+
+			internal AudioClip Clip => m_Clip;
+			internal float Gain => Mathf.Clamp(m_Gain, 0f, 4f);
+			internal string Id => m_Id;
+			internal void AssignId() => m_Id = System.Guid.NewGuid().ToString("N");
+
+			internal ClipEntry(AudioClip clip)
+			{
+				m_Clip = clip;
+				AssignId();
+			}
+		}
+
+		public void OnBeforeSerialize() { }
+
+		public void OnAfterDeserialize()
+		{
+			if (m_Clips == null || m_Clips.Length == 0) return;
+			if (m_Entries == null || m_Entries.Length == 0)
+				m_Entries = System.Array.ConvertAll(m_Clips, clip => new ClipEntry(clip));
+			m_Clips = null;
+		}
+
+		internal ClipEntry FindEntry(string id)
+		{
+			if (string.IsNullOrEmpty(id) || m_Entries == null) return null;
+			foreach (ClipEntry entry in m_Entries)
+				if (entry != null && entry.Id == id) return entry;
+			return null;
+		}
+
+		internal ClipEntry GetEntry(int index) => index >= 0 && index < ClipCount ? m_Entries[index] : null;
 		[Tooltip("この音だけ別のMixerグループへ送る場合に指定します。空欄ならカテゴリの出力先を使います。")]
 		[SerializeField] private AudioMixerGroup m_OutputMixerGroup;
 
@@ -52,7 +93,7 @@ namespace SoundSystem
 		[SerializeField, Min(0f)] private float m_FadeOutDuration;
 
 		[Header("再生制限")]
-		[Tooltip("多数の音が重なったときにUnityがこの音を残す優先度です。数字が小さいほど優先されます。")]
+		[Tooltip("数字が小さいほど重要な音です。効果音の枠が満杯のときは、優先度の低い単発音と入れ替わります。再生中のループ音は保護されます。")]
 		[SerializeField, Range(0, 256)] private int m_Priority;
 		[Tooltip("この音を同時に何個まで鳴らすかを指定します。0は音ごとの制限なしです。")]
 		[SerializeField, Min(0)] private int m_MaxInstances;
@@ -69,11 +110,24 @@ namespace SoundSystem
 
 		private void OnValidate()
 		{
+			if (m_Entries != null)
+			{
+				var ids = new System.Collections.Generic.HashSet<string>();
+				foreach (var entry in m_Entries)
+				{
+					if (entry == null) continue;
+					if (string.IsNullOrEmpty(entry.Id) || !ids.Add(entry.Id))
+					{
+						entry.AssignId();
+						ids.Add(entry.Id);
+					}
+				}
+			}
 			m_SpatialSettings?.OrientRolloffPreset();
 			Revision++;
 		}
 
-		public int ClipCount => m_Clips == null ? 0 : m_Clips.Length;
+		public int ClipCount => m_Entries?.Length ?? 0;
 		public SoundCategory Category => m_Category;
 		public ESoundPosition Position => m_Position;
 		public ESoundLifetime Lifetime => m_Lifetime;
@@ -94,7 +148,7 @@ namespace SoundSystem
 		/// </summary>
 		public AudioClip GetClip(int index)
 		{
-			return index >= 0 && index < ClipCount ? m_Clips[index] : null;
+			return GetEntry(index)?.Clip;
 		}
 
 		/// <summary>
@@ -110,7 +164,7 @@ namespace SoundSystem
 
 			for (int i = 0; i < ClipCount; i++)
 			{
-				if (m_Clips[i] == null)
+				if (GetClip(i) == null)
 				{
 					error = "AudioClipに未設定の要素があります。";
 					return false;

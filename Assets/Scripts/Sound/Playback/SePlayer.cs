@@ -38,7 +38,7 @@ namespace SoundSystem
 			{
 				return false;
 			}
-			if (!m_Pool.TryRent(out voice, out handle))
+			if (!m_Pool.TryRent(out voice, out handle, data.Priority))
 			{
 				return false;
 			}

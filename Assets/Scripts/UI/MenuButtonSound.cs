@@ -12,13 +12,32 @@ internal static class MenuButtonSound
 		SceneManager.sceneLoaded += Bind;
 	}
 
+	internal static void Play(EGameSound cue, Transform origin)
+	{
+		var network = Unity.Netcode.NetworkManager.Singleton;
+		var player = network != null && network.IsClient ? network.LocalClient?.PlayerObject : null;
+		if (GameSoundBank.Audience(cue) != ESoundAudience.LocalOnly && player != null && player.TryGetComponent(out PlayerController controller))
+			controller.EmitMovementSound(cue);
+		else
+			GameSoundBank.Play(cue, origin);
+	}
+
 	private static void Bind(Scene scene, LoadSceneMode mode)
 	{
 		foreach (GameObject root in scene.GetRootGameObjects())
 		{
-			foreach (Button button in root.GetComponentsInChildren<Button>(true))
+			BindControls(root);
+		}
+	}
+
+	internal static void BindControls(GameObject root)
+	{
+		foreach (Selectable selectable in root.GetComponentsInChildren<Selectable>(true))
+		{
+			if (!selectable.TryGetComponent<MenuNavigationSound>(out _))
 			{
-				button.onClick.AddListener(() => GameSoundBank.Play(EGameSound.MenuClick, button.transform));
+				selectable.gameObject.AddComponent<MenuNavigationSound>();
+				if (selectable is Button button) button.onClick.AddListener(() => Play(EGameSound.MenuClick, button.transform));
 			}
 		}
 	}

@@ -21,7 +21,7 @@ namespace SoundSystem
 		private SePlayer m_SePlayer;
 		private BgmPlayer m_BgmPlayer;
 		/// <summary>開発端末で再生を開始したすべての音を、デバッガーの短音履歴に渡します。</summary>
-		internal static event System.Action<SoundData> VoiceStarted;
+		internal static event System.Action<SoundData, AudioClip, float> VoiceStarted;
 
 		/// <summary>初期化に成功した共通の再生窓口です。</summary>
 		public static SoundManager Instance { get; private set; }
@@ -69,17 +69,18 @@ namespace SoundSystem
 		}
 
 		/// <summary>リプレイ記録用に、実際に選ばれた素材と音の高さを再生識別子から読み取ります。</summary>
-		internal bool TryReadPlayback(SoundHandle handle, out AudioClip clip, out float pitch)
+		internal bool TryReadPlayback(SoundHandle handle, out AudioClip clip, out float pitch, out float clipGain)
 		{
-			SoundVoice voice = m_Pool?.Resolve(handle) ?? m_MusicPool?.Resolve(handle);
+			SoundVoice voice = Resolve(handle);
 			clip = voice != null ? voice.Source.clip : null;
 			pitch = voice != null ? voice.Source.pitch : 1f;
+			clipGain = voice?.ClipGain ?? 1f;
 			return clip != null;
 		}
 
-		internal SoundHandle ReplayAtPosition(SoundData data, Vector3 position, AudioClip clip, float pitch)
+		internal SoundHandle ReplayShot(SoundData data, Vector3? position, AudioClip clip, float pitch, float clipGain = 1f)
 		{
-			return StartVoice(data, position, null, false, ESoundLifetime.Persistent, default, clip: clip, pitch: pitch);
+			return StartVoice(data, position, null, false, ESoundLifetime.Persistent, default, clip: clip, pitch: pitch, clipGain: clipGain);
 		}
 
 		/// <summary>対象の現在位置から再生し、その移動に追従します。対象の破棄や非アクティブ化を検出すると停止します。</summary>
@@ -98,6 +99,12 @@ namespace SoundSystem
 			return PlayConfigured(data, origin, false);
 		}
 
+		/// <summary>座標指定の音には発生時の位置を使い、追従と寿命は発生元を基準に扱います。</summary>
+		public SoundHandle Play(SoundData data, Transform origin, Vector3? eventPosition)
+		{
+			return PlayConfigured(data, origin, false, eventPosition);
+		}
+
 		/// <summary>曲を切り替えます。前の曲のフェードアウトと新しい曲のフェードインを同時に進めます。</summary>
 		public SoundHandle PlayBgm(SoundData data, Transform origin)
 		{
@@ -110,17 +117,18 @@ namespace SoundSystem
 			m_BgmPlayer?.StopCurrent();
 		}
 
-		private SoundHandle PlayConfigured(SoundData data, Transform origin, bool music)
+		private SoundHandle PlayConfigured(SoundData data, Transform origin, bool music, Vector3? eventPosition = null)
 		{
 			if (data == null || origin == null || !origin.gameObject.activeInHierarchy)
 			{
 				return default;
 			}
-			Vector3? position = data.Position == ESoundPosition.TwoDimensional ? (Vector3?)null : origin.position;
+			Vector3? position = data.Position == ESoundPosition.TwoDimensional ? (Vector3?)null :
+				data.Position == ESoundPosition.WorldPosition ? eventPosition ?? origin.position : origin.position;
 			return StartVoice(data, position, origin, data.Position == ESoundPosition.Attached, data.Lifetime, origin.gameObject.scene, music, true);
 		}
 
-		private SoundHandle StartVoice(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null)
+		private SoundHandle StartVoice(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null, float clipGain = 1f)
 		{
 			if (!isActiveAndEnabled || m_Pool == null || data == null)
 			{
@@ -139,7 +147,7 @@ namespace SoundSystem
 			if (clip != null)
 			{
 				// 記録済みの発音は、リプレイ速度によって再びクールダウンに掛からないようにします。
-				rented = m_Pool.TryRent(out voice, out handle);
+				rented = m_Pool.TryRent(out voice, out handle, data.Priority);
 			}
 			else
 			{
@@ -152,12 +160,44 @@ namespace SoundSystem
 #endif
 				return default;
 			}
-			voice.Play(data, position, target, follow, lifetime, scene, music, configured, clip, pitch);
-			if (Debug.isDebugBuild) VoiceStarted?.Invoke(data);
+			voice.Play(data, position, target, follow, lifetime, scene, music, configured, clip, pitch, clipGain);
+			if (Debug.isDebugBuild) VoiceStarted?.Invoke(data, voice.Source.clip, voice.ClipGain);
 #if UNITY_EDITOR
-			PlaybackReported?.Invoke(data, "再生開始");
+			PlaybackReported?.Invoke(data, $"再生開始 {voice.Source.clip.name} 素材倍率 {voice.ClipGain:F2}");
 #endif
 			return handle;
+		}
+
+		private SoundVoice Resolve(SoundHandle handle) => m_Pool?.Resolve(handle) ?? m_MusicPool?.Resolve(handle);
+
+		/// <summary>この識別子の音源を貸し出し中ならtrueです。一時停止中も含みます。</summary>
+		public bool IsActive(SoundHandle handle) => Resolve(handle) != null;
+
+		/// <summary>この音の再生が進行中ならtrueです。距離や音量による無音は含みます。</summary>
+		public bool IsPlaying(SoundHandle handle) => Resolve(handle)?.IsPlaying == true;
+
+		/// <summary>この音だけを現在位置で一時停止します。</summary>
+		public bool Pause(SoundHandle handle) => Resolve(handle)?.SetPaused(true) == true;
+
+		/// <summary>一時停止した音を元の位置から再開します。</summary>
+		public bool Resume(SoundHandle handle) => Resolve(handle)?.SetPaused(false) == true;
+
+		/// <summary>この音だけの音量倍率を0から1で設定します。距離減衰とカテゴリ音量も引き続き適用します。</summary>
+		public bool SetVolume(SoundHandle handle, float scale)
+		{
+			SoundVoice voice = Resolve(handle);
+			if (voice == null || !float.IsFinite(scale)) return false;
+			voice.SetVolume(scale);
+			return true;
+		}
+
+		/// <summary>この音だけの再生速度と高さを変更します。正の値から3倍まで指定できます。</summary>
+		public bool SetPitch(SoundHandle handle, float pitch)
+		{
+			SoundVoice voice = Resolve(handle);
+			if (voice == null || !(pitch > 0f && pitch <= 3f)) return false;
+			voice.SetPitch(pitch);
+			return true;
 		}
 
 		/// <summary>指定した再生を停止します。無効または返却済みの識別子を渡した場合はfalseを返します。</summary>
@@ -169,20 +209,29 @@ namespace SoundSystem
 		/// <summary>再生中の音を、その音に設定されたフェードアウト時間で停止します。</summary>
 		public bool FadeOut(SoundHandle handle)
 		{
-			SoundVoice voice = m_Pool?.Resolve(handle) ?? m_MusicPool?.Resolve(handle);
+			SoundVoice voice = Resolve(handle);
 			if (voice == null)
 			{
 				return false;
 			}
-			if (voice.Data.FadeOutDuration <= 0f)
+			return FadeOut(handle, voice.Data.FadeOutDuration);
+		}
+
+		/// <summary>指定した秒数で音量を下げて停止します。0秒ならその場で停止します。</summary>
+		public bool FadeOut(SoundHandle handle, float seconds)
+		{
+			SoundVoice voice = Resolve(handle);
+			if (voice == null || !float.IsFinite(seconds) || seconds < 0f) return false;
+			if (seconds == 0f)
 			{
 				return Stop(handle);
 			}
-			voice.BeginFadeOut(voice.Data.FadeOutDuration);
+			voice.BeginFadeOut(seconds);
 			return true;
 		}
 
-#if UNITY_EDITOR
+		public float GetClipGain(SoundHandle handle) => Resolve(handle)?.ClipGain ?? 1f;
+
 		/// <summary>デバッガーが現在貸し出し中の音源と設定を対応付けるために使います。</summary>
 		public bool TryInspect(AudioSource source, out SoundData data, out Transform target, out SoundHandle handle)
 		{
@@ -190,13 +239,14 @@ namespace SoundSystem
 				m_MusicPool.TryInspect(source, out data, out target, out handle);
 		}
 
+#if UNITY_EDITOR
 		public static event System.Action<SoundData, string> PlaybackReported;
 #endif
 
 		private void LateUpdate()
 		{
-			m_Pool?.CollectFinished();
-			m_MusicPool?.CollectFinished();
+			m_Pool?.CollectFinished(updateVoices: true);
+			m_MusicPool?.CollectFinished(updateVoices: true);
 			m_SePlayer?.ClearExpired();
 		}
 

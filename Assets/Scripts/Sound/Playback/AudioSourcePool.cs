@@ -37,7 +37,7 @@ namespace SoundSystem
 		}
 
 		/// <summary>空いている音源とその識別子を貸し出します。上限まで使用中ならfalseを返します。</summary>
-		internal bool TryRent(out SoundVoice voice, out SoundHandle handle)
+		internal bool TryRent(out SoundVoice voice, out SoundHandle handle, int priority = -1)
 		{
 			if (m_Available.Count == 0)
 			{
@@ -45,13 +45,16 @@ namespace SoundSystem
 				CollectFinished();
 				if (m_Available.Count == 0)
 				{
-					if (m_Voices.Count >= m_MaxSize)
+					if (m_Voices.Count < m_MaxSize)
+					{
+						AddVoice();
+					}
+					else if (!TryReleaseLowerPriority(priority))
 					{
 						voice = null;
 						handle = default;
 						return false;
 					}
-					AddVoice();
 				}
 			}
 
@@ -59,6 +62,22 @@ namespace SoundSystem
 			voice = m_Voices[slot];
 			voice.BeginLease();
 			handle = new SoundHandle(m_Owner, slot, voice.Generation);
+			return true;
+		}
+
+		/// <summary>満杯時だけ、重要度が低い単発音を探します。同順位なら小さく聞こえる音、次に古い音を選びます。</summary>
+		private bool TryReleaseLowerPriority(int priority)
+		{
+			if (priority < 0) return false;
+			int selected = -1;
+			for (int i = 0; i < m_Voices.Count; i++)
+			{
+				SoundVoice voice = m_Voices[i];
+				if (voice.Source.loop || voice.Data.Priority <= priority) continue;
+				if (selected < 0 || voice.IsLessImportantThan(m_Voices[selected])) selected = i;
+			}
+			if (selected < 0) return false;
+			Return(selected);
 			return true;
 		}
 
@@ -83,7 +102,6 @@ namespace SoundSystem
 			return voice.InUse && voice.Generation == handle.Generation ? voice : null;
 		}
 
-#if UNITY_EDITOR
 		internal bool TryInspect(AudioSource source, out SoundData data, out Transform target, out SoundHandle handle)
 		{
 			for (int i = 0; i < m_Voices.Count; i++)
@@ -102,7 +120,6 @@ namespace SoundSystem
 			handle = default;
 			return false;
 		}
-#endif
 
 		internal int CountPlaying(SoundData data)
 		{
@@ -118,11 +135,12 @@ namespace SoundSystem
 			return count;
 		}
 
-		internal void CollectFinished()
+		internal void CollectFinished(bool updateVoices = false)
 		{
 			for (int i = 0; i < m_Voices.Count; i++)
 			{
-				if (m_Voices[i].UpdatePositionAndCheckFinished())
+				SoundVoice voice = m_Voices[i];
+				if (updateVoices ? voice.UpdatePositionAndCheckFinished() : voice.HasFinished)
 				{
 					Return(i);
 				}

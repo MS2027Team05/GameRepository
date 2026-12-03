@@ -11,7 +11,7 @@ public partial class MatchManager
 	private readonly Queue<string> m_EarHistory = new Queue<string>(8);
 
 	private void RecordMissingCue(EGameSound cue) => RecordCue(cue.ToString(), false);
-	private void RecordStartedCue(SoundData data) => RecordCue(data.name, true);
+	private void RecordStartedCue(SoundData data, AudioClip clip, float gain) => RecordCue($"{data.name} / {clip.name} ×{gain:F2}", true);
 
 	private void RecordCue(string cue, bool played)
 	{
@@ -58,9 +58,11 @@ public partial class MatchManager
 			{
 				if (!source.isPlaying || source.clip == null || m_AudioReport.Length > 2500) continue;
 				float distance = ear != null ? Vector3.Distance(ear.transform.position, source.transform.position) : 0f;
-				float gain = EstimateGain(source, distance) * AudioListener.volume;
+				if (!manager.TryInspect(source, out _, out _, out var handle)) continue;
+				float boost = source.TryGetComponent(out SoundClipGainFilter filter) ? filter.Gain : 1f;
+				float gain = boost * EstimateGain(source, distance) * AudioListener.volume;
 				if (ear == null || source.mute || source.isVirtual || AudioListener.pause) gain = 0f;
-				m_AudioReport.AppendLine($"{source.clip.name}   推定 {gain:P0}   距離 {distance:F1} m");
+				m_AudioReport.AppendLine($"{source.clip.name}   素材 ×{manager.GetClipGain(handle):F2}   推定 {gain:P0}   距離 {distance:F1} m");
 			}
 		}
 		if (m_EarHistory.Count > 0)

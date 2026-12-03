@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 005e3fa438669f948827dcfa6a5732c9, type: 3}
   m_Name: SoundData
   m_EditorClassIdentifier: Assembly-CSharp::SoundSystem.SoundData
-  m_Clips: []
+  m_Entries: []
   m_OutputMixerGroup: {fileID: 0}
   m_Volume: 0.8
   m_PitchRange: {x: 1, y: 1}

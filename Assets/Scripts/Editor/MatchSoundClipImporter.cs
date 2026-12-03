@@ -26,6 +26,11 @@ internal sealed class MatchSoundClipImporter : AssetPostprocessor
 		{ "Assets/Audios/SE/Respawn.wav", "Respawn" },
 		{ "Assets/Audios/SE/BallImpact.wav", "BallImpact" },
 		{ "Assets/Audios/SE/MenuClick.wav", "MenuClick" },
+		{ "Assets/Audios/SE/MenuMove.wav", "MenuMove" },
+		{ "Assets/Audios/BGM/BGM_Opening.wav", "BGM_Opening" },
+		{ "Assets/Audios/BGM/BGM_Middle.wav", "BGM_Middle" },
+		{ "Assets/Audios/BGM/BGM_Final.wav", "BGM_Final" },
+		{ "Assets/Audios/BGM/BGM_Restart.wav", "BGM_Restart" },
 		{ "Assets/Audios/BGM/MatchBgm.wav", "MatchBgm" }
 	};
 
@@ -76,6 +81,8 @@ internal sealed class MatchSoundClipImporter : AssetPostprocessor
 				continue;
 			}
 			AudioClip clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+			// 指定名のWAVがない用途は、Inspectorで割り当てた素材を維持します。
+			if (clip == null && data.GetClip(0) != null) continue;
 			if (clip == null && name != "MatchBgm")
 			{
 				clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Audios/Data/Preview/{name}.wav");
@@ -85,12 +92,11 @@ internal sealed class MatchSoundClipImporter : AssetPostprocessor
 				continue;
 			}
 			SerializedObject serialized = new SerializedObject(data);
-			SerializedProperty clips = serialized.FindProperty("m_Clips");
+			SerializedProperty clips = serialized.FindProperty("m_Entries");
 			if (clip == null)
 			{
 				if (clips.arraySize > 0)
 				{
-					clips.GetArrayElementAtIndex(0).objectReferenceValue = null;
 					clips.DeleteArrayElementAtIndex(0);
 				}
 			}
@@ -99,8 +105,9 @@ internal sealed class MatchSoundClipImporter : AssetPostprocessor
 				if (clips.arraySize == 0)
 				{
 					clips.arraySize = 1;
+					clips.GetArrayElementAtIndex(0).FindPropertyRelative("m_Gain").floatValue = 1f;
 				}
-				clips.GetArrayElementAtIndex(0).objectReferenceValue = clip;
+				clips.GetArrayElementAtIndex(0).FindPropertyRelative("m_Clip").objectReferenceValue = clip;
 			}
 			serialized.ApplyModifiedPropertiesWithoutUndo();
 			AssetDatabase.SaveAssetIfDirty(data);

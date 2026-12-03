@@ -50,6 +50,8 @@ public class GravityMover : NetworkBehaviour, IGravityMover
 	/// </summary>
 	public event Action OnLanded;
 
+	internal Vector3 LastLandingPoint { get; private set; }
+
 	/// <summary>
 	/// 現在等速直線移動(落下)中であるかを取得します。
 	/// </summary>
@@ -413,6 +415,7 @@ public class GravityMover : NetworkBehaviour, IGravityMover
 			}
 
 			// 着地完了イベントを発火
+			LastLandingPoint = snapPoint;
 			OnLanded?.Invoke();
 		}
 	}

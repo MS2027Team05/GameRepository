@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a032f0be3364ca9b333771e1bfa41d0, type: 3}
+  m_Name: MatchMusicSettings
+  m_EditorClassIdentifier: Assembly-CSharp::MatchMusicSettings
+  m_Opening: {fileID: 11400000, guid: f335dc66367f4230ae386db17fd4142f, type: 2}
+  m_Middle: {fileID: 11400000, guid: 02803fb4300f49c1a0c287a0dce380aa, type: 2}
+  m_Final: {fileID: 11400000, guid: 713d46a1960e4cb899d6f13b12d1a0da, type: 2}
+  m_Restart: {fileID: 11400000, guid: dc57b0351a85414180ac2020cebda6b4, type: 2}
+  m_MiddlePercent: 38
+  m_FinalPercent: 80
+  m_RestartSeconds: 30
+  m_PreferFinal: 1

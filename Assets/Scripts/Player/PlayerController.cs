@@ -174,6 +174,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 	public override void OnNetworkSpawn()
 	{
+		m_AudioProfile = GetComponent<PlayerNetworkProfile>();
 		if (m_InputReceiver == null)
 		{
 			m_InputReceiver = GetComponent<PlayerInputReceiver>();
@@ -228,12 +229,17 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 	private void HandleLanded()
 	{
+		CompleteLanding(m_GravityMover is GravityMover mover ? mover.LastLandingPoint : transform.position);
+	}
+
+	private void CompleteLanding(Vector3 point)
+	{
 		if (m_IsFlightActive)
 		{
 			m_IsFlightActive = false;
 			m_IsMoveActionHeld = false;
 			m_IsMoveActionPending = false;
-			EmitMovementSound(EGameSound.Landing);
+			EmitMovementSound(EGameSound.Landing, point);
 			m_AnimationController?.PlaySpecialMoveLanding();
 			DeactivateMovingEffect();
 		}
@@ -277,6 +283,10 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	{
 		if (!IsOwner)
 		{
+			if (IsSpawned && (m_SharedCharge.Value != 0 || m_HoldAudible))
+			{
+				UpdateHoldPlayback(m_SharedCharge.Value != 0, (ESoundAudience)(m_SharedCharge.Value - 1));
+			}
 			if (IsSpawned && m_NetIsMovingEffectActive.Value)
 			{
 				UpdateRemoteMovingEffectPositions();
@@ -305,7 +315,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			m_GroundDetector.IsGrounded &&
 			!IsFalling)
 		{
-			HandleLanded();
+			CompleteLanding(m_GroundDetector is PlayerGroundDetector ground ? ground.LastDetectedPoint : transform.position);
 		}
 
 		// 飛行中に電撃受けていたら着地したときにスタン
@@ -551,7 +561,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			if (m_PlayerResource != null &&
 				!m_PlayerResource.CanAfford(airMoveCost))
 			{
-				GameSoundBank.Play(EGameSound.LowEnergy, transform);
+				EmitMovementSound(EGameSound.LowEnergy);
 				return false;
 			}
 
@@ -606,7 +616,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 		if (m_PlayerResource != null && !m_PlayerResource.CanAfford(moveCost))
 		{
-			GameSoundBank.Play(EGameSound.LowEnergy, transform);
+			EmitMovementSound(EGameSound.LowEnergy);
 			return false;
 		}
 
@@ -638,7 +648,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 		if (m_PlayerResource != null && !m_PlayerResource.CanAfford(moveCost))
 		{
-			GameSoundBank.Play(EGameSound.LowEnergy, transform);
+			EmitMovementSound(EGameSound.LowEnergy);
 			CancelGroundMoveAction();
 			return;
 		}
@@ -939,7 +949,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 		if (!m_PlayerResource.CanAfford(m_ElectricAction.RequiredCost))
 		{
-			GameSoundBank.Play(EGameSound.LowEnergy, transform);
+			EmitMovementSound(EGameSound.LowEnergy);
 			return;
 		}
 
@@ -1006,7 +1016,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			{
 				if (m_PlayerResource != null && m_ElectricAction != null && !m_PlayerResource.CanAfford(cost))
 				{
-					GameSoundBank.Play(EGameSound.LowEnergy, transform);
+					EmitMovementSound(EGameSound.LowEnergy);
 				}
 				m_ElectricAction?.CancelCharge();
 			}

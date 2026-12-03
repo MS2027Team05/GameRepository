@@ -12,6 +12,8 @@ public static class ReplaySoundTrack
 		public SoundData m_Data;
 		public AudioClip m_Clip;
 		public float m_Pitch;
+		public float m_ClipGain;
+		public bool m_Is2D;
 	}
 
 	private static readonly Queue<Entry> m_Recent = new Queue<Entry>(512);
@@ -19,10 +21,10 @@ public static class ReplaySoundTrack
 	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
 	private static void Reset() => m_Recent.Clear();
 
-	internal static void Record(SoundData data, Vector3 position, AudioClip clip, float pitch)
+	internal static void Record(SoundData data, Vector3 position, AudioClip clip, float pitch, float clipGain)
 	{
 		if (m_Recent.Count == 512) m_Recent.Dequeue();
-		m_Recent.Enqueue(new Entry { m_Time = UnityEngine.Time.time, m_Data = data, m_Position = position, m_Clip = clip, m_Pitch = pitch });
+		m_Recent.Enqueue(new Entry { m_Time = UnityEngine.Time.time, m_Data = data, m_Position = position, m_Clip = clip, m_Pitch = pitch, m_ClipGain = clipGain, m_Is2D = data.Position == ESoundPosition.TwoDimensional });
 	}
 
 	internal static void CopyInterval(float start, float duration, List<Entry> output)

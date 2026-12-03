@@ -134,7 +134,7 @@ namespace SoundSystem
 				}
 				using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
 				{
-					EditorGUILayout.LabelField(data.name, $"{(source.isPlaying ? "再生中" : "停止中")} / {(source.loop ? "ループ" : "単発")} / 音源音量 {source.volume:F2}");
+					EditorGUILayout.LabelField(data.name, $"{(source.isPlaying ? "再生中" : "停止中")} / {(source.loop ? "ループ" : "単発")} / 素材 ×{manager.GetClipGain(handle):F2} / AudioSource {source.volume:F2}");
 					if (m_Details)
 					{
 						EditorGUILayout.LabelField($"Clip {source.clip.name}   {source.time:F2} 秒   Pitch {source.pitch:F2}   優先度 {source.priority}");

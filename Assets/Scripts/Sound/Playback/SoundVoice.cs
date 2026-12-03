@@ -20,11 +20,21 @@ namespace SoundSystem
 		private ESoundLifetime m_Lifetime;
 		private Scene m_OriginScene;
 		private double m_FadeStart;
+		private double m_StartedAt;
 		private float m_FadeDuration;
 		private float m_StartVolume;
 		private float m_Envelope;
 		private float m_PitchSample;
-		private float? m_ReplayPitch;
+		private float? m_PitchOverride;
+		private float m_VolumeScale;
+		private string m_ClipId;
+		private SoundClipGainFilter m_GainFilter;
+		internal float ClipGain { get; private set; }
+		internal float SourceGain => m_Source.volume * (m_GainFilter != null ? m_GainFilter.Gain : 1f);
+		private bool m_Paused;
+		private double m_PauseStarted;
+		private double FadeTime => m_Paused ? m_PauseStarted : AudioSettings.dspTime;
+		internal bool IsPlaying => !m_Paused && !AudioListener.pause && m_Source.isPlaying;
 		private int m_Revision;
 		private bool m_Music;
 		private bool m_Configured;
@@ -61,12 +71,13 @@ namespace SoundSystem
 		/// <summary>新しい貸し出しとして識別し、前回の停止指示が届かないようにします。</summary>
 		internal void BeginLease()
 		{
+			m_StartedAt = AudioSettings.dspTime;
 			Generation++;
 			InUse = true;
 		}
 
 		/// <summary>開始位置と距離減衰を先に設定し、最初のフレームから指定した場所で鳴らします。</summary>
-		internal void Play(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null)
+		internal void Play(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null, float clipGain = 1f)
 		{
 			m_WorldPosition = position;
 			m_Target = target;
@@ -78,11 +89,15 @@ namespace SoundSystem
 			m_Music = music;
 			Data = data;
 			m_FadingOut = false;
-			m_FadeStart = AudioSettings.dspTime;
+			m_FadeStart = FadeTime;
 			m_FadeDuration = data.FadeInDuration;
 			m_Envelope = m_FadeDuration > 0f ? 0f : 1f;
-			m_ReplayPitch = pitch;
-			m_Source.clip = clip != null ? clip : data.GetClip(Random.Range(0, data.ClipCount));
+			m_PitchOverride = pitch;
+			m_VolumeScale = 1f;
+			var entry = clip == null ? data.GetEntry(Random.Range(0, data.ClipCount)) : null;
+			m_ClipId = entry?.Id;
+			ClipGain = entry?.Gain ?? clipGain;
+			m_Source.clip = entry != null ? entry.Clip : clip;
 			m_PitchSample = Random.value;
 			if (position.HasValue)
 			{
@@ -91,11 +106,46 @@ namespace SoundSystem
 			ApplySettings();
 			m_Source.outputAudioMixerGroup = data.OutputMixerGroup;
 			UpdateOcclusion();
-			m_Source.volume = CurrentVolume;
+			ApplyVolume(true);
 			m_Source.Play();
 		}
 
-		private float CurrentVolume => OutsideSilentRange() ? 0f : Data.Volume * m_Envelope * (m_Occlusion != null ? m_Occlusion.Gain : 1f) * (Data.Category != null ? Data.Category.Gain : 1f) * SoundMixerController.GetGain(m_Music);
+		internal bool IsLessImportantThan(SoundVoice other)
+		{
+			if (Data.Priority != other.Data.Priority) return Data.Priority > other.Data.Priority;
+			float gain = EstimateGain();
+			float otherGain = other.EstimateGain();
+			return gain != otherGain ? gain < otherGain : m_StartedAt < other.m_StartedAt;
+		}
+
+		private float EstimateGain()
+		{
+			if (m_Paused) return 0f;
+			float blend = m_Source.spatialBlend;
+			AudioListener ear = blend > 0f ? GetListener() : null;
+			if (ear == null) return SourceGain;
+			float distance = Vector3.Distance(ear.transform.position, m_Transform.position);
+			float t = Mathf.InverseLerp(m_Source.minDistance, m_Source.maxDistance, distance);
+			float attenuation = m_Source.rolloffMode == AudioRolloffMode.Custom ? Data.SpatialSettings.VolumeRolloff.Evaluate(t) :
+				m_Source.rolloffMode == AudioRolloffMode.Linear ? 1f - t :
+				m_Source.minDistance / Mathf.Max(0.001f, Mathf.Max(m_Source.minDistance, Mathf.Min(distance, m_Source.maxDistance)));
+			return SourceGain * Mathf.Lerp(1f, attenuation, blend);
+		}
+
+		private float CurrentVolume => OutsideSilentRange() ? 0f : ClipGain * Data.Volume * m_VolumeScale * m_Envelope * (m_Occlusion != null ? m_Occlusion.Gain : 1f) * (Data.Category != null ? Data.Category.Gain : 1f) * SoundMixerController.GetGain(m_Music);
+
+		private void ApplyVolume(bool newLease)
+		{
+			float volume = CurrentVolume;
+			if (volume > 1f && m_GainFilter == null)
+			{
+				m_GainFilter = m_Source.gameObject.AddComponent<SoundClipGainFilter>();
+				newLease = true;
+			}
+			if (m_GainFilter != null) m_GainFilter.Apply(Mathf.Max(1f, volume), newLease);
+			float sourceVolume = Mathf.Clamp01(volume);
+			if (m_Source.volume != sourceVolume) m_Source.volume = sourceVolume;
+		}
 
 		/// <summary>終点が無音のカーブでは、2D成分が混ざる設定でも最大距離の外へ音を通しません。</summary>
 		private bool OutsideSilentRange()
@@ -186,19 +236,55 @@ namespace SoundSystem
 			{
 				m_Source.spatialBlend = 0f;
 			}
-			m_Source.pitch = m_ReplayPitch ?? Mathf.Lerp(Data.PitchRange.x, Data.PitchRange.y, m_PitchSample);
+			m_Source.pitch = m_PitchOverride ?? Mathf.Lerp(Data.PitchRange.x, Data.PitchRange.y, m_PitchSample);
 			m_Source.priority = Data.Priority;
 			m_Source.loop = Data.Loop;
+		}
+
+		/// <summary>一時停止中は再生位置とフェードの経過時間を保持します。</summary>
+		internal bool SetPaused(bool paused)
+		{
+			if (m_Paused == paused || HasFinished) return false;
+			double now = AudioSettings.dspTime;
+			if (paused)
+			{
+				m_PauseStarted = now;
+				m_Source.Pause();
+			}
+			else
+			{
+				m_FadeStart += now - m_PauseStarted;
+				m_Source.UnPause();
+			}
+			m_Paused = paused;
+			return true;
+		}
+
+		internal void SetVolume(float scale)
+		{
+			m_VolumeScale = Mathf.Clamp01(scale);
+			ApplyVolume(false);
+		}
+
+		internal void SetPitch(float pitch)
+		{
+			m_PitchOverride = pitch;
+			m_Source.pitch = pitch;
 		}
 
 		/// <summary>現在の音量から徐々に下げ、指定秒数が経過したら回収します。</summary>
 		internal void BeginFadeOut(float duration)
 		{
 			m_FadingOut = true;
-			m_FadeStart = AudioSettings.dspTime;
+			m_FadeStart = FadeTime;
 			m_StartVolume = m_Envelope;
 			m_FadeDuration = duration;
 		}
+
+		internal bool HasFinished => InUse && ((!m_Paused && !AudioListener.pause && !m_Source.isPlaying) ||
+			(m_Lifetime == ESoundLifetime.Scene && !m_OriginScene.isLoaded) ||
+			(m_Lifetime == ESoundLifetime.Target && (m_Target == null || !m_Target.gameObject.activeInHierarchy)) ||
+			(m_FadingOut && FadeTime >= m_FadeStart + m_FadeDuration));
 
 		/// <summary>移動後の座標に音源を合わせ、対象の消失または再生終了で返却が必要ならtrueを返します。</summary>
 		internal bool UpdatePositionAndCheckFinished()
@@ -210,6 +296,8 @@ namespace SoundSystem
 			if (Data.Revision != m_Revision)
 			{
 				m_Revision = Data.Revision;
+				var entry = Data.FindEntry(m_ClipId);
+				if (entry != null && entry.Clip == m_Source.clip) ClipGain = entry.Gain;
 				bool spatial = m_Configured ? Data.Position != ESoundPosition.TwoDimensional : m_WorldPosition.HasValue;
 				if (Data.TryValidate(out _) && (!spatial || Data.TryValidateSpatial(out _)))
 				{
@@ -244,7 +332,7 @@ namespace SoundSystem
 			}
 			if (m_FadeDuration > 0f)
 			{
-				float progress = Mathf.Clamp01((float)((AudioSettings.dspTime - m_FadeStart) / m_FadeDuration));
+				float progress = Mathf.Clamp01((float)((FadeTime - m_FadeStart) / m_FadeDuration));
 				m_Envelope = m_FadingOut ? Mathf.Lerp(m_StartVolume, 0f, progress) : progress;
 				if (progress >= 1f)
 				{
@@ -256,22 +344,21 @@ namespace SoundSystem
 				}
 			}
 			UpdateOcclusion();
-			float volume = CurrentVolume;
-			if (m_Source.volume != volume)
-			{
-				m_Source.volume = volume;
-			}
+			ApplyVolume(false);
 			if (m_Source.outputAudioMixerGroup != Data.OutputMixerGroup)
 			{
 				m_Source.outputAudioMixerGroup = Data.OutputMixerGroup;
 			}
-			return !AudioListener.pause && !m_Source.isPlaying;
+			return !m_Paused && !AudioListener.pause && !m_Source.isPlaying;
 		}
 
 		/// <summary>再生を止め、素材とMixerへの参照および再生設定を解放します。</summary>
 		internal void Reset()
 		{
 			m_Source.Stop();
+			m_GainFilter?.Apply(1f, true);
+			m_ClipId = null;
+			m_Paused = false;
 			m_Occlusion?.Clear();
 			if (m_WorldPosition.HasValue)
 			{

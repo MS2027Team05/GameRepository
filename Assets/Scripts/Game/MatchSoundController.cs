@@ -17,6 +17,8 @@ public sealed class MatchSoundController : MonoBehaviour
 	[SerializeField] private SoundData m_BallLoop;
 	[Tooltip("プレー中に流す曲です。Clipが空の場合は効果音だけで試せます。")]
 	[SerializeField] private SoundData m_MatchMusic;
+	[Tooltip("試合時間に応じて切り替える曲と再開条件です。未設定なら従来の試合曲を使います。")]
+	[SerializeField] private MatchMusicSettings m_MusicSettings;
 
 	private MatchManager m_Match;
 	private BallController m_Ball;
@@ -24,8 +26,10 @@ public sealed class MatchSoundController : MonoBehaviour
 	private SoundHandle m_StartHandle;
 	private SoundHandle m_GoalHandle;
 	private SoundHandle m_BallHandle;
-	private SoundHandle m_MusicHandle;
+	private readonly MatchMusicController m_Music = new MatchMusicController();
 	private bool m_Playing;
+	private MatchMusicSettings m_LastMusicSettings;
+	private int m_MusicRevision;
 
 	private void Awake()
 	{
@@ -44,6 +48,7 @@ public sealed class MatchSoundController : MonoBehaviour
 		m_Ball = ball;
 		m_Match.MatchStateChanged += HandleState;
 		m_Match.GoalScored += HandleGoal;
+		m_Match.RemainingTimeChanged += RefreshMusic;
 		if (m_Match.MatchState == MatchManager.EMatchState.Playing)
 		{
 			StartPlaying(false);
@@ -80,7 +85,25 @@ public sealed class MatchSoundController : MonoBehaviour
 		{
 			m_BallHandle = m_Manager.Play(m_BallLoop, m_Ball.VisualTransform);
 		}
-		m_MusicHandle = m_Manager.PlayBgm(m_MatchMusic, transform);
+		RefreshMusic(m_Match.RemainingTimeSeconds);
+	}
+
+	private void RefreshMusic(int remaining)
+	{
+		if (!m_Playing) return;
+		m_LastMusicSettings = m_MusicSettings;
+		m_MusicRevision = m_MusicSettings != null ? m_MusicSettings.Revision : 0;
+		m_Music.Refresh(m_Match, remaining, m_MusicSettings, m_MatchMusic, m_Manager, transform);
+	}
+
+	private void Update()
+	{
+		// 試合時計を止めるデバッグ設定でも再開曲の終了時刻を検出します。
+		if (m_Playing && (m_Music.WaitingForRestartEnd || m_LastMusicSettings != m_MusicSettings ||
+			(m_MusicSettings != null && m_MusicRevision != m_MusicSettings.Revision)))
+		{
+			RefreshMusic(m_Match.RemainingTimeSeconds);
+		}
 	}
 
 	internal SoundHandle StartReplayLoop(Transform actor)
@@ -120,17 +143,16 @@ public sealed class MatchSoundController : MonoBehaviour
 	private void StopLoops(bool fade)
 	{
 		m_Playing = false;
+		m_Music.Stop(m_Manager, fade);
 		if (m_Manager != null)
 		{
 			if (fade)
 			{
 				m_Manager.FadeOut(m_BallHandle);
-				m_Manager.FadeOut(m_MusicHandle);
 			}
 			else
 			{
 				m_Manager.Stop(m_BallHandle);
-				m_Manager.Stop(m_MusicHandle);
 			}
 		}
 	}
@@ -142,6 +164,7 @@ public sealed class MatchSoundController : MonoBehaviour
 		{
 			m_Match.MatchStateChanged -= HandleState;
 			m_Match.GoalScored -= HandleGoal;
+			m_Match.RemainingTimeChanged -= RefreshMusic;
 		}
 		StopLoops(false);
 		if (m_Manager != null)

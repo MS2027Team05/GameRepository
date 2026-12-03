@@ -46,7 +46,8 @@ public sealed class ReplayPlayer : MonoBehaviour
 	private int m_SoundCursor;
 	private SoundSystem.SoundHandle m_ReplayLoop;
 	private readonly System.Collections.Generic.List<SoundSystem.SoundHandle> m_ReplayShots = new System.Collections.Generic.List<SoundSystem.SoundHandle>();
-	private AudioListener m_PreviousEar;
+	private readonly List<AudioListener> m_PreviousEars = new List<AudioListener>();
+	private MatchSoundController m_MatchAudio;
 	private AudioListener m_ReplayEar;
 
 	public bool IsPlaying => m_IsPlaying;
@@ -100,6 +101,8 @@ public sealed class ReplayPlayer : MonoBehaviour
 			Stop();
 		}
 
+		if (m_ReplayEar != null) Destroy(m_ReplayEar.gameObject);
+
 		if (m_TempGoalAnchorObject != null)
 		{
 			Destroy(m_TempGoalAnchorObject);
@@ -110,7 +113,10 @@ public sealed class ReplayPlayer : MonoBehaviour
 	/// <summary>
 	/// 指定されたクリップの再生を開始します。
 	/// </summary>
-	public bool Play(ReplayClipData clip, Action onCompleted = null)
+	public bool Play(ReplayClipData clip, Action onCompleted = null) =>
+		Play(clip, onCompleted, GetComponent<MatchSoundController>());
+
+	internal bool Play(ReplayClipData clip, Action onCompleted, MatchSoundController matchAudio)
 	{
 		if (clip == null || !clip.IsValid)
 		{
@@ -128,6 +134,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 			return false;
 		}
 
+		m_MatchAudio = matchAudio;
 		m_CurrentClip = clip;
 		m_OnCompletedCallback = onCompleted;
 		m_PlaybackTime = 0f;
@@ -141,21 +148,23 @@ public sealed class ReplayPlayer : MonoBehaviour
 		ApplyFrameAtIndex(0);
 		ActivateReplayCameras(clip.ScoringTeam);
 		m_SoundCursor = 0;
-		Camera camera = m_ActiveDisplay1Camera != null ? m_ActiveDisplay1Camera : SpectatorDisplayManager.ActiveSpectatorCamera;
-		if (camera != null)
+		// 聞く位置をリプレイのボールに合わせ、遠景カメラでもプレー付近の音を拾います。
+		if (m_ReplayEar == null)
 		{
-			foreach (var ear in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
-			{
-				if (ear.isActiveAndEnabled) { m_PreviousEar = ear; break; }
-			}
-			if (m_PreviousEar == null || m_PreviousEar.gameObject != camera.gameObject)
-			{
-				if (m_PreviousEar != null) m_PreviousEar.enabled = false;
-				if (!camera.TryGetComponent(out m_ReplayEar)) m_ReplayEar = camera.gameObject.AddComponent<AudioListener>();
-				m_ReplayEar.enabled = true;
-			}
+			var ear = new GameObject("ReplayListener");
+			ear.SetActive(false);
+			ear.transform.SetParent(transform, false);
+			m_ReplayEar = ear.AddComponent<AudioListener>();
 		}
-		if (TryGetComponent(out MatchSoundController audio)) m_ReplayLoop = audio.StartReplayLoop(m_BallActorInstance.transform);
+		UpdateReplayEar();
+		foreach (var ear in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+		{
+			if (!ear.isActiveAndEnabled) continue;
+			m_PreviousEars.Add(ear);
+			ear.enabled = false;
+		}
+		m_ReplayEar.gameObject.SetActive(true);
+		if (m_MatchAudio != null) m_ReplayLoop = m_MatchAudio.StartReplayLoop(m_BallActorInstance.transform);
 
 		return true;
 	}
@@ -163,7 +172,9 @@ public sealed class ReplayPlayer : MonoBehaviour
 	/// <summary>
 	/// 再生を即時停止し、元のゲーム画面・カメラ・表示状態へ復帰させます。
 	/// </summary>
-	public void Stop()
+	public void Stop() => StopPlayback(false);
+
+	private void StopPlayback(bool fadeShots)
 	{
 		if (!m_IsPlaying)
 		{
@@ -176,15 +187,23 @@ public sealed class ReplayPlayer : MonoBehaviour
 		m_CurrentClip = null;
 		m_OnCompletedCallback = null;
 
-		if (m_ReplayEar != null) m_ReplayEar.enabled = false;
-		if (m_PreviousEar != null) m_PreviousEar.enabled = true;
-		m_ReplayEar = null;
-		m_PreviousEar = null;
+		if (m_ReplayEar != null) m_ReplayEar.gameObject.SetActive(false);
+		foreach (var ear in m_PreviousEars)
+		{
+			if (ear != null) ear.enabled = true;
+		}
+		m_PreviousEars.Clear();
+		m_MatchAudio = null;
 		var manager = SoundSystem.SoundManager.Instance;
 		if (manager != null)
 		{
 			manager.Stop(m_ReplayLoop);
-			foreach (var handle in m_ReplayShots) manager.Stop(handle);
+			foreach (var handle in m_ReplayShots)
+			{
+				// 最後のフレームの音にも短い余韻を残し、中断時はその場で止めます。
+				if (fadeShots) manager.FadeOut(handle, 0.12f);
+				else manager.Stop(handle);
+			}
 		}
 		m_ReplayShots.Clear();
 		StopReplayGoalEffects();
@@ -206,11 +225,11 @@ public sealed class ReplayPlayer : MonoBehaviour
 		{
 			var sound = m_CurrentClip.Sounds[m_SoundCursor++];
 			var manager = SoundSystem.SoundManager.Instance;
-			if (manager != null) m_ReplayShots.Add(manager.ReplayAtPosition(sound.m_Data, sound.m_Position, sound.m_Clip, sound.m_Pitch));
+			if (manager != null) m_ReplayShots.Add(manager.ReplayShot(sound.m_Data, sound.m_Is2D ? (Vector3?)null : sound.m_Position, sound.m_Clip, sound.m_Pitch, sound.m_ClipGain));
 		}
-		if (!m_HasTriggeredGoalEffect && m_PlaybackTime >= m_CurrentClip.GoalTime && TryGetComponent(out MatchSoundController audio))
+		if (!m_HasTriggeredGoalEffect && m_PlaybackTime >= m_CurrentClip.GoalTime && m_MatchAudio != null)
 		{
-			m_ReplayShots.Add(audio.PlayReplayGoal());
+			m_ReplayShots.Add(m_MatchAudio.PlayReplayGoal());
 		}
 
 		if (m_PlaybackTime >= m_CurrentClip.Duration)
@@ -232,6 +251,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 		ApplyInterpolatedFrame(frameA, frameB, t);
 		UpdateReplayCamera();
+		UpdateReplayEar();
 
 		if (!m_HasTriggeredGoalEffect && m_PlaybackTime >= m_CurrentClip.GoalTime)
 		{
@@ -240,10 +260,17 @@ public sealed class ReplayPlayer : MonoBehaviour
 		}
 	}
 
+	private void UpdateReplayEar()
+	{
+		Camera camera = m_ActiveDisplay1Camera != null ? m_ActiveDisplay1Camera : SpectatorDisplayManager.ActiveSpectatorCamera;
+		m_ReplayEar.transform.SetPositionAndRotation(m_BallActorInstance.transform.position,
+			camera != null ? camera.transform.rotation : Quaternion.identity);
+	}
+
 	private void CompletePlayback()
 	{
 		Action callback = m_OnCompletedCallback;
-		Stop();
+		StopPlayback(true);
 		callback?.Invoke();
 	}
 

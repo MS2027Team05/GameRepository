@@ -1,4 +1,5 @@
 ﻿using UnityEditor;
+using UnityEditorInternal;
 using UnityEngine;
 
 namespace SoundSystem
@@ -8,7 +9,36 @@ namespace SoundSystem
 	internal sealed class SoundDataEditor : Editor
 	{
 		private static readonly GUIContent[] m_Formats = { new GUIContent("単発"), new GUIContent("ループ") };
-		private static readonly string[] m_Excluded = { "m_Script", "m_Category", "m_Position", "m_Loop", "m_Lifetime" };
+		private static readonly string[] m_Excluded = { "m_Script", "m_Entries", "m_Category", "m_Position", "m_Loop", "m_Lifetime" };
+
+		private ReorderableList m_Clips;
+
+		private void OnEnable()
+		{
+			SerializedProperty entries = serializedObject.FindProperty("m_Entries");
+			m_Clips = new ReorderableList(serializedObject, entries, true, true, true, true);
+			m_Clips.drawHeaderCallback = rect => EditorGUI.LabelField(rect, "音声素材と個別音量 (倍)");
+			m_Clips.elementHeight = 2f * (EditorGUIUtility.singleLineHeight + 3f);
+			m_Clips.drawElementCallback = (rect, index, active, focused) =>
+			{
+				SerializedProperty row = entries.GetArrayElementAtIndex(index);
+				rect.height = EditorGUIUtility.singleLineHeight;
+				rect.y += 1f;
+				EditorGUI.PropertyField(rect, row.FindPropertyRelative("m_Clip"), GUIContent.none);
+				rect.y += rect.height + 2f;
+				var gain = row.FindPropertyRelative("m_Gain");
+				EditorGUI.PropertyField(rect, gain, new GUIContent("素材倍率", gain.tooltip));
+			};
+			m_Clips.onAddCallback = list =>
+			{
+				int i = entries.arraySize++;
+				var row = entries.GetArrayElementAtIndex(i);
+				row.FindPropertyRelative("m_Clip").objectReferenceValue = null;
+				row.FindPropertyRelative("m_Gain").floatValue = 1f;
+				row.FindPropertyRelative("m_Id").stringValue = System.Guid.NewGuid().ToString("N");
+				list.index = i;
+			};
+		}
 
 		public override void OnInspectorGUI()
 		{
@@ -30,6 +60,12 @@ namespace SoundSystem
 			}
 			EditorGUI.EndProperty();
 			DrawField("m_Lifetime", "寿命");
+			if (!serializedObject.isEditingMultipleObjects)
+			{
+				m_Clips.DoLayoutList();
+				EditorGUILayout.HelpBox("1倍で元の音量です。増幅した音が重なると音割れする場合があります。", MessageType.None);
+			}
+			else EditorGUILayout.LabelField("素材の並べ替え・音量調整はアセットを1件選択して行います。");
 			DrawPropertiesExcluding(serializedObject, m_Excluded);
 			serializedObject.ApplyModifiedProperties();
 			foreach (SoundData data in targets)

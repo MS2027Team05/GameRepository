@@ -187,6 +187,9 @@ public partial class MatchManager : NetworkBehaviour
 	}
 
 	public EMatchState MatchState => m_MatchState.Value;
+	internal int MatchDurationSeconds => m_MatchDurationSeconds;
+	// カウントダウンの終了時刻はプレー中も同期済みなので、途中参加端末も再開からの秒数を求められます。
+	internal double PlaySegmentElapsedSeconds => NetworkManager != null ? System.Math.Max(0d, NetworkManager.ServerTime.Time - m_CountdownEndTime.Value) : 0d;
 	public int RemainingTimeSeconds => m_RemainingTimeSeconds.Value;
 	public int RedScore => m_RedScore.Value;
 	public int BlueScore => m_BlueScore.Value;
@@ -802,7 +805,7 @@ public partial class MatchManager : NetworkBehaviour
 			: m_ReplayRecorder?.LatestGoalClip;
 
 		if (clip != null && clip.IsValid && m_ReplayPlayer != null &&
-			m_ReplayPlayer.Play(clip, OnLocalReplayPlaybackFinished))
+			m_ReplayPlayer.Play(clip, OnLocalReplayPlaybackFinished, GetComponent<MatchSoundController>()))
 		{
 			return;
 		}

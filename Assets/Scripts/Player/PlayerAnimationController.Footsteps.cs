@@ -12,6 +12,7 @@ public sealed partial class PlayerAnimationController
 	private CapsuleCollider m_StepCapsule;
 	private float m_LastSupportedTime;
 	private bool m_PendingFootstep;
+	private Vector3 m_PendingFootPosition;
 
 	/// <summary>アニメーション適用後、左右それぞれの足先が移動面に入った瞬間を所有端末で検出します。</summary>
 	private void SampleFootsteps()
@@ -62,11 +63,12 @@ public sealed partial class PlayerAnimationController
 		bool right = FootIsDown(m_RightToe, m_RightContact);
 		if (m_SamplingFeet && ((left && !m_LeftContact) || (right && !m_RightContact)))
 		{
+			m_PendingFootPosition = left && !m_LeftContact ? m_LeftToe.position : m_RightToe.position;
 			m_PendingFootstep = true;
 		}
 		if (supported && m_PendingFootstep)
 		{
-			m_PlayerController.EmitMovementSound(EGameSound.Footstep);
+			m_PlayerController.EmitMovementSound(EGameSound.Footstep, m_PendingFootPosition);
 			m_PendingFootstep = false;
 		}
 		m_LeftContact = left;
