@@ -464,6 +464,15 @@ public partial class BallController : NetworkBehaviour
 		bool wasGoalHoming = m_IsGoalHomingInFlight;
 
 		PlayerNetworkProfile receiverProfile = holderNetworkObject.GetComponent<PlayerNetworkProfile>();
+
+		// ボールの取得が確定した位置でキャッチ音を再生します。
+		PlayBallSoundRpc(
+			EGameSound.BallCatch,
+			holder.BallHoldPoint.position,
+			holderClientId,
+			receiverProfile != null ? receiverProfile.Team : ETeamType.None,
+			GameSoundBank.Audience(EGameSound.BallCatch));
+
 		bool isFriendlyPass = wasPassInFlight &&
 			holderClientId != previousPasserClientId &&
 			previousPasserTeam != ETeamType.None &&
