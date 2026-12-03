@@ -26,6 +26,9 @@ public sealed class MatchSoundController : MonoBehaviour
 	private SoundHandle m_StartHandle;
 	private SoundHandle m_GoalHandle;
 	private SoundHandle m_BallHandle;
+	private SoundHandle m_ReplayMusicHandle;
+	private SoundHandle m_CountdownHandle;
+	private int m_LastCountdown = -1;
 	private readonly MatchMusicController m_Music = new MatchMusicController();
 	private bool m_Playing;
 	private MatchMusicSettings m_LastMusicSettings;
@@ -57,6 +60,12 @@ public sealed class MatchSoundController : MonoBehaviour
 
 	private void HandleState(MatchManager.EMatchState state)
 	{
+		if (state != MatchManager.EMatchState.Countdown)
+		{
+			m_LastCountdown = -1;
+			m_Manager?.Stop(m_CountdownHandle);
+			m_CountdownHandle = default;
+		}
 		if (state == MatchManager.EMatchState.Playing)
 		{
 			if (!m_Playing)
@@ -98,11 +107,44 @@ public sealed class MatchSoundController : MonoBehaviour
 
 	private void Update()
 	{
+		UpdateCountdownAudio();
 		// 試合時計を止めるデバッグ設定でも再開曲の終了時刻を検出します。
 		if (m_Playing && (m_Music.WaitingForRestartEnd || m_LastMusicSettings != m_MusicSettings ||
 			(m_MusicSettings != null && m_MusicRevision != m_MusicSettings.Revision)))
 		{
 			RefreshMusic(m_Match.RemainingTimeSeconds);
+		}
+	}
+
+	private void UpdateCountdownAudio()
+	{
+		if (m_Match == null || m_Match.MatchState != MatchManager.EMatchState.Countdown)
+		{
+			m_LastCountdown = -1;
+			return;
+		}
+		int remaining = m_Match.CountdownRemainingSeconds;
+		if (remaining <= 0 || remaining == m_LastCountdown) return;
+		m_LastCountdown = remaining;
+		m_Manager?.Stop(m_CountdownHandle);
+		m_CountdownHandle = GameSoundBank.Play(EGameSound.Countdown, transform);
+	}
+
+	internal void StartReplayMusic()
+	{
+		if (m_Manager == null || m_MusicSettings == null || m_MusicSettings.ReplayTrack == null) return;
+		StopReplayMusic(false);
+		m_ReplayMusicHandle = m_Manager.PlayBgm(m_MusicSettings.ReplayTrack, transform);
+	}
+
+	internal void StopReplayMusic(bool fade)
+	{
+		if (m_Manager == null) return;
+		if (fade) m_Manager.FadeOut(m_ReplayMusicHandle);
+		else
+		{
+			m_Manager.Stop(m_ReplayMusicHandle);
+			m_ReplayMusicHandle = default;
 		}
 	}
 
@@ -167,6 +209,10 @@ public sealed class MatchSoundController : MonoBehaviour
 			m_Match.RemainingTimeChanged -= RefreshMusic;
 		}
 		StopLoops(false);
+		StopReplayMusic(false);
+		m_Manager?.Stop(m_CountdownHandle);
+		m_CountdownHandle = default;
+		m_LastCountdown = -1;
 		if (m_Manager != null)
 		{
 			m_Manager.Stop(m_StartHandle);

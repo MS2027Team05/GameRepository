@@ -156,6 +156,8 @@ public sealed partial class BallSurfaceSimulation
 	}
 
 	private Vector3 m_SurfacePoint;
+	// 初期化の衝突とは別に、移動中の実際の接触を通知します。
+	internal event System.Action<Vector3, float> ImpactOccurred;
 	private Vector3 m_SurfaceVelocity;
 
 	private float m_Height;
@@ -614,6 +616,7 @@ public sealed partial class BallSurfaceSimulation
 				0.0f;
 
 
+			ImpactOccurred?.Invoke(m_SurfacePoint, impactSpeed);
 			bool bounced =
 				HandleSurfaceImpact(
 					impactSpeed);

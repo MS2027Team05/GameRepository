@@ -17,7 +17,9 @@ public enum EGameSound
 	Respawn,
 	BallImpact,
 	MenuClick,
-	MenuMove
+	MenuMove,
+	BallFlight,
+	Countdown
 }
 
 public sealed class GameSoundBank : ScriptableObject
@@ -26,48 +28,97 @@ public sealed class GameSoundBank : ScriptableObject
 	[SerializeField] private SoundData[] m_Sounds;
 	[Tooltip("タイトルや結果画面で初めて音を鳴らした際に使う音源管理プレハブです。")]
 	[SerializeField] private SoundManager m_ManagerPrefab;
-	[Tooltip("発生者のある合図について、音を再生する相手を用途ごとに設定します。味方・敵はプレイヤーの所属で判定します。")]
-	[SerializeField] private ESoundAudience[] m_Audiences;
-
-	internal static ESoundAudience Audience(EGameSound cue)
-	{
-		var bank = Bank;
-		if (bank != null && bank.m_Audiences != null && (uint)cue < bank.m_Audiences.Length)
-		{
-			return bank.m_Audiences[(int)cue];
-		}
-		return cue == EGameSound.ActionHold || cue == EGameSound.LockComplete || cue == EGameSound.LowEnergy ||
-			(cue == EGameSound.MenuClick || cue == EGameSound.MenuMove) ? ESoundAudience.LocalOnly : ESoundAudience.Everyone;
-	}
+	// 既存のアセットに保存されている旧プリセットを移行するために保持します。
+	[SerializeField, HideInInspector] private ELegacySoundAudience[] m_Audiences;
+	[SerializeField] private ESoundAudience[] m_AudienceMasks;
+	[SerializeField, Min(0f), Tooltip("特殊移動の入力を何秒間保持したら長押し音を開始するかを指定します。")]
+	private float m_SpecialMoveHoldSeconds;
+	[SerializeField, Min(0f), Tooltip("投球位置からこの距離だけ離れたら飛翔音を1回再生します。")]
+	private float m_FlightSoundDistance;
+	[SerializeField, Min(0f), Tooltip("衝突音を再生する最低の法線方向速度です。")]
+	private float m_ImpactMinSpeed;
+	[SerializeField, Min(0f), Tooltip("衝突音の最大倍率に達する法線方向速度です。最低速度以下なら速度補正を行いません。")]
+	private float m_ImpactFullSpeed;
+	[SerializeField, Tooltip("横軸は正規化衝突速度、縦軸は音量倍率です。空なら線形補間します。")]
+	private AnimationCurve m_ImpactVolumeCurve;
 
 	private static GameSoundBank m_Bank;
 	private static GameSoundBank Bank => m_Bank != null ? m_Bank : (m_Bank = Resources.Load<GameSoundBank>("GameSoundBank"));
+	internal static float SpecialMoveHoldSeconds => Bank != null ? Bank.m_SpecialMoveHoldSeconds : 0f;
+	internal static float FlightSoundDistance => Bank != null ? Bank.m_FlightSoundDistance : 0f;
+
+	/// <summary>移行済みの行を優先し、未移行の行は旧設定を読み取ります。</summary>
+	public ESoundAudience GetAudience(EGameSound cue)
+	{
+		int index = (int)cue;
+		if (m_AudienceMasks != null && (uint)index < m_AudienceMasks.Length)
+		{
+			return m_AudienceMasks[index] & ESoundAudience.Everyone;
+		}
+		if (m_Audiences != null && (uint)index < m_Audiences.Length)
+		{
+			return GameSoundAudience.ConvertLegacy(m_Audiences[index]);
+		}
+		return DefaultAudience(cue);
+	}
+
+	private static ESoundAudience DefaultAudience(EGameSound cue) =>
+		cue == EGameSound.ActionHold || cue == EGameSound.LockComplete || cue == EGameSound.LowEnergy ||
+		cue == EGameSound.MenuClick || cue == EGameSound.MenuMove ? ESoundAudience.Self : ESoundAudience.Everyone;
+
+	internal static ESoundAudience Audience(EGameSound cue) => Bank != null ? Bank.GetAudience(cue) : DefaultAudience(cue);
+
+	internal static float ImpactGain(float speed)
+	{
+		var bank = Bank;
+		if (bank == null) return 1f;
+		if (speed <= 0f || speed < bank.m_ImpactMinSpeed) return 0f;
+		if (bank.m_ImpactFullSpeed <= bank.m_ImpactMinSpeed) return 1f;
+		float t = Mathf.InverseLerp(bank.m_ImpactMinSpeed, bank.m_ImpactFullSpeed, speed);
+		return Mathf.Clamp01(bank.m_ImpactVolumeCurve != null && bank.m_ImpactVolumeCurve.length > 0
+			? bank.m_ImpactVolumeCurve.Evaluate(t) : t);
+	}
+
+	internal static SoundManager GetOrCreateManager()
+	{
+		var manager = SoundManager.Instance;
+		var bank = Bank;
+		if (manager == null && bank != null && bank.m_ManagerPrefab != null)
+		{
+			Instantiate(bank.m_ManagerPrefab);
+			manager = SoundManager.Instance;
+		}
+		return manager;
+	}
 
 	/// <summary>開発時に、素材待ちの合図も端末別の履歴で確認するための通知です。</summary>
 	internal static event System.Action<EGameSound> CueUnavailable;
 
-	internal static SoundHandle Play(EGameSound cue, Transform origin, Vector3? eventPosition = null)
+	internal static SoundHandle Play(EGameSound cue, Transform origin, Vector3? eventPosition = null, float volumeScale = 1f)
 	{
 		var bank = Bank;
 		if (bank == null || bank.m_Sounds == null || origin == null || (uint)cue >= bank.m_Sounds.Length) return default;
+		// カウントダウンは発生者を持たない試合共通音として再生対象を判定します。
+		if (cue == EGameSound.Countdown && !GameSoundAudience.CanHearGlobal(bank.GetAudience(cue)))
+		{
+			return default;
+		}
 		var data = bank.m_Sounds[(int)cue];
 		if (data == null || data.ClipCount == 0 || data.GetClip(0) == null)
 		{
 			if (Debug.isDebugBuild) CueUnavailable?.Invoke(cue);
 			return default;
 		}
-		var manager = SoundManager.Instance;
-		if (manager == null && bank.m_ManagerPrefab != null) manager = Instantiate(bank.m_ManagerPrefab);
-		// 閉じるボタンは先にパネルを非表示にすることがあるため、2Dの決定音は共通音源から鳴らします。
+		var manager = GetOrCreateManager();
 		if (manager != null && cue == EGameSound.MenuClick && !origin.gameObject.activeInHierarchy && data.Position == ESoundPosition.TwoDimensional)
 		{
 			origin = manager.transform;
 		}
-		SoundHandle handle = manager != null ? manager.Play(data, origin, eventPosition) : default;
+		SoundHandle handle = manager != null ? manager.Play(data, origin, eventPosition, volumeScale) : default;
 		if (!handle.IsValid && Debug.isDebugBuild) CueUnavailable?.Invoke(cue);
-		if (handle.IsValid && !data.Loop && cue != EGameSound.MenuClick && cue != EGameSound.MenuMove && !ReplayPlayer.IsReplayActive && manager.TryReadPlayback(handle, out var clip, out float pitch, out float clipGain))
+		if (handle.IsValid && !data.Loop && cue != EGameSound.MenuClick && cue != EGameSound.MenuMove && cue != EGameSound.Countdown && !ReplayPlayer.IsReplayActive && manager.TryReadPlayback(handle, out var clip, out float pitch, out float clipGain))
 		{
-			ReplaySoundTrack.Record(data, data.Position == ESoundPosition.WorldPosition ? eventPosition ?? origin.position : origin.position, clip, pitch, clipGain);
+			ReplaySoundTrack.Record(data, data.Position == ESoundPosition.WorldPosition ? eventPosition ?? origin.position : origin.position, clip, pitch, clipGain, volumeScale);
 		}
 		return handle;
 	}

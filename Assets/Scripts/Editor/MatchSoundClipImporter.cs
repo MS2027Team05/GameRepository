@@ -18,6 +18,8 @@ internal sealed class MatchSoundClipImporter : AssetPostprocessor
 		{ "Assets/Audios/SE/LowEnergy.wav", "LowEnergy" },
 		{ "Assets/Audios/SE/SpecialMove.wav", "SpecialMove" },
 		{ "Assets/Audios/SE/BallThrow.wav", "BallThrow" },
+		{ "Assets/Audios/SE/BallFlight.wav", "BallFlight" },
+		{ "Assets/Audios/SE/Countdown.wav", "Countdown" },
 		{ "Assets/Audios/SE/Discharge.wav", "Discharge" },
 		{ "Assets/Audios/SE/BallCatch.wav", "BallCatch" },
 		{ "Assets/Audios/SE/Stunned.wav", "Stunned" },
@@ -31,6 +33,7 @@ internal sealed class MatchSoundClipImporter : AssetPostprocessor
 		{ "Assets/Audios/BGM/BGM_Middle.wav", "BGM_Middle" },
 		{ "Assets/Audios/BGM/BGM_Final.wav", "BGM_Final" },
 		{ "Assets/Audios/BGM/BGM_Restart.wav", "BGM_Restart" },
+		{ "Assets/Audios/BGM/BGM_Replay.wav", "BGM_Replay" },
 		{ "Assets/Audios/BGM/MatchBgm.wav", "MatchBgm" }
 	};
 

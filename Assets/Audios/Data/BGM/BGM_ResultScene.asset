@@ -10,22 +10,23 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 005e3fa438669f948827dcfa6a5732c9, type: 3}
-  m_Name: BGM_Final
+  m_Name: BGM_ResultScene
   m_EditorClassIdentifier: Assembly-CSharp::SoundSystem.SoundData
   m_Category: {fileID: 11400000, guid: 6e0fdcf11e24442cacb4b9b47bd34a0a, type: 2}
   m_Position: 0
   m_Loop: 1
   m_Lifetime: 0
   m_Entries:
-  - m_Clip: {fileID: 8300000, guid: e4b304f75af271249a26196a59f3c0de, type: 3}
+  - m_Clip: {fileID: 8300000, guid: 892921a259739454d98c626aafce145f, type: 3}
     m_Gain: 1
-    m_Id: 908c64d73ee44d558a78113ce0f8e3f9
+    m_Id: 9269b68373804349ae8b6af6331ebe15
+  m_Clips: []
   m_OutputMixerGroup: {fileID: 0}
-  m_Volume: 0.339
+  m_Volume: 0.43
   m_PitchRange: {x: 1, y: 1}
-  m_FadeInDuration: 1
-  m_FadeOutDuration: 2
-  m_Priority: 128
+  m_FadeInDuration: 0.5
+  m_FadeOutDuration: 0.5
+  m_Priority: 0
   m_MaxInstances: 0
   m_Cooldown: 0
   m_CooldownPerEmitter: 0

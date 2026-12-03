@@ -297,6 +297,7 @@ public partial class BallController : NetworkBehaviour
 		UpdateRepickupLock();
 		UpdatePassBonusEligibility();
 		UpdateShotInFlight();
+		UpdateFlightAudio();
 	}
 
 	/// <summary>
@@ -344,6 +345,7 @@ public partial class BallController : NetworkBehaviour
 	/// </summary>
 	public override void OnNetworkDespawn()
 	{
+		m_FlightAudioPending = false;
 		if (m_ElectricStealCoroutine != null)
 		{
 			StopCoroutine(m_ElectricStealCoroutine);
@@ -465,6 +467,7 @@ public partial class BallController : NetworkBehaviour
 
 		PlayerNetworkProfile receiverProfile = holderNetworkObject.GetComponent<PlayerNetworkProfile>();
 
+		m_FlightAudioPending = false;
 		// ボールの取得が確定した位置でキャッチ音を再生します。
 		PlayBallSoundRpc(
 			EGameSound.BallCatch,
@@ -586,6 +589,7 @@ public partial class BallController : NetworkBehaviour
 			oldHolder.SetBallState(false);
 		}
 
+		m_FlightAudioPending = false;
 		m_IsPassInFlight = false;
 		m_IsShotInFlight.Value = false;
 		m_LastPasserTeam = ETeamType.None;
@@ -692,7 +696,8 @@ public partial class BallController : NetworkBehaviour
 
 				// 新しい所持者の状態を設定
 				m_HasHolder.Value = true;
-				PlayBallSoundRpc(EGameSound.BallCatch, newHolder.BallHoldPoint.position, newHolderClientId, newHolderTeam, GameSoundBank.Audience(EGameSound.BallCatch));
+				var soundProfile = newHolderNetworkObject.GetComponent<PlayerNetworkProfile>();
+				PlayBallSoundRpc(EGameSound.BallCatch, newHolder.BallHoldPoint.position, newHolderClientId, soundProfile != null ? soundProfile.Team : newHolderTeam, GameSoundBank.Audience(EGameSound.BallCatch));
 				m_IsShotInFlight.Value = false;
 
 				// 所持者の描画・PlayerBallCarrier状態はRefreshHolderAttachmentで更新します。
@@ -847,6 +852,7 @@ public partial class BallController : NetworkBehaviour
 
 		// 味方へのロックオンパス(useTransform=true)とそれ以外のシュート/投げを区別して通知します。
 		PlayBallSoundRpc(EGameSound.BallThrow, m_LastReleaseOrigin, previousHolderClientId, passerTeam, GameSoundBank.Audience(EGameSound.BallThrow));
+		BeginFlightAudio(previousHolderClientId, passerTeam);
 		BallThrownServer?.Invoke(previousHolderClientId, useTransform);
 
 		Debug.Log(
@@ -958,6 +964,7 @@ public partial class BallController : NetworkBehaviour
 		// シュート開始を通知します。
 		OnShot?.Invoke();
 		PlayBallSoundRpc(EGameSound.BallThrow, m_LastReleaseOrigin, previousHolderClientId, passerTeam, GameSoundBank.Audience(EGameSound.BallThrow));
+		BeginFlightAudio(previousHolderClientId, passerTeam);
 		BallThrownServer?.Invoke(previousHolderClientId, false);
 
 		return true;
@@ -1008,6 +1015,7 @@ public partial class BallController : NetworkBehaviour
 		ClearHolderAttachment();
 
 		// 強制解放されたボールは、味方パスボーナスの対象外です。
+		m_FlightAudioPending = false;
 		m_IsPassInFlight = false;
 		m_IsShotInFlight.Value = false;
 		m_LastPasserTeam = ETeamType.None;
@@ -1247,6 +1255,7 @@ public partial class BallController : NetworkBehaviour
 			m_PhysicsCollider.enabled = true;
 		}
 
+		m_FlightAudioPending = false;
 		m_IsShotInFlight.Value = false;
 		ReleaseBall();
 		if (HasHolder || (transform.parent != null && !NetworkObject.TryRemoveParent(true)))

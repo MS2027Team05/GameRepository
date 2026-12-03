@@ -78,9 +78,9 @@ namespace SoundSystem
 			return clip != null;
 		}
 
-		internal SoundHandle ReplayShot(SoundData data, Vector3? position, AudioClip clip, float pitch, float clipGain = 1f)
+		internal SoundHandle ReplayShot(SoundData data, Vector3? position, AudioClip clip, float pitch, float clipGain = 1f, float volumeScale = 1f)
 		{
-			return StartVoice(data, position, null, false, ESoundLifetime.Persistent, default, clip: clip, pitch: pitch, clipGain: clipGain);
+			return StartVoice(data, position, null, false, ESoundLifetime.Persistent, default, clip: clip, pitch: pitch, clipGain: clipGain, volumeScale: volumeScale);
 		}
 
 		/// <summary>対象の現在位置から再生し、その移動に追従します。対象の破棄や非アクティブ化を検出すると停止します。</summary>
@@ -100,9 +100,9 @@ namespace SoundSystem
 		}
 
 		/// <summary>座標指定の音には発生時の位置を使い、追従と寿命は発生元を基準に扱います。</summary>
-		public SoundHandle Play(SoundData data, Transform origin, Vector3? eventPosition)
+		public SoundHandle Play(SoundData data, Transform origin, Vector3? eventPosition, float volumeScale = 1f)
 		{
-			return PlayConfigured(data, origin, false, eventPosition);
+			return PlayConfigured(data, origin, false, eventPosition, volumeScale);
 		}
 
 		/// <summary>曲を切り替えます。前の曲のフェードアウトと新しい曲のフェードインを同時に進めます。</summary>
@@ -117,7 +117,7 @@ namespace SoundSystem
 			m_BgmPlayer?.StopCurrent();
 		}
 
-		private SoundHandle PlayConfigured(SoundData data, Transform origin, bool music, Vector3? eventPosition = null)
+		private SoundHandle PlayConfigured(SoundData data, Transform origin, bool music, Vector3? eventPosition = null, float volumeScale = 1f)
 		{
 			if (data == null || origin == null || !origin.gameObject.activeInHierarchy)
 			{
@@ -125,10 +125,10 @@ namespace SoundSystem
 			}
 			Vector3? position = data.Position == ESoundPosition.TwoDimensional ? (Vector3?)null :
 				data.Position == ESoundPosition.WorldPosition ? eventPosition ?? origin.position : origin.position;
-			return StartVoice(data, position, origin, data.Position == ESoundPosition.Attached, data.Lifetime, origin.gameObject.scene, music, true);
+			return StartVoice(data, position, origin, data.Position == ESoundPosition.Attached, data.Lifetime, origin.gameObject.scene, music, true, volumeScale: volumeScale);
 		}
 
-		private SoundHandle StartVoice(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null, float clipGain = 1f)
+		private SoundHandle StartVoice(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null, float clipGain = 1f, float volumeScale = 1f)
 		{
 			if (!isActiveAndEnabled || m_Pool == null || data == null)
 			{
@@ -160,7 +160,7 @@ namespace SoundSystem
 #endif
 				return default;
 			}
-			voice.Play(data, position, target, follow, lifetime, scene, music, configured, clip, pitch, clipGain);
+			voice.Play(data, position, target, follow, lifetime, scene, music, configured, clip, pitch, clipGain, volumeScale);
 			if (Debug.isDebugBuild) VoiceStarted?.Invoke(data, voice.Source.clip, voice.ClipGain);
 #if UNITY_EDITOR
 			PlaybackReported?.Invoke(data, $"再生開始 {voice.Source.clip.name} 素材倍率 {voice.ClipGain:F2}");

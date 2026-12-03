@@ -5,6 +5,7 @@ using UnityEngine;
 public partial class PlayerController
 {
 	private SoundHandle m_HoldAudio;
+	private double m_MoveSoundHoldStarted;
 	private readonly NetworkVariable<byte> m_SharedCharge = new NetworkVariable<byte>(
 		0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 	private PlayerNetworkProfile m_AudioProfile;
@@ -17,10 +18,12 @@ public partial class PlayerController
 	{
 		bool charging = !IsStunned && (m_IsChargingElectric || m_HasStartedPassCharge || m_IsMoveActionHeld);
 		var audience = GameSoundBank.Audience(EGameSound.ActionHold);
-		// 0は解除。共有中は再生対象を一緒に同期し、途中参加者にも同じ条件を渡します。
-		byte share = charging && audience != ESoundAudience.LocalOnly ? (byte)(1 + (int)audience) : (byte)0;
+		// 特殊移動の操作自体は変えず、音の開始だけを遅らせます。
+		bool moveHold = m_IsMoveActionHeld && Time.unscaledTimeAsDouble - m_MoveSoundHoldStarted >= GameSoundBank.SpecialMoveHoldSeconds;
+		bool holdSound = !IsStunned && (m_IsChargingElectric || m_HasStartedPassCharge || moveHold);
+		byte share = holdSound && (audience & ~ESoundAudience.Self) != 0 ? (byte)audience : (byte)0;
 		if (IsSpawned && m_SharedCharge.Value != share) m_SharedCharge.Value = share;
-		UpdateHoldPlayback(charging, audience);
+		UpdateHoldPlayback(holdSound, audience);
 		if (!charging)
 		{
 			m_AudioLockTarget = null;
@@ -38,7 +41,7 @@ public partial class PlayerController
 		m_AudioLockTarget = null;
 	}
 
-	private void UpdateHoldPlayback(bool charging, ESoundAudience audience = ESoundAudience.LocalOnly)
+	private void UpdateHoldPlayback(bool charging, ESoundAudience audience = ESoundAudience.Self)
 	{
 		bool audible = charging && !ReplayPlayer.IsReplayActive && GameSoundAudience.CanHear(audience, OwnerClientId, AudioTeam);
 		if (audible == m_HoldAudible) return;
@@ -59,7 +62,8 @@ public partial class PlayerController
 		if (!IsSpawned || !IsOwner || ReplayPlayer.IsReplayActive) return;
 		Vector3 position = point ?? transform.position;
 		var audience = GameSoundBank.Audience(cue);
-		if (audience == ESoundAudience.LocalOnly)
+		if (audience == ESoundAudience.None) return;
+		if (audience == ESoundAudience.Self)
 		{
 			GameSoundBank.Play(cue, transform, position);
 			return;

@@ -1155,6 +1155,7 @@ public sealed partial class BallSurfaceSimulation
 					incomingWorldVelocity,
 					normalizedBounceNormal));
 
+		ImpactOccurred?.Invoke(contactPoint, impactSpeed);
 		float bounceSpeed =
 			0.0f;
 

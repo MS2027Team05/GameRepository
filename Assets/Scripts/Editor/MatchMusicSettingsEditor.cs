@@ -29,6 +29,7 @@ internal sealed class MatchMusicSettingsEditor : Editor
 		DrawFades("m_Middle");
 		DrawFades("m_Final");
 		DrawFades("m_Restart");
+		DrawFades("m_Replay");
 	}
 
 	private static void DrawSection(Rect bar, int start, int end, Color color)

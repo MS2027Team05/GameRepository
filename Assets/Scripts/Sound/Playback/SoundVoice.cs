@@ -77,7 +77,7 @@ namespace SoundSystem
 		}
 
 		/// <summary>開始位置と距離減衰を先に設定し、最初のフレームから指定した場所で鳴らします。</summary>
-		internal void Play(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null, float clipGain = 1f)
+		internal void Play(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null, float clipGain = 1f, float volumeScale = 1f)
 		{
 			m_WorldPosition = position;
 			m_Target = target;
@@ -93,7 +93,7 @@ namespace SoundSystem
 			m_FadeDuration = data.FadeInDuration;
 			m_Envelope = m_FadeDuration > 0f ? 0f : 1f;
 			m_PitchOverride = pitch;
-			m_VolumeScale = 1f;
+			m_VolumeScale = float.IsFinite(volumeScale) ? Mathf.Clamp01(volumeScale) : 1f;
 			var entry = clip == null ? data.GetEntry(Random.Range(0, data.ClipCount)) : null;
 			m_ClipId = entry?.Id;
 			ClipGain = entry?.Gain ?? clipGain;

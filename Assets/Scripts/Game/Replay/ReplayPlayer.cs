@@ -164,7 +164,11 @@ public sealed class ReplayPlayer : MonoBehaviour
 			ear.enabled = false;
 		}
 		m_ReplayEar.gameObject.SetActive(true);
-		if (m_MatchAudio != null) m_ReplayLoop = m_MatchAudio.StartReplayLoop(m_BallActorInstance.transform);
+		if (m_MatchAudio != null)
+		{
+			m_ReplayLoop = m_MatchAudio.StartReplayLoop(m_BallActorInstance.transform);
+			m_MatchAudio.StartReplayMusic();
+		}
 
 		return true;
 	}
@@ -193,6 +197,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 			if (ear != null) ear.enabled = true;
 		}
 		m_PreviousEars.Clear();
+		m_MatchAudio?.StopReplayMusic(fadeShots);
 		m_MatchAudio = null;
 		var manager = SoundSystem.SoundManager.Instance;
 		if (manager != null)
@@ -225,7 +230,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 		{
 			var sound = m_CurrentClip.Sounds[m_SoundCursor++];
 			var manager = SoundSystem.SoundManager.Instance;
-			if (manager != null) m_ReplayShots.Add(manager.ReplayShot(sound.m_Data, sound.m_Is2D ? (Vector3?)null : sound.m_Position, sound.m_Clip, sound.m_Pitch, sound.m_ClipGain));
+			if (manager != null) m_ReplayShots.Add(manager.ReplayShot(sound.m_Data, sound.m_Is2D ? (Vector3?)null : sound.m_Position, sound.m_Clip, sound.m_Pitch, sound.m_ClipGain, sound.m_VolumeScale));
 		}
 		if (!m_HasTriggeredGoalEffect && m_PlaybackTime >= m_CurrentClip.GoalTime && m_MatchAudio != null)
 		{

@@ -24,9 +24,9 @@ MonoBehaviour:
   m_OutputMixerGroup: {fileID: 0}
   m_Volume: 0.263
   m_PitchRange: {x: 1, y: 1}
-  m_FadeInDuration: 1
-  m_FadeOutDuration: 2
-  m_Priority: 128
+  m_FadeInDuration: 0
+  m_FadeOutDuration: 0.5
+  m_Priority: 0
   m_MaxInstances: 0
   m_Cooldown: 0
   m_CooldownPerEmitter: 0

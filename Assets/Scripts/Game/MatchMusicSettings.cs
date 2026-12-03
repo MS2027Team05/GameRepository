@@ -9,6 +9,8 @@ public sealed class MatchMusicSettings : ScriptableObject
 	[SerializeField, InspectorName("中盤BGM"), Tooltip("中盤開始割合に達した時点で切り替える曲です。")] private SoundData m_Middle;
 	[SerializeField, InspectorName("終盤BGM"), Tooltip("終盤開始割合から試合終了まで流す曲です。")] private SoundData m_Final;
 	[SerializeField, InspectorName("再開BGM"), Tooltip("得点後にプレー可能になった時点から流す曲です。")] private SoundData m_Restart;
+	[SerializeField, InspectorName("リプレイBGM"), Tooltip("リプレイの再生中だけ流す曲です。")] private SoundData m_Replay;
+	internal SoundData ReplayTrack => m_Replay;
 	[SerializeField, Range(0, 100), InspectorName("中盤開始 (%)"), Tooltip("試合全体の何パーセントが経過したら中盤にするかを指定します。")] private int m_MiddlePercent;
 	[SerializeField, Range(0, 100), InspectorName("終盤開始 (%)"), Tooltip("中盤以降の値を指定します。等しい場合は序盤から終盤へ直接移ります。")] private int m_FinalPercent;
 	[SerializeField, Min(0f), InspectorName("再開曲の秒数"), Tooltip("得点後の再開から専用曲を流す秒数です。0なら通常の区間曲を使います。")] private float m_RestartSeconds;

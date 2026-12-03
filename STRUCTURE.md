@@ -28,8 +28,8 @@
 ### 5. サウンド制御
 - **エントリーポイント**: `Sound/Core/SoundManager` がBGM・SEの再生・停止・個別操作を統括します。`SoundData` が音源・個別音量・再生形式・空間音響の設定を保持し、再生側は音源プールを利用します。
 - **ゲーム連携**: `Game/GameSoundBank` がゲームイベントと音声設定・再生対象の対応を保持し、ゲーム側の通知処理と `GameSoundAudience` が各端末での再生対象を判定します。
-- **試合音声・BGM**: `Game/MatchSoundController` が同期済みの試合状態と得点通知に応じた音声再生を制御し、`MatchMusicController` が試合進行率と得点後の再開時刻に応じてBGMを切り替えます。
-- **リプレイ・音量設定**: `Game/Replay/ReplaySoundTrack` と `ReplayPlayer` がリプレイ音声の記録・再生を担当し、`UI/SettingsPanelController` が端末別のMaster・SE・BGM音量設定と連携します。
+- **試合音声・BGM**: `Game/MatchSoundController` が同期済みの試合状態・カウントダウン・得点通知に応じた音声再生を制御し、`MatchMusicController` が試合進行率と得点後の再開時刻に応じてBGMを切り替えます。`SceneMusicController` が試合シーン以外のBGMを管理します。
+- **リプレイ・音量設定**: `Game/Replay/ReplaySoundTrack` と `ReplayPlayer` がリプレイ音声の記録・再生および専用BGMとの連携を担当し、`UI/SettingsPanelController` が端末別のMaster・SE・BGM音量設定と連携します。
 
 ---
 
@@ -86,6 +86,7 @@ GameRepository/
 │   │   │   ├── GameSoundBank.cs             # ゲームイベントと音声設定の対応管理
 │   │   │   ├── MatchSoundController.cs      # [EntryPoint] 試合音声制御
 │   │   │   ├── MatchMusicController.cs      # 試合進行に応じたBGM制御
+│   │   │   ├── SceneMusicController.cs      # [EntryPoint] シーン別BGM制御
 │   │   │   ├── Replay/                      # ゴールリプレイ記録・評価・表示専用再生
 │   │   │   │   ├── GoalHighlightEvaluation.cs # ハイライト評価コンテキスト・IGoalHighlightEvaluator定義
 │   │   │   │   ├── ReplayFrameData.cs       # リプレイフレーム・クリップデータ構造体

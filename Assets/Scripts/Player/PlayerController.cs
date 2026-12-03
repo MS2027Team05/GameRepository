@@ -285,7 +285,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		{
 			if (IsSpawned && (m_SharedCharge.Value != 0 || m_HoldAudible))
 			{
-				UpdateHoldPlayback(m_SharedCharge.Value != 0, (ESoundAudience)(m_SharedCharge.Value - 1));
+				UpdateHoldPlayback(m_SharedCharge.Value != 0, (ESoundAudience)m_SharedCharge.Value);
 			}
 			if (IsSpawned && m_NetIsMovingEffectActive.Value)
 			{
@@ -711,6 +711,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		if (m_GravityMover != null && m_GravityMover.IsFalling && m_UsedAimMove) return;
 		if (m_AnimationController == null || !m_AnimationController.BeginSpecialMoveAim()) return;
 		m_IsMoveActionHeld = true;
+		m_MoveSoundHoldStarted = Time.unscaledTimeAsDouble;
 	}
 
 	/// <summary>

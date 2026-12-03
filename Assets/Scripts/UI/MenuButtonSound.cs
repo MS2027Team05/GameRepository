@@ -16,9 +16,10 @@ internal static class MenuButtonSound
 	{
 		var network = Unity.Netcode.NetworkManager.Singleton;
 		var player = network != null && network.IsClient ? network.LocalClient?.PlayerObject : null;
-		if (GameSoundBank.Audience(cue) != ESoundAudience.LocalOnly && player != null && player.TryGetComponent(out PlayerController controller))
+		var audience = GameSoundBank.Audience(cue);
+		if ((audience & ~ESoundAudience.Self) != 0 && player != null && player.TryGetComponent(out PlayerController controller))
 			controller.EmitMovementSound(cue);
-		else
+		else if ((audience & ESoundAudience.Self) != 0)
 			GameSoundBank.Play(cue, origin);
 	}
 
