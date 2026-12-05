@@ -194,3 +194,19 @@ GameRepository/
 - 投球中の体の向きは`IPlayerFacingSource`で移動方向から分離する。`PlayerController`が構え中のカメラ回転と解放時に固定した回転を提供し、`PlayerSurfaceMover`が接地面に沿う向き、`GravityMover`が空中の向きを適用する。回転は既存のプレイヤーTransform同期で他端末へ伝わる。
 - `PlayerController`の向き提供部分クラスが投球と特殊移動の構えを共通管理する。特殊移動はAim・Standby中にカメラ回転へ追従し、解放後のAim完了待ちは解放時の回転を保持する。移動開始・中断時は行動による向きの指定を解除する。
 - 通常移動は`IsMoving`と`HasBall`からIdle・Idle_Ball・Run・Run_Ballの4状態を選択する。走行中の所持変更、着地完了、男女モデルの切り替えでも同じ判定を用いる。
+
+### 復帰モーションと行動制限
+
+- PlayerAnimationControllerの復帰部分クラスが、Respawnの開始時刻と更新番号をOwnerから同期し、再生完了後にIdleへ戻す。途中参加・男女切り替えには経過時間を反映し、復帰前の投球・特殊移動による上書きを防ぐ。
+- PlayerControllerの復帰部分クラスが、試合進行の許可と復帰モーション中の制限を組み合わせてCanPerformActionsを提供する。入力・移動・投球・特殊移動を制限し、完了時も試合側の禁止を維持する。
+
+### ボール取得と引き寄せの表示
+
+- PlayerAnimationControllerの取得部分クラスが取得専用レイヤーを制御し、通常取得のLift_Up→Catchと、Set→Charge→Lock→Shot→Running→Contain→Catchの段階・開始時刻をOwnerから同期する。BallAcquisitionAnimationSettingsで各再生時間とContain開始距離・静止判定速度を共用する。
+- ElectricActionの取得部分クラスが解放時の対象を保持し、Shot完了後に既存のサーバー命中処理を要求する。PlayerBallCarrierの取得部分クラスが取得経路の通知・引き寄せ予約・要求の更新番号を管理し、中断済みの要求を拒否する。
+- BallControllerの取得部分クラスが引き寄せの距離判定とContain区間を担当する。Containの長さに残り移動を合わせ、Catch姿勢を評価してから所持を確定する。引き寄せ中の描画は同期した開始時刻から補正し、所持・得点・物理の正本はサーバーに維持する。
+
+### 触手の変形メッシュ表示
+
+- プレイヤー配下の触手は、TentacleMeshController.RefreshMesh()がAnimatorの評価後に再生ステートに対応するメッシュと描画範囲を適用する。男女共通のScriptableObjectで対応表を管理し、特殊移動の自動遷移と取得専用レイヤーの両方に追従する。
+- メッシュ変更時は各レイヤーの再生位置と重みを復元してBlendShapeの参照を再登録する。対応する動きがないIdle時は触手を非表示にし、古いテスト用メッシュの素の形状を表示しない。

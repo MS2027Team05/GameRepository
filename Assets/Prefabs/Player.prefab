@@ -1686,6 +1686,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerAnimationController
   ShowTopMostFoldoutHeaderGroup: 1
+  m_AcquisitionSettings: {fileID: 11400000, guid: 4e96e1a91e7f97744b5e1ce9512d1dae, type: 2}
+  m_RespawnClip: {fileID: 1827226128182048838, guid: eb5db2e98e26f8f41afb08d115c28736, type: 3}
   m_ThrowAnimationSettings: {fileID: 11400000, guid: e0a70f1f2c495ec46ad2da2bde2c7ed3, type: 2}
   m_Animators:
   - {fileID: 6264371105760102432}
@@ -4330,6 +4332,14 @@ PrefabInstance:
       value: Movement_Tentacl
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: -6893521411519031687, guid: 1c40aa7746638a4459a00d047a3e4cbf, type: 3}
+    - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_DirtyAABB
       value: 0
       objectReference: {fileID: 0}
@@ -4339,27 +4349,27 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_AABB.m_Center.x
-      value: 0.8463122
+      value: 0.77960855
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_AABB.m_Center.y
-      value: 1.246148
+      value: 1.4389787
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_AABB.m_Center.z
-      value: 0.12906954
+      value: -0.060850322
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_AABB.m_Extent.x
-      value: 0.812535
+      value: 0.87923867
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_AABB.m_Extent.y
-      value: 0.3577257
+      value: 0.7009196
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_AABB.m_Extent.z
-      value: 0.47994635
+      value: 0.6697943
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -4372,6 +4382,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1877058774271430987}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6801030946138317437}
   m_SourcePrefab: {fileID: 100100000, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
 --- !u!4 &3596192902177536975 stripped
 Transform:
@@ -4405,6 +4418,21 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &6801030946138317437
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4225483420389794165}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e1f866c6ba185d42ade25b97017e0fe, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TentacleMeshController
+  m_Animator: {fileID: 1877058774271430987}
+  m_Renderer: {fileID: 5185007624708292334}
+  m_Settings: {fileID: 11400000, guid: 1b1828e493fb4f04fb95953f94d83984, type: 2}
 --- !u!137 &5185007624708292334 stripped
 SkinnedMeshRenderer:
   m_CorrespondingSourceObject: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
@@ -4971,6 +4999,14 @@ PrefabInstance:
       value: Movement_Tentacl
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: -6893521411519031687, guid: 1c40aa7746638a4459a00d047a3e4cbf, type: 3}
+    - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_DirtyAABB
       value: 0
       objectReference: {fileID: 0}
@@ -4980,27 +5016,27 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_AABB.m_Center.x
-      value: 0.8463122
+      value: 0.77960855
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_AABB.m_Center.y
-      value: 1.246148
+      value: 1.4389787
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_AABB.m_Center.z
-      value: 0.12906954
+      value: -0.060850322
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_AABB.m_Extent.x
-      value: 0.812535
+      value: 0.87923867
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_AABB.m_Extent.y
-      value: 0.3577257
+      value: 0.7009196
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_AABB.m_Extent.z
-      value: 0.47994635
+      value: 0.6697943
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -5013,6 +5049,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       insertIndex: -1
       addedObject: {fileID: 7281180739117758275}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8281252914650039218}
   m_SourcePrefab: {fileID: 100100000, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
 --- !u!137 &1827551177517762758 stripped
 SkinnedMeshRenderer:
@@ -5046,6 +5085,21 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &8281252914650039218
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7209121860137785181}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e1f866c6ba185d42ade25b97017e0fe, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TentacleMeshController
+  m_Animator: {fileID: 7281180739117758275}
+  m_Renderer: {fileID: 1827551177517762758}
+  m_Settings: {fileID: 11400000, guid: 1b1828e493fb4f04fb95953f94d83984, type: 2}
 --- !u!4 &8016445332058820071 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}

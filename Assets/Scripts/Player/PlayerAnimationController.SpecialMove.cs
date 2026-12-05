@@ -89,7 +89,7 @@ public sealed partial class PlayerAnimationController
 	public bool BeginSpecialMoveAim()
 	{
 		Animator animator = GetActivePlayerAnimator();
-		if ((IsSpawned && !IsOwner) || animator == null || !animator.HasState(0, m_SpecialMoveAimHash))
+		if (IsRespawning || IsAcquisitionBusy || (IsSpawned && !IsOwner) || animator == null || !animator.HasState(0, m_SpecialMoveAimHash))
 		{
 			return false;
 		}
@@ -138,6 +138,7 @@ public sealed partial class PlayerAnimationController
 	private void SetSpecialMovePhase(ESpecialMoveAnimationPhase phase)
 	{
 		if (IsSpawned && !IsOwner) return;
+		if (IsRespawning && phase != ESpecialMoveAnimationPhase.None) return;
 		SpecialMoveAnimationState state = new SpecialMoveAnimationState
 		{
 			m_Phase = phase,
@@ -161,11 +162,14 @@ public sealed partial class PlayerAnimationController
 
 	private void ApplySpecialMoveState(SpecialMoveAnimationState state)
 	{
+		if (state.m_Phase != ESpecialMoveAnimationPhase.None &&
+			(IsRespawning || IsBeforeLastRespawn(state.m_StartedAt))) return;
 		m_LocalSpecialMoveState = state;
 		ApplyBallState();
 		ApplySpecialMoveToActiveAnimators(m_Animators, m_SpecialMoveAnimatorWasActive, false, false);
 		ApplySpecialMoveToActiveAnimators(m_TentacleAnimators, m_TentacleAnimatorsWereActive, true, false);
 		ApplyThrowAnimationToActiveModels();
+		SampleAcquisitionPose(AcquisitionPhase, m_LocalAcquisitionState.m_StartedAt);
 	}
 
 	private void LateUpdate()
@@ -174,6 +178,8 @@ public sealed partial class PlayerAnimationController
 		ApplySpecialMoveToActiveAnimators(m_Animators, m_SpecialMoveAnimatorWasActive, false, true);
 		ApplySpecialMoveToActiveAnimators(m_TentacleAnimators, m_TentacleAnimatorsWereActive, true, true);
 		UpdateThrowModelActivation();
+		UpdateRespawnModelActivation();
+		UpdateAcquisitionModelActivation();
 	}
 
 	private void ApplySpecialMoveToActiveAnimators(Animator[] animators, bool[] previouslyActive, bool isTentacle, bool onlyNewlyActive)
@@ -192,6 +198,7 @@ public sealed partial class PlayerAnimationController
 
 	private void ApplySpecialMoveToAnimator(Animator animator, bool isTentacle)
 	{
+		if (IsRespawning && !isTentacle) return;
 		if (!isTentacle)
 		{
 			// 非表示中の更新を省いた通常移動・所持状態も、切り替え先へ反映します。

@@ -25,10 +25,6 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		false,
 		NetworkVariableReadPermission.Everyone,
 		NetworkVariableWritePermission.Owner);
-	private readonly NetworkVariable<uint> m_RespawnVersion = new NetworkVariable<uint>(
-		0,
-		NetworkVariableReadPermission.Everyone,
-		NetworkVariableWritePermission.Owner);
 	private bool m_LocalIsMoving;
 
 	/// <summary>
@@ -41,6 +37,8 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		m_BallCarrier = GetComponent<IBallCarrier>();
 		InitializeSpecialMoveAnimation();
 		InitializeThrowAnimation();
+		InitializeRespawnAnimation();
+		InitializeAcquisitionAnimation();
 
 		if (m_SurfaceMover == null)
 		{
@@ -58,18 +56,24 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		m_ThrowState.OnValueChanged += HandleThrowChanged;
 		m_SpecialMoveState.OnValueChanged += HandleSpecialMoveChanged;
 		m_IsMoving.OnValueChanged += HandleMovingChanged;
-		m_RespawnVersion.OnValueChanged += HandleRespawnChanged;
+		m_RespawnState.OnValueChanged += HandleRespawnChanged;
+		m_AcquisitionState.OnValueChanged += HandleAcquisitionChanged;
+		m_LocalRespawnState = m_RespawnState.Value;
 		ApplyMovingState(m_IsMoving.Value);
 		ApplyBallState();
 		ApplySpecialMoveState(m_SpecialMoveState.Value);
 		ApplyThrowState(m_ThrowState.Value);
+		ApplyAcquisitionState(m_AcquisitionState.Value);
+		if (IsWithinRespawnDuration) ApplyRespawnState(m_LocalRespawnState);
 	}
 
 	private void Update()
 	{
+		UpdateRespawnAnimation();
 		// 所持情報は既存のボール同期から各端末へ反映されるため、所有者以外も更新する。
 		ApplyBallState();
 		UpdateThrowAnimation();
+		UpdateAcquisitionAnimation();
 
 		if (m_SurfaceMover == null || m_PlayerController == null)
 		{
@@ -77,6 +81,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		}
 
 		bool shouldMove =
+			!IsRespawning &&
 			m_PlayerController.IsMatchActionEnabled &&
 			m_PlayerController.IsIdle &&
 			m_SurfaceMover.CurrentPlaneSpeed > m_MoveSpeedThreshold;
@@ -104,30 +109,11 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		ResetLocalThrowAnimation();
 		m_SpecialMoveState.OnValueChanged -= HandleSpecialMoveChanged;
 		m_IsMoving.OnValueChanged -= HandleMovingChanged;
-		m_RespawnVersion.OnValueChanged -= HandleRespawnChanged;
-	}
-
-	/// <summary>
-	/// Ownerで歩行判定を解除し、全端末のAnimatorを初期状態へ戻します。
-	/// </summary>
-	public void ResetForRespawn()
-	{
-		CancelThrowAnimation();
-		CancelSpecialMoveAnimation();
-		if (!IsSpawned)
-		{
-			m_LocalIsMoving = false;
-			ResetAnimators();
-			return;
-		}
-		if (!IsOwner) return;
-		m_IsMoving.Value = false;
-		m_RespawnVersion.Value++;
-	}
-
-	private void HandleRespawnChanged(uint previousValue, uint newValue)
-	{
-		ResetAnimators();
+		m_RespawnState.OnValueChanged -= HandleRespawnChanged;
+		m_AcquisitionState.OnValueChanged -= HandleAcquisitionChanged;
+		ResetLocalAcquisitionAnimation();
+		IsRespawning = false;
+		m_LocalRespawnState = default;
 	}
 
 	private void ResetAnimators()
@@ -183,6 +169,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 
 	private void ApplyMovingState(bool isMoving)
 	{
+		if (IsRespawning) isMoving = false;
 		if (m_Animators == null)
 		{
 			return;
