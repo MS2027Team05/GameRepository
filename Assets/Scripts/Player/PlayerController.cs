@@ -688,6 +688,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			return;
 		}
 
+		if (m_AnimationController != null && m_AnimationController.IsAcquisitionBusy) return;
 		if (m_AimGuide == null || m_AimGuide.IsTakingOff || m_IsMoveActionHeld || m_IsMoveActionPending)
 		{
 			return;
@@ -870,6 +871,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	private void CancelAllActiveActionsAndEffects()
 	{
+		CancelBallAcquisition();
 		CancelPendingBallThrow();
 		m_IsFlightActive = false;
 		CancelPendingMoveAction(false);
@@ -893,6 +895,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	{
 		if (!CanPerformActions ||
 			IsStunned ||
+			(m_AnimationController != null && m_AnimationController.IsAcquisitionBusy) ||
 			(m_AnimationController != null && m_AnimationController.IsThrowPlaying) ||
 			(m_AimGuide != null && m_AimGuide.IsTakingOff))
 		{
@@ -985,6 +988,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		// 電撃アクション
 		if (wasChargingElectric)
 		{
+			m_AnimationController?.BeginUltraShot();
 			float cost =
 				m_ElectricAction != null
 				? m_ElectricAction.RequiredCost

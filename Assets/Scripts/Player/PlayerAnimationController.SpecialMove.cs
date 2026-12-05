@@ -89,7 +89,7 @@ public sealed partial class PlayerAnimationController
 	public bool BeginSpecialMoveAim()
 	{
 		Animator animator = GetActivePlayerAnimator();
-		if (IsRespawning || (IsSpawned && !IsOwner) || animator == null || !animator.HasState(0, m_SpecialMoveAimHash))
+		if (IsRespawning || IsAcquisitionBusy || (IsSpawned && !IsOwner) || animator == null || !animator.HasState(0, m_SpecialMoveAimHash))
 		{
 			return false;
 		}
@@ -169,6 +169,7 @@ public sealed partial class PlayerAnimationController
 		ApplySpecialMoveToActiveAnimators(m_Animators, m_SpecialMoveAnimatorWasActive, false, false);
 		ApplySpecialMoveToActiveAnimators(m_TentacleAnimators, m_TentacleAnimatorsWereActive, true, false);
 		ApplyThrowAnimationToActiveModels();
+		SampleAcquisitionPose(AcquisitionPhase, m_LocalAcquisitionState.m_StartedAt);
 	}
 
 	private void LateUpdate()
@@ -178,6 +179,7 @@ public sealed partial class PlayerAnimationController
 		ApplySpecialMoveToActiveAnimators(m_TentacleAnimators, m_TentacleAnimatorsWereActive, true, true);
 		UpdateThrowModelActivation();
 		UpdateRespawnModelActivation();
+		UpdateAcquisitionModelActivation();
 	}
 
 	private void ApplySpecialMoveToActiveAnimators(Animator[] animators, bool[] previouslyActive, bool isTentacle, bool onlyNewlyActive)

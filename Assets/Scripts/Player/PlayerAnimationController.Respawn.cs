@@ -54,6 +54,7 @@ public sealed partial class PlayerAnimationController
 		if (IsSpawned && !IsOwner) return;
 		CancelThrowAnimation();
 		CancelSpecialMoveAnimation();
+		CancelAcquisitionAnimation();
 		if (IsSpawned) m_IsMoving.Value = false;
 		else m_LocalIsMoving = false;
 		RespawnAnimationState state = new RespawnAnimationState
@@ -74,6 +75,7 @@ public sealed partial class PlayerAnimationController
 	{
 		m_LocalRespawnState = state;
 		m_LocalSpecialMoveState = default;
+		ResetLocalAcquisitionAnimation();
 		m_LocalIsMoving = false;
 		ResetAnimators();
 		IsRespawning = IsWithinRespawnDuration;

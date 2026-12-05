@@ -1,4 +1,4 @@
-// ElectricAction.cs
+﻿// ElectricAction.cs
 
 using System.Collections;
 using System;
@@ -9,7 +9,7 @@ using UnityEngine;
 /// 電撃アクションのチャージ・発射・命中処理を管理します。
 /// </summary>
 [RequireComponent(typeof(NetworkObject))]
-public class ElectricAction : NetworkBehaviour, IElectricAction
+public partial class ElectricAction : NetworkBehaviour, IElectricAction
 {
 	[Header("チャージ設定")]
 	[SerializeField] private float m_ChargeDuration = 1.5f;
@@ -54,6 +54,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 	{
 		m_LockOnProvider = GetComponent<ILockOnProvider>();
 		m_PlayerResource = GetComponent<IPlayerResource>();
+		InitializeAcquisitionAction();
 	}
 
 	/// <summary>
@@ -68,6 +69,8 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 			return;
 		}
 
+		if (m_AcquisitionAnimation == null || !m_AcquisitionAnimation.BeginUltraSet()) return;
+		m_ElectricRequestVersion++;
 		// 進捗はリセットせず、前回の続きから開始
 		m_IsCharging = true;
 
@@ -100,6 +103,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 			return;
 		}
 
+		m_AcquisitionAnimation?.SetUltraChargeFull(ChargeRatio >= 1f);
 		// 有効な対象が存在するか確認
 		if (m_LockOnProvider == null ||
 			!m_LockOnProvider.HasValidTarget)
@@ -124,6 +128,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 			Mathf.Max(0.0f, m_ChargeDuration));
 
 		float currentRatio = ChargeRatio;
+		m_AcquisitionAnimation?.SetUltraChargeFull(currentRatio >= 1f);
 
 		// チャージ満タン
 		if (currentRatio >= 1.0f)
@@ -164,6 +169,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 		}
 
 		m_IsCharging = false;
+		m_AcquisitionAnimation?.CancelAcquisitionCharge();
 
 		m_NextChargeLogTime = 0.0f;
 		m_LoggedChargeFull = false;
@@ -174,6 +180,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 	/// </summary>
 	public void ResetCharge()
 	{
+		CancelPendingElectricAction();
 		CancelCharge();
 		m_ChargeTimer = 0.0f;
 	}
@@ -284,9 +291,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 		Debug.Log(
 			$"[Electric Debug] 発射成功。ServerRpc送信 TargetId={targetId}");
 
-		RequestElectricHitServerRpc(targetId, targetType);
-
-		return true;
+		return QueueElectricAfterShot(targetId, targetType);
 	}
 
 	/// <summary>
@@ -323,8 +328,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 	/// <summary>
 	/// Host側で電撃命中処理を実行します。
 	/// </summary>
-	[Rpc(SendTo.Server)]
-	private void RequestElectricHitServerRpc(
+	private void ApplyElectricHitServer(
 		ulong targetNetworkObjectId,
 		ELockOnTargetType targetType)
 	{

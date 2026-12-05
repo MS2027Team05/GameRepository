@@ -38,6 +38,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		InitializeSpecialMoveAnimation();
 		InitializeThrowAnimation();
 		InitializeRespawnAnimation();
+		InitializeAcquisitionAnimation();
 
 		if (m_SurfaceMover == null)
 		{
@@ -56,11 +57,13 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		m_SpecialMoveState.OnValueChanged += HandleSpecialMoveChanged;
 		m_IsMoving.OnValueChanged += HandleMovingChanged;
 		m_RespawnState.OnValueChanged += HandleRespawnChanged;
+		m_AcquisitionState.OnValueChanged += HandleAcquisitionChanged;
 		m_LocalRespawnState = m_RespawnState.Value;
 		ApplyMovingState(m_IsMoving.Value);
 		ApplyBallState();
 		ApplySpecialMoveState(m_SpecialMoveState.Value);
 		ApplyThrowState(m_ThrowState.Value);
+		ApplyAcquisitionState(m_AcquisitionState.Value);
 		if (IsWithinRespawnDuration) ApplyRespawnState(m_LocalRespawnState);
 	}
 
@@ -70,6 +73,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		// 所持情報は既存のボール同期から各端末へ反映されるため、所有者以外も更新する。
 		ApplyBallState();
 		UpdateThrowAnimation();
+		UpdateAcquisitionAnimation();
 
 		if (m_SurfaceMover == null || m_PlayerController == null)
 		{
@@ -106,6 +110,8 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		m_SpecialMoveState.OnValueChanged -= HandleSpecialMoveChanged;
 		m_IsMoving.OnValueChanged -= HandleMovingChanged;
 		m_RespawnState.OnValueChanged -= HandleRespawnChanged;
+		m_AcquisitionState.OnValueChanged -= HandleAcquisitionChanged;
+		ResetLocalAcquisitionAnimation();
 		IsRespawning = false;
 		m_LocalRespawnState = default;
 	}

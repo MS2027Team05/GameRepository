@@ -79,7 +79,7 @@ public sealed partial class PlayerAnimationController
 
 	private bool CanStartThrow()
 	{
-		if (IsRespawning || !CanControlThrow || m_ThrowAnimationSettings == null || !m_ThrowAnimationSettings.IsConfigured) return false;
+		if (IsRespawning || IsAcquisitionActive || !CanControlThrow || m_ThrowAnimationSettings == null || !m_ThrowAnimationSettings.IsConfigured) return false;
 		Animator animator = GetActivePlayerAnimator();
 		if (animator == null) return false;
 		int layer = animator.GetLayerIndex("Throw Layer");
