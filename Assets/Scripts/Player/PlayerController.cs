@@ -172,6 +172,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			m_InputReceiver = GetComponent<PlayerInputReceiver>();
 		}
 		InitializeBallThrow();
+		InitializeRespawnControl();
 	}
 
 	public override void OnNetworkSpawn()
@@ -285,7 +286,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			return;
 		}
 
-		if (!m_IsMatchActionEnabled)
+		if (!CanPerformActions)
 		{
 			m_ActionHelpUI?.Hide();
 			return;
@@ -329,7 +330,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		if (m_SurfaceMover != null && m_InputReceiver != null)
 		{
 			bool suppressSurfaceMove =
-				!m_IsMatchActionEnabled ||
+				!CanPerformActions ||
 				IsStunned ||
 				(m_AimGuide != null && m_AimGuide.IsTakingOff);
 
@@ -349,7 +350,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	private void FixedUpdate()
 	{
-		if (!IsOwner || !m_IsMatchActionEnabled)
+		if (!IsOwner || !CanPerformActions)
 		{
 			return;
 		}
@@ -374,7 +375,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	{
 		if (m_AimGuide != null)
 		{
-			bool canShowReticle = m_IsMatchActionEnabled && !IsStunned;
+			bool canShowReticle = CanPerformActions && !IsStunned;
 			m_AimGuide.SetConstantReticleActive(canShowReticle);
 
 			if (canShowReticle && !m_AimGuide.IsTakingOff)
@@ -394,7 +395,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			!isAirShiftBlockedByCharge &&
 			m_AimGuide != null &&
 			m_InputReceiver != null &&
-			m_IsMatchActionEnabled)
+			CanPerformActions)
 		{
 			Vector2 airMoveInput = m_InputReceiver.MoveInput;
 			if (airMoveInput.sqrMagnitude > 0.0001f)
@@ -425,7 +426,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			return;
 		}
 
-		if (!m_IsMatchActionEnabled ||
+		if (!CanPerformActions ||
 			IsStunned)
 		{
 			CancelActiveSubAction();
@@ -499,7 +500,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	/// </summary>
 	private bool ExecuteMoveAction(Vector3 aimDirection)
 	{
-		if (!m_IsMatchActionEnabled || IsStunned)
+		if (!CanPerformActions || IsStunned)
 		{
 			return false;
 		}
@@ -629,7 +630,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	/// </summary>
 	private void CompleteGroundTakeoff(Vector3 targetPoint, Vector3 targetNormal, float moveCost)
 	{
-		if (!m_IsMatchActionEnabled || IsStunned ||
+		if (!CanPerformActions || IsStunned ||
 			m_GravityMover == null || m_AimGuide == null ||
 			(m_PlayerResource != null && !m_PlayerResource.CanAfford(moveCost)))
 		{
@@ -673,7 +674,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	/// </summary>
 	private void HandleMoveActionPressed()
 	{
-		if (!m_IsMatchActionEnabled ||
+		if (!CanPerformActions ||
 			IsStunned)
 		{
 			return;
@@ -710,7 +711,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 		m_IsMoveActionHeld = false;
 
-		if (!m_IsMatchActionEnabled ||
+		if (!CanPerformActions ||
 			IsStunned)
 		{
 			m_AnimationController?.CancelSpecialMoveAnimation();
@@ -733,7 +734,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	private void UpdatePendingMoveAction()
 	{
 		if (!m_IsMoveActionPending) return;
-		if (!m_IsMatchActionEnabled || IsStunned || m_IsSubActionHeld)
+		if (!CanPerformActions || IsStunned || m_IsSubActionHeld)
 		{
 			CancelPendingMoveAction();
 			return;
@@ -890,7 +891,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	/// </summary>
 	private void HandleSubActionStarted()
 	{
-		if (!m_IsMatchActionEnabled ||
+		if (!CanPerformActions ||
 			IsStunned ||
 			(m_AnimationController != null && m_AnimationController.IsThrowPlaying) ||
 			(m_AimGuide != null && m_AimGuide.IsTakingOff))
@@ -1310,7 +1311,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	{
 		if (!IsOwner) return;
 		m_IsMatchActionEnabled = actionEnabled;
-		m_InputReceiver?.SetInputAllowed(actionEnabled);
 
 		if (!actionEnabled)
 		{
@@ -1324,16 +1324,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			m_GravityMover?.StopFalling();
 			m_SurfaceMover?.SetMoveInput(Vector2.zero, transform);
 		}
-		m_AimGuide?.SetConstantReticleActive(actionEnabled && !IsStunned);
-		if (m_MatchRigidbody != null)
-		{
-			if (!m_MatchRigidbody.isKinematic)
-			{
-				m_MatchRigidbody.linearVelocity = Vector3.zero;
-				m_MatchRigidbody.angularVelocity = Vector3.zero;
-			}
-			m_MatchRigidbody.isKinematic = !actionEnabled;
-		}
+		RefreshActionAvailability();
 	}
 
 	/// <summary>
@@ -1374,7 +1365,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		}
 
 		// 復帰後のレティクル表示
-		m_AimGuide?.SetConstantReticleActive(m_IsMatchActionEnabled);
+		m_AimGuide?.SetConstantReticleActive(CanPerformActions);
 
 		m_GravityMover?.ResetMovement(position, rotation);
 		// Rigidbodyの補間と固定解除を待たず、画面上と通信上の位置を即時に反映します。
@@ -1389,7 +1380,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		m_GroundDetector?.DetectGround(Vector3.zero, 0f);
 		m_CameraEffect?.ResetForRespawn(position, rotation, preserveCameraOrientation);
 		m_AnimationController?.ResetForRespawn();
-		if (!m_IsMatchActionEnabled && m_MatchRigidbody != null)
+		if (!CanPerformActions && m_MatchRigidbody != null)
 		{
 			m_MatchRigidbody.isKinematic = true;
 		}
@@ -1453,7 +1444,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		m_StunCoroutine = null;
 
 		// 試合中であればレティクルを再表示
-		if (m_IsMatchActionEnabled)
+		if (CanPerformActions)
 		{
 			m_AimGuide?.SetConstantReticleActive(true);
 		}
@@ -1493,6 +1484,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	public override void OnDestroy()
 	{
 		if (m_AnimationController != null) m_AnimationController.ThrowReleaseReached -= HandleThrowReleaseReached;
+		if (m_AnimationController != null) m_AnimationController.RespawnAnimationChanged -= RefreshActionAvailability;
 		if (IsOwner)
 		{
 			PlayerInputReceiver.SetCursorLocked(false);
@@ -1512,7 +1504,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 		bool canShow =
 			IsOwner &&
-			m_IsMatchActionEnabled &&
+			CanPerformActions &&
 			!IsStunned;
 
 		bool hasBall = m_BallCarrier != null && m_BallCarrier.HasBall;

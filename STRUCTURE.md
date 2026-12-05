@@ -194,3 +194,8 @@ GameRepository/
 - 投球中の体の向きは`IPlayerFacingSource`で移動方向から分離する。`PlayerController`が構え中のカメラ回転と解放時に固定した回転を提供し、`PlayerSurfaceMover`が接地面に沿う向き、`GravityMover`が空中の向きを適用する。回転は既存のプレイヤーTransform同期で他端末へ伝わる。
 - `PlayerController`の向き提供部分クラスが投球と特殊移動の構えを共通管理する。特殊移動はAim・Standby中にカメラ回転へ追従し、解放後のAim完了待ちは解放時の回転を保持する。移動開始・中断時は行動による向きの指定を解除する。
 - 通常移動は`IsMoving`と`HasBall`からIdle・Idle_Ball・Run・Run_Ballの4状態を選択する。走行中の所持変更、着地完了、男女モデルの切り替えでも同じ判定を用いる。
+
+### 復帰モーションと行動制限
+
+- PlayerAnimationControllerの復帰部分クラスが、Respawnの開始時刻と更新番号をOwnerから同期し、再生完了後にIdleへ戻す。途中参加・男女切り替えには経過時間を反映し、復帰前の投球・特殊移動による上書きを防ぐ。
+- PlayerControllerの復帰部分クラスが、試合進行の許可と復帰モーション中の制限を組み合わせてCanPerformActionsを提供する。入力・移動・投球・特殊移動を制限し、完了時も試合側の禁止を維持する。

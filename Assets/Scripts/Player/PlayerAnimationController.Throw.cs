@@ -79,7 +79,7 @@ public sealed partial class PlayerAnimationController
 
 	private bool CanStartThrow()
 	{
-		if (!CanControlThrow || m_ThrowAnimationSettings == null || !m_ThrowAnimationSettings.IsConfigured) return false;
+		if (IsRespawning || !CanControlThrow || m_ThrowAnimationSettings == null || !m_ThrowAnimationSettings.IsConfigured) return false;
 		Animator animator = GetActivePlayerAnimator();
 		if (animator == null) return false;
 		int layer = animator.GetLayerIndex("Throw Layer");
@@ -106,6 +106,7 @@ public sealed partial class PlayerAnimationController
 
 	private void ApplyThrowState(ThrowState state)
 	{
+		if (state.m_Phase != EThrowPhase.None && (IsRespawning || IsBeforeLastRespawn(state.m_StartedAt))) return;
 		m_LocalThrowState = state;
 		m_ThrowReleaseRaised = false;
 		ApplyThrowAnimationToActiveModels();
@@ -165,7 +166,7 @@ public sealed partial class PlayerAnimationController
 		double elapsed = elapsedOverride ?? ThrowElapsed;
 		bool finished = m_LocalThrowState.m_Phase == EThrowPhase.Play &&
 			m_ThrowAnimationSettings != null && elapsed > m_ThrowAnimationSettings.PlayDuration;
-		if (m_LocalThrowState.m_Phase == EThrowPhase.None || m_ThrowAnimationSettings == null || finished)
+		if (IsRespawning || m_LocalThrowState.m_Phase == EThrowPhase.None || m_ThrowAnimationSettings == null || finished)
 		{
 			animator.SetLayerWeight(layer, 0f);
 			animator.Update(0f);

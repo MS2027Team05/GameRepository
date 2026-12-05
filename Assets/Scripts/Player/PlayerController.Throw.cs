@@ -59,7 +59,7 @@ public partial class PlayerController
 
 	private bool CanReleasePendingBallThrow()
 	{
-		return (!IsSpawned || IsOwner) && m_IsMatchActionEnabled && !IsStunned &&
+		return (!IsSpawned || IsOwner) && CanPerformActions && !IsStunned &&
 			m_BallCarrier != null && m_BallCarrier.HasBall;
 	}
 
