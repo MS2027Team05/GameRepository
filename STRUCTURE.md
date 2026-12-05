@@ -205,3 +205,8 @@ GameRepository/
 - PlayerAnimationControllerの取得部分クラスが取得専用レイヤーを制御し、通常取得のLift_Up→Catchと、Set→Charge→Lock→Shot→Running→Contain→Catchの段階・開始時刻をOwnerから同期する。BallAcquisitionAnimationSettingsで各再生時間とContain開始距離・静止判定速度を共用する。
 - ElectricActionの取得部分クラスが解放時の対象を保持し、Shot完了後に既存のサーバー命中処理を要求する。PlayerBallCarrierの取得部分クラスが取得経路の通知・引き寄せ予約・要求の更新番号を管理し、中断済みの要求を拒否する。
 - BallControllerの取得部分クラスが引き寄せの距離判定とContain区間を担当する。Containの長さに残り移動を合わせ、Catch姿勢を評価してから所持を確定する。引き寄せ中の描画は同期した開始時刻から補正し、所持・得点・物理の正本はサーバーに維持する。
+
+### 触手の変形メッシュ表示
+
+- プレイヤー配下の触手は、TentacleMeshController.RefreshMesh()がAnimatorの評価後に再生ステートに対応するメッシュと描画範囲を適用する。男女共通のScriptableObjectで対応表を管理し、特殊移動の自動遷移と取得専用レイヤーの両方に追従する。
+- メッシュ変更時は各レイヤーの再生位置と重みを復元してBlendShapeの参照を再登録する。対応する動きがないIdle時は触手を非表示にし、古いテスト用メッシュの素の形状を表示しない。

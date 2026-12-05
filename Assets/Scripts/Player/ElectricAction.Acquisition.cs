@@ -24,7 +24,7 @@ public partial class ElectricAction
 
 	private bool QueueElectricAfterShot(ulong target, ELockOnTargetType type)
 	{
-		if (m_AcquisitionAnimation == null || m_AcquisitionAnimation.AcquisitionPhase != EBallAcquisitionPhase.Shot) return false;
+		if (m_AcquisitionAnimation == null || !m_AcquisitionAnimation.BeginUltraShot()) return false;
 		m_PendingElectricTarget = target;
 		m_PendingElectricTargetType = type;
 		m_HasPendingElectricShot = true;

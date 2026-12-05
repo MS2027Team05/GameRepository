@@ -284,14 +284,21 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 		ulong targetId =
 			targetNetworkObject.NetworkObjectId;
 
+		// 発射条件を満たした場合だけShotを開始し、完了後の電撃を予約します。
+		if (!QueueElectricAfterShot(targetId, targetType))
+		{
+			CancelCharge();
+			return false;
+		}
+
 		// 発射成功時はチャージ進捗をリセット
 		m_IsCharging = false;
 		m_ChargeTimer = 0.0f;
 
 		Debug.Log(
-			$"[Electric Debug] 発射成功。ServerRpc送信 TargetId={targetId}");
+			$"[Electric Debug] Shot開始。完了後の発射を予約 TargetId={targetId}");
 
-		return QueueElectricAfterShot(targetId, targetType);
+		return true;
 	}
 
 	/// <summary>

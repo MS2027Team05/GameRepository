@@ -988,7 +988,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		// 電撃アクション
 		if (wasChargingElectric)
 		{
-			m_AnimationController?.BeginUltraShot();
 			float cost =
 				m_ElectricAction != null
 				? m_ElectricAction.RequiredCost
