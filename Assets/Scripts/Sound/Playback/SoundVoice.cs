@@ -19,6 +19,7 @@ namespace SoundSystem
 		private bool m_IsAttached;
 		private ESoundLifetime m_Lifetime;
 		private Scene m_OriginScene;
+		internal Scene OriginScene => m_OriginScene;
 		private double m_FadeStart;
 		private double m_StartedAt;
 		private float m_FadeDuration;
@@ -42,6 +43,7 @@ namespace SoundSystem
 		internal AudioSource Source => m_Source;
 		internal Transform FollowTarget => m_IsAttached ? m_Target : null;
 		private bool m_FadingOut;
+		internal bool IsFadingOut => m_FadingOut;
 		private bool m_SilentBeyondMax;
 		private OcclusionProcessor m_Occlusion;
 		private static AudioListener m_Listener;
@@ -77,7 +79,7 @@ namespace SoundSystem
 		}
 
 		/// <summary>開始位置と距離減衰を先に設定し、最初のフレームから指定した場所で鳴らします。</summary>
-		internal void Play(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null, float clipGain = 1f, float volumeScale = 1f)
+		internal void Play(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, float fadeIn, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null, float clipGain = 1f, float volumeScale = 1f)
 		{
 			m_WorldPosition = position;
 			m_Target = target;
@@ -90,7 +92,7 @@ namespace SoundSystem
 			Data = data;
 			m_FadingOut = false;
 			m_FadeStart = FadeTime;
-			m_FadeDuration = data.FadeInDuration;
+			m_FadeDuration = fadeIn;
 			m_Envelope = m_FadeDuration > 0f ? 0f : 1f;
 			m_PitchOverride = pitch;
 			m_VolumeScale = float.IsFinite(volumeScale) ? Mathf.Clamp01(volumeScale) : 1f;
@@ -125,10 +127,30 @@ namespace SoundSystem
 			AudioListener ear = blend > 0f ? GetListener() : null;
 			if (ear == null) return SourceGain;
 			float distance = Vector3.Distance(ear.transform.position, m_Transform.position);
-			float t = Mathf.InverseLerp(m_Source.minDistance, m_Source.maxDistance, distance);
-			float attenuation = m_Source.rolloffMode == AudioRolloffMode.Custom ? Data.SpatialSettings.VolumeRolloff.Evaluate(t) :
-				m_Source.rolloffMode == AudioRolloffMode.Linear ? 1f - t :
-				m_Source.minDistance / Mathf.Max(0.001f, Mathf.Max(m_Source.minDistance, Mathf.Min(distance, m_Source.maxDistance)));
+			return EstimateGainAtDistance(distance);
+		}
+
+		/// <summary>同じ距離に対する推定音量を、音源の優先順位判定と端末別デバッガーに返します。</summary>
+		/// <remarks>カスタムカーブの横軸は最大距離を1とします。2D音には距離減衰を掛けません。</remarks>
+		internal float EstimateGainAtDistance(float distance)
+		{
+			float blend = m_Source.spatialBlend;
+			if (blend <= 0f) return SourceGain;
+			float min = m_Source.minDistance;
+			float max = m_Source.maxDistance;
+			float attenuation;
+			switch (m_Source.rolloffMode)
+			{
+				case AudioRolloffMode.Custom:
+					attenuation = Data.SpatialSettings.VolumeRolloff.Evaluate(Mathf.Clamp01(distance / max));
+					break;
+				case AudioRolloffMode.Linear:
+					attenuation = 1f - Mathf.InverseLerp(min, max, distance);
+					break;
+				default:
+					attenuation = min / Mathf.Clamp(distance, min, max);
+					break;
+			}
 			return SourceGain * Mathf.Lerp(1f, attenuation, blend);
 		}
 
@@ -281,6 +303,17 @@ namespace SoundSystem
 			m_FadeDuration = duration;
 		}
 
+		internal bool FadeOutOnSceneExit()
+		{
+			if (m_Paused || AudioListener.pause || (!m_FadingOut && Data.FadeOutDuration <= 0f)) return false;
+			// 常駐プールで最後の音量変化だけを再生し、元のシーンや追従対象の破棄から切り離します。
+			m_Lifetime = ESoundLifetime.Persistent;
+			m_IsAttached = false;
+			m_Target = null;
+			if (!m_FadingOut) BeginFadeOut(Data.FadeOutDuration);
+			return true;
+		}
+
 		internal bool HasFinished => InUse && ((!m_Paused && !AudioListener.pause && !m_Source.isPlaying) ||
 			(m_Lifetime == ESoundLifetime.Scene && !m_OriginScene.isLoaded) ||
 			(m_Lifetime == ESoundLifetime.Target && (m_Target == null || !m_Target.gameObject.activeInHierarchy)) ||
@@ -333,7 +366,10 @@ namespace SoundSystem
 			if (m_FadeDuration > 0f)
 			{
 				float progress = Mathf.Clamp01((float)((FadeTime - m_FadeStart) / m_FadeDuration));
-				m_Envelope = m_FadingOut ? Mathf.Lerp(m_StartVolume, 0f, progress) : progress;
+				float gain = m_FadingOut ? 1f - progress : progress;
+				// BGMは正弦曲線で重ね、切り替えの中央で2曲の音量が落ち込むのを抑えます。
+				if (m_Music) gain = Mathf.Sin(gain * Mathf.PI * 0.5f);
+				m_Envelope = m_FadingOut ? m_StartVolume * gain : gain;
 				if (progress >= 1f)
 				{
 					m_FadeDuration = 0f;

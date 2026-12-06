@@ -52,7 +52,11 @@ public partial class PlayerController
 		}
 		else
 		{
-			if (m_HoldAudio.IsValid) SoundManager.Instance?.Stop(m_HoldAudio);
+			if (m_HoldAudio.IsValid)
+			{
+				ReplaySoundTrack.EndLoop(m_HoldAudio);
+				SoundManager.Instance?.Stop(m_HoldAudio);
+			}
 			m_HoldAudio = default;
 		}
 	}

@@ -31,6 +31,8 @@ internal sealed class MatchMusicController
 	internal void Stop(SoundManager manager, bool fade)
 	{
 		WaitingForRestartEnd = false;
+		// 再開準備からカウントダウンに進んでも、進行中のフェードを最初からやり直さないようにします。
+		if (fade && m_Track == null) return;
 		m_Track = null;
 		if (manager == null) return;
 		manager.Stop(m_Previous);

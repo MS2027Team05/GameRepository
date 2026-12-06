@@ -14,20 +14,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SoundSystem.SoundData
   m_Category: {fileID: 11400000, guid: db8562791562478d96a5bc06b8e4733d, type: 2}
   m_Position: 0
+  m_Loop: 0
   m_Lifetime: 0
   m_Entries:
-  - m_Clip: {fileID: 8300000, guid: 550f7a25d57e25146871dcc0a1a4ecb2, type: 3}
+  - m_Clip: {fileID: 8300000, guid: 95db349c3cf74ac4a96845f037546101, type: 3}
     m_Gain: 1
     m_Id: b6a3ee7710d24a029982fe206fa9769c
+  m_Clips: []
   m_OutputMixerGroup: {fileID: 0}
-  m_Volume: 0.8
+  m_Volume: 0.197
   m_PitchRange: {x: 1, y: 1}
-  m_Loop: 0
   m_FadeInDuration: 0
   m_FadeOutDuration: 0
   m_Priority: 64
   m_MaxInstances: 0
   m_Cooldown: 0
+  m_CooldownPerEmitter: 0
   m_SpatialSettings:
     m_SpatialBlend: 1
     m_MinDistance: 3
@@ -42,3 +44,8 @@ MonoBehaviour:
     m_DopplerLevel: 0
     m_Spread: 0
     m_ReverbZoneMix: 0
+    m_OcclusionLayers:
+      serializedVersion: 2
+      m_Bits: 0
+    m_BlockedGain: 0
+    m_BlockedCutoff: 0

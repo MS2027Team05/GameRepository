@@ -54,7 +54,13 @@ namespace SoundSystem
 			m_BgmPlayer = new BgmPlayer(m_MusicPool);
 			Instance = this;
 			DontDestroyOnLoad(gameObject);
+			SceneManager.activeSceneChanged += OnActiveSceneChanged;
+			SceneManager.sceneUnloaded += FadeOutSceneMusic;
 		}
+
+		private void OnActiveSceneChanged(Scene previous, Scene next) => FadeOutSceneMusic(previous);
+
+		private void FadeOutSceneMusic(Scene scene) => m_MusicPool.FadeOutScene(scene);
 
 		/// <summary>距離や向きに左右されない音を再生します。再生できない場合は無効な識別子を返します。</summary>
 		public SoundHandle Play2D(SoundData data)
@@ -125,7 +131,9 @@ namespace SoundSystem
 			}
 			Vector3? position = data.Position == ESoundPosition.TwoDimensional ? (Vector3?)null :
 				data.Position == ESoundPosition.WorldPosition ? eventPosition ?? origin.position : origin.position;
-			return StartVoice(data, position, origin, data.Position == ESoundPosition.Attached, data.Lifetime, origin.gameObject.scene, music, true, volumeScale: volumeScale);
+			// シーン曲は常駐する再生窓口から依頼されるため、その時点のアクティブシーンに結び付けます。
+			Scene scene = music && origin == transform ? SceneManager.GetActiveScene() : origin.gameObject.scene;
+			return StartVoice(data, position, origin, data.Position == ESoundPosition.Attached, data.Lifetime, scene, music, true, volumeScale: volumeScale);
 		}
 
 		private SoundHandle StartVoice(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null, float clipGain = 1f, float volumeScale = 1f)
@@ -144,6 +152,7 @@ namespace SoundSystem
 			SoundVoice voice;
 			SoundHandle handle;
 			bool rented;
+			float fadeIn = data.FadeInDuration;
 			if (clip != null)
 			{
 				// 記録済みの発音は、リプレイ速度によって再びクールダウンに掛からないようにします。
@@ -151,7 +160,7 @@ namespace SoundSystem
 			}
 			else
 			{
-				rented = music ? m_BgmPlayer.TryRent(out voice, out handle) : m_SePlayer.TryRent(data, target, out voice, out handle);
+				rented = music ? m_BgmPlayer.TryRent(ref fadeIn, out voice, out handle) : m_SePlayer.TryRent(data, target, out voice, out handle);
 			}
 			if (!rented)
 			{
@@ -160,7 +169,7 @@ namespace SoundSystem
 #endif
 				return default;
 			}
-			voice.Play(data, position, target, follow, lifetime, scene, music, configured, clip, pitch, clipGain, volumeScale);
+			voice.Play(data, position, target, follow, lifetime, scene, fadeIn, music, configured, clip, pitch, clipGain, volumeScale);
 			if (Debug.isDebugBuild) VoiceStarted?.Invoke(data, voice.Source.clip, voice.ClipGain);
 #if UNITY_EDITOR
 			PlaybackReported?.Invoke(data, $"再生開始 {voice.Source.clip.name} 素材倍率 {voice.ClipGain:F2}");
@@ -214,7 +223,7 @@ namespace SoundSystem
 			{
 				return false;
 			}
-			return FadeOut(handle, voice.Data.FadeOutDuration);
+			return voice.IsFadingOut || FadeOut(handle, voice.Data.FadeOutDuration);
 		}
 
 		/// <summary>指定した秒数で音量を下げて停止します。0秒ならその場で停止します。</summary>
@@ -229,6 +238,8 @@ namespace SoundSystem
 			voice.BeginFadeOut(seconds);
 			return true;
 		}
+
+		internal float EstimateGainAtDistance(SoundHandle handle, float distance) => Resolve(handle)?.EstimateGainAtDistance(distance) ?? 0f;
 
 		public float GetClipGain(SoundHandle handle) => Resolve(handle)?.ClipGain ?? 1f;
 
@@ -258,6 +269,8 @@ namespace SoundSystem
 
 		private void OnDestroy()
 		{
+			SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+			SceneManager.sceneUnloaded -= FadeOutSceneMusic;
 			m_Pool?.Dispose();
 			m_MusicPool?.Dispose();
 			if (Instance == this)

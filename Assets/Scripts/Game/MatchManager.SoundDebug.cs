@@ -59,8 +59,7 @@ public partial class MatchManager
 				if (!source.isPlaying || source.clip == null || m_AudioReport.Length > 2500) continue;
 				float distance = ear != null ? Vector3.Distance(ear.transform.position, source.transform.position) : 0f;
 				if (!manager.TryInspect(source, out _, out _, out var handle)) continue;
-				float boost = source.TryGetComponent(out SoundClipGainFilter filter) ? filter.Gain : 1f;
-				float gain = boost * EstimateGain(source, distance) * AudioListener.volume;
+				float gain = manager.EstimateGainAtDistance(handle, distance) * AudioListener.volume;
 				if (ear == null || source.mute || source.isVirtual || AudioListener.pause) gain = 0f;
 				m_AudioReport.AppendLine($"{source.clip.name}   素材 ×{manager.GetClipGain(handle):F2}   推定 {gain:P0}   距離 {distance:F1} m");
 			}
@@ -71,25 +70,6 @@ public partial class MatchManager
 			foreach (string entry in m_EarHistory) m_AudioReport.AppendLine(entry);
 		}
 		ReportEarRpc(m_AudioReport.ToString());
-	}
-
-	private static float EstimateGain(AudioSource source, float distance)
-	{
-		float d = Mathf.Clamp(distance, source.minDistance, source.maxDistance);
-		float attenuation;
-		switch (source.rolloffMode)
-		{
-			case AudioRolloffMode.Custom:
-				attenuation = source.GetCustomCurve(AudioSourceCurveType.CustomRolloff).Evaluate(d / Mathf.Max(0.001f, source.maxDistance));
-				break;
-			case AudioRolloffMode.Linear:
-				attenuation = 1f - Mathf.InverseLerp(source.minDistance, source.maxDistance, d);
-				break;
-			default:
-				attenuation = source.minDistance / Mathf.Max(0.001f, d);
-				break;
-		}
-		return source.volume * Mathf.Lerp(1f, attenuation, source.spatialBlend);
 	}
 
 	[Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]

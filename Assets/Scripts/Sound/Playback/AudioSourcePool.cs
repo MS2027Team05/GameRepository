@@ -147,6 +147,19 @@ namespace SoundSystem
 			}
 		}
 
+		/// <summary>旧シーンの曲を現在の音量から消し、フェードが終わった音源を通常の更新で回収します。</summary>
+		internal void FadeOutScene(UnityEngine.SceneManagement.Scene scene)
+		{
+			for (int i = 0; i < m_Voices.Count; i++)
+			{
+				SoundVoice voice = m_Voices[i];
+				if (voice.InUse && voice.OriginScene == scene && !voice.FadeOutOnSceneExit())
+				{
+					Return(i);
+				}
+			}
+		}
+
 		internal void StopAll()
 		{
 			for (int i = 0; i < m_Voices.Count; i++)

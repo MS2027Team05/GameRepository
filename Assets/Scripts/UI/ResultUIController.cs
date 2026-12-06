@@ -419,5 +419,6 @@ public class ResultUIController : MonoBehaviour
 		}
 
 		SceneManager.LoadScene(targetScene);
+		MenuButtonSound.NotifySceneExit();
 	}
 }

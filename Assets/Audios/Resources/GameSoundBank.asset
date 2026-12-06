@@ -29,11 +29,17 @@ MonoBehaviour:
   - {fileID: 11400000, guid: e3a26b8308994f5f84022980143c43e9, type: 2}
   - {fileID: 11400000, guid: 95d40c3357c10e84c85d6d5c1b0022f1, type: 2}
   - {fileID: 11400000, guid: 3251b39eb409b5044bf1259f32a7f7ef, type: 2}
+  - {fileID: 11400000, guid: e7b5e2f49f2ddaa4c9a3cf26522224fe, type: 2}
+  - {fileID: 11400000, guid: f4178500a63b4e90b9358bf8b8876709, type: 2}
+  - {fileID: 11400000, guid: 186ce41b6bdf78942be6920405321dd0, type: 2}
+  - {fileID: 11400000, guid: 196e23dc611d394499a1bdf2af102543, type: 2}
   m_ManagerPrefab: {fileID: 8295218643295084348, guid: 6c36c897a5159b6479b04987cebb9fec, type: 3}
   m_Audiences: 0100000001000000010000000000000000000000000000000100000000000000000000000000000000000000000000000100000001000000
-  m_AudienceMasks: 01000000010000000100000007000000070000000700000001000000010000000100000001000000070000000f0000000100000001000000010000000f000000
+  m_AudienceMasks: 01000000010000000100000007000000070000000700000001000000010000000100000001000000070000000f0000000100000001000000010000000f00000007000000070000000f0000000f000000
   m_SpecialMoveHoldSeconds: 0.2
   m_FlightSoundDistance: 10
+  m_ReplayMuted: 372737
+  m_WindFullSpeed: 50
   m_ImpactMinSpeed: 1
   m_ImpactFullSpeed: 9
   m_ImpactVolumeCurve:
@@ -41,18 +47,18 @@ MonoBehaviour:
     m_Curve:
     - serializedVersion: 3
       time: 0
-      value: 1
-      inSlope: 0
-      outSlope: -1
+      value: 0
+      inSlope: 1
+      outSlope: 1
       tangentMode: 0
       weightedMode: 0
       inWeight: 0
       outWeight: 0
     - serializedVersion: 3
       time: 1
-      value: 0
-      inSlope: -1
-      outSlope: 0
+      value: 1
+      inSlope: 1
+      outSlope: 1
       tangentMode: 0
       weightedMode: 0
       inWeight: 0

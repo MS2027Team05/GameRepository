@@ -438,6 +438,7 @@ public class StaffInspectionMenuController : MonoBehaviour
 		}
 
 		SceneManager.LoadScene(sceneName);
+		MenuButtonSound.NotifySceneExit();
 	}
 
 	/// <summary>
@@ -649,6 +650,7 @@ public class StaffInspectionMenuController : MonoBehaviour
 
 		string targetScene = !string.IsNullOrEmpty(m_BootstrapSceneName) ? m_BootstrapSceneName : "TitleScene";
 		SceneManager.LoadScene(targetScene);
+		MenuButtonSound.NotifySceneExit();
 	}
 
 	/// <summary>

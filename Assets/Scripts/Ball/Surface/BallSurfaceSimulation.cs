@@ -616,7 +616,12 @@ public sealed partial class BallSurfaceSimulation
 				0.0f;
 
 
-			ImpactOccurred?.Invoke(m_SurfacePoint, impactSpeed);
+			if (ImpactOccurred != null)
+			{
+				Vector3 soundPosition = TryGetCurrentSurfaceNormal(out Vector3 normal)
+					? m_SurfacePoint + normal * m_BallRadius : m_WorldCenter;
+				ImpactOccurred.Invoke(soundPosition, impactSpeed);
+			}
 			bool bounced =
 				HandleSurfaceImpact(
 					impactSpeed);

@@ -13,14 +13,25 @@
 			m_Pool = pool;
 		}
 
-		internal bool TryRent(out SoundVoice voice, out SoundHandle handle)
+		internal bool TryRent(ref float fadeIn, out SoundVoice voice, out SoundHandle handle)
 		{
 			m_Pool.Stop(m_Previous);
 			if (!m_Pool.TryRent(out voice, out handle))
 			{
 				return false;
 			}
-			StopCurrent();
+			var current = m_Pool.Resolve(m_Current);
+			if (current != null)
+			{
+				m_Previous = m_Current;
+				// 得点ですでに消え始めた曲は、そのフェードを最後まで進めます。
+				if (!current.IsFadingOut)
+				{
+					fadeIn = UnityEngine.Mathf.Max(fadeIn, current.Data.FadeOutDuration);
+					if (fadeIn > 0f) current.BeginFadeOut(fadeIn);
+					else m_Pool.Stop(m_Previous);
+				}
+			}
 			m_Current = handle;
 			return true;
 		}

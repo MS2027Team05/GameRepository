@@ -15,7 +15,10 @@ MonoBehaviour:
   m_Category: {fileID: 11400000, guid: cf8b1d61d86b40e59728d8d659b22866, type: 2}
   m_Position: 1
   m_Lifetime: 0
-  m_Entries: []
+  m_Entries:
+  - m_Clip: {fileID: 8300000, guid: d4a2114a884346bca7c6c0d454558938, type: 3}
+    m_Gain: 1
+    m_Id: dae6554d50904efdb94cf024cf7c5399
   m_OutputMixerGroup: {fileID: 0}
   m_Volume: 0.8
   m_PitchRange: {x: 1, y: 1}

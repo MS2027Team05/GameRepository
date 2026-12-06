@@ -10,7 +10,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 005e3fa438669f948827dcfa6a5732c9, type: 3}
-  m_Name: BGM_LobbyScene 1
+  m_Name: BGM_LobbyScene
   m_EditorClassIdentifier: Assembly-CSharp::SoundSystem.SoundData
   m_Category: {fileID: 11400000, guid: 6e0fdcf11e24442cacb4b9b47bd34a0a, type: 2}
   m_Position: 0

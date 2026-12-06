@@ -4,37 +4,44 @@ using SoundSystem;
 using UnityEditor;
 using UnityEngine;
 
-/// <summary>決められた試合用WAVが取り込まれたとき、対応するSoundDataの先頭Clipを割り当てます。</summary>
-/// <remarks>インポート通知に載ったパスだけを照合します。素材を取り除いた場合は試聴用の音に戻します。</remarks>
+/// <summary>
+/// Resourcesに追加した音声素材を、対応するSoundDataの先頭の空き欄に割り当てます。
+/// </summary>
+/// <remarks>
+/// 1. 素材の読み込みと移動を受け取り、対応表にあるパスだけを集めます。
+/// 2. Unityのインポートが終わってから、SEとBGMそれぞれの設定アセットを開きます。
+/// 3. 先頭が設定済みなら手動の選択を維持します。追加クリップや個別音量も保持します。
+/// </remarks>
 internal sealed class MatchSoundClipImporter : AssetPostprocessor
 {
+	private const string m_AudioRoot = "Assets/Audios/Resources/";
 	private static readonly Dictionary<string, string> m_Bindings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
 	{
-		{ "Assets/Audios/SE/MatchStart.wav", "MatchStart" },
-		{ "Assets/Audios/SE/Goal.wav", "Goal" },
-		{ "Assets/Audios/SE/BallLoop.wav", "BallLoop" },
-		{ "Assets/Audios/SE/ActionHold.wav", "ActionHold" },
-		{ "Assets/Audios/SE/LockComplete.wav", "LockComplete" },
-		{ "Assets/Audios/SE/LowEnergy.wav", "LowEnergy" },
-		{ "Assets/Audios/SE/SpecialMove.wav", "SpecialMove" },
-		{ "Assets/Audios/SE/BallThrow.wav", "BallThrow" },
-		{ "Assets/Audios/SE/BallFlight.wav", "BallFlight" },
-		{ "Assets/Audios/SE/Countdown.wav", "Countdown" },
-		{ "Assets/Audios/SE/Discharge.wav", "Discharge" },
-		{ "Assets/Audios/SE/BallCatch.wav", "BallCatch" },
-		{ "Assets/Audios/SE/Stunned.wav", "Stunned" },
-		{ "Assets/Audios/SE/Footstep.wav", "Footstep" },
-		{ "Assets/Audios/SE/Landing.wav", "Landing" },
-		{ "Assets/Audios/SE/Respawn.wav", "Respawn" },
-		{ "Assets/Audios/SE/BallImpact.wav", "BallImpact" },
-		{ "Assets/Audios/SE/MenuClick.wav", "MenuClick" },
-		{ "Assets/Audios/SE/MenuMove.wav", "MenuMove" },
-		{ "Assets/Audios/BGM/BGM_Opening.wav", "BGM_Opening" },
-		{ "Assets/Audios/BGM/BGM_Middle.wav", "BGM_Middle" },
-		{ "Assets/Audios/BGM/BGM_Final.wav", "BGM_Final" },
-		{ "Assets/Audios/BGM/BGM_Restart.wav", "BGM_Restart" },
-		{ "Assets/Audios/BGM/BGM_Replay.wav", "BGM_Replay" },
-		{ "Assets/Audios/BGM/MatchBgm.wav", "MatchBgm" }
+		{ m_AudioRoot + "SE/MatchStart.wav", "MatchStart" },
+		{ m_AudioRoot + "SE/Goal.wav", "Goal" },
+		{ m_AudioRoot + "SE/BallLoop.wav", "BallLoop" },
+		{ m_AudioRoot + "SE/ActionHold.wav", "ActionHold" },
+		{ m_AudioRoot + "SE/LockComplete.wav", "LockComplete" },
+		{ m_AudioRoot + "SE/LowEnergy.wav", "LowEnergy" },
+		{ m_AudioRoot + "SE/SpecialMove.wav", "SpecialMove" },
+		{ m_AudioRoot + "SE/BallThrow.wav", "BallThrow" },
+		{ m_AudioRoot + "SE/BallWind_Full.wav", "BallWind" },
+		{ m_AudioRoot + "SE/BallFlight.wav", "BallFlight" },
+		{ m_AudioRoot + "SE/Countdown.wav", "Count" },
+		{ m_AudioRoot + "SE/Discharge.wav", "Discharge" },
+		{ m_AudioRoot + "SE/BallCatch.wav", "BallCatch" },
+		{ m_AudioRoot + "SE/Stunned.wav", "Stunned" },
+		{ m_AudioRoot + "SE/FootSE.mp3", "Footstep" },
+		{ m_AudioRoot + "SE/Landing.wav", "Landing" },
+		{ m_AudioRoot + "SE/Respawn.wav", "Respawn" },
+		{ m_AudioRoot + "SE/BallImpact.wav", "BallImpact" },
+		{ m_AudioRoot + "SE/MenuClick.wav", "MenuClick" },
+		{ m_AudioRoot + "SE/MenuMove.wav", "MenuMove" },
+		{ m_AudioRoot + "BGM/BGM_Opening.wav", "BGM/BGM_Opening" },
+		{ m_AudioRoot + "BGM/BGM_Middle.wav", "BGM/BGM_Middle" },
+		{ m_AudioRoot + "BGM/BGM_Final.wav", "BGM/BGM_Final" },
+		{ m_AudioRoot + "BGM/BGM_Restart.wav", "BGM/BGM_Restart" },
+		{ m_AudioRoot + "BGM/BGM_Replay.wav", "BGM/BGM_Reply" }
 	};
 
 	private static readonly HashSet<string> m_Pending = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -42,9 +49,7 @@ internal sealed class MatchSoundClipImporter : AssetPostprocessor
 	private static void OnPostprocessAllAssets(string[] importedAssets, string[] deletedAssets, string[] movedAssets, string[] movedFromAssetPaths)
 	{
 		Queue(importedAssets);
-		Queue(deletedAssets);
 		Queue(movedAssets);
-		Queue(movedFromAssetPaths);
 		if (m_Pending.Count > 0)
 		{
 			EditorApplication.delayCall -= ApplyPending;
@@ -79,39 +84,18 @@ internal sealed class MatchSoundClipImporter : AssetPostprocessor
 		{
 			string name = m_Bindings[path];
 			SoundData data = AssetDatabase.LoadAssetAtPath<SoundData>($"Assets/Audios/Data/{name}.asset");
-			if (data == null)
-			{
-				continue;
-			}
+			if (data == null || data.GetClip(0) != null) continue;
 			AudioClip clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
-			// 指定名のWAVがない用途は、Inspectorで割り当てた素材を維持します。
-			if (clip == null && data.GetClip(0) != null) continue;
-			if (clip == null && name != "MatchBgm")
-			{
-				clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Audios/Data/Preview/{name}.wav");
-			}
-			if (data.GetClip(0) == clip && (clip != null || data.ClipCount == 0))
-			{
-				continue;
-			}
-			SerializedObject serialized = new SerializedObject(data);
+			if (clip == null) continue;
+
+			using var serialized = new SerializedObject(data);
 			SerializedProperty clips = serialized.FindProperty("m_Entries");
-			if (clip == null)
+			if (clips.arraySize == 0)
 			{
-				if (clips.arraySize > 0)
-				{
-					clips.DeleteArrayElementAtIndex(0);
-				}
+				clips.arraySize = 1;
+				clips.GetArrayElementAtIndex(0).FindPropertyRelative("m_Gain").floatValue = 1f;
 			}
-			else
-			{
-				if (clips.arraySize == 0)
-				{
-					clips.arraySize = 1;
-					clips.GetArrayElementAtIndex(0).FindPropertyRelative("m_Gain").floatValue = 1f;
-				}
-				clips.GetArrayElementAtIndex(0).FindPropertyRelative("m_Clip").objectReferenceValue = clip;
-			}
+			clips.GetArrayElementAtIndex(0).FindPropertyRelative("m_Clip").objectReferenceValue = clip;
 			serialized.ApplyModifiedPropertiesWithoutUndo();
 			AssetDatabase.SaveAssetIfDirty(data);
 		}

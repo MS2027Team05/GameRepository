@@ -461,6 +461,7 @@ public class InGamePauseMenuController : MonoBehaviour
 		MatchManager.ResetDebugModeFlags();
 		string targetScene = !string.IsNullOrEmpty(m_TitleSceneName) ? m_TitleSceneName : "TitleScene";
 		SceneManager.LoadScene(targetScene);
+		MenuButtonSound.NotifySceneExit();
 	}
 
 	private void UpdateIpAddressDisplay()

@@ -65,7 +65,7 @@ public partial class BallPhysicsController
 		int layer = collision.gameObject.layer;
 		if (layer == LayerMask.NameToLayer("Ground") || layer == LayerMask.NameToLayer("BallSurface"))
 		{
-			m_BallController.NotifyBallImpact(contact.point, audioImpactSpeed);
+			m_BallController.NotifyBallImpact(contact.point + contact.normal * GetBallWorldRadius(), audioImpactSpeed);
 		}
 
 		if (m_MotionState ==

@@ -20,6 +20,7 @@ MonoBehaviour:
   - m_Clip: {fileID: 8300000, guid: f8545bcf870427947a36d5701a5191bb, type: 3}
     m_Gain: 1
     m_Id: 357f63c1d058406997029ececdf10337
+  m_Clips: []
   m_OutputMixerGroup: {fileID: 0}
   m_Volume: 0.12
   m_PitchRange: {x: 1, y: 1}
@@ -28,6 +29,7 @@ MonoBehaviour:
   m_Priority: 128
   m_MaxInstances: 0
   m_Cooldown: 0
+  m_CooldownPerEmitter: 0
   m_SpatialSettings:
     m_SpatialBlend: 1
     m_MinDistance: 3
@@ -63,5 +65,5 @@ MonoBehaviour:
     m_OcclusionLayers:
       serializedVersion: 2
       m_Bits: 128
-    m_BlockedGain: 0.33
+    m_BlockedGain: 1
     m_BlockedCutoff: 1973

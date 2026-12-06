@@ -14652,9 +14652,6 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::MatchSoundController
   m_ManagerPrefab: {fileID: 8295218643295084348, guid: 6c36c897a5159b6479b04987cebb9fec, type: 3}
-  m_StartSound: {fileID: 11400000, guid: 186ce41b6bdf78942be6920405321dd0, type: 2}
-  m_GoalSound: {fileID: 11400000, guid: 196e23dc611d394499a1bdf2af102543, type: 2}
-  m_BallLoop: {fileID: 11400000, guid: e7b5e2f49f2ddaa4c9a3cf26522224fe, type: 2}
   m_MatchMusic: {fileID: 11400000, guid: 6b55c0d64b5792d4ab43723d9a368c09, type: 2}
   m_MusicSettings: {fileID: 11400000, guid: c514fea6b6a841e0b7994d6d574535c9, type: 2}
 --- !u!4 &1908607706

@@ -19,7 +19,11 @@ public enum EGameSound
 	MenuClick,
 	MenuMove,
 	BallFlight,
-	Countdown
+	Countdown,
+	BallLoop,
+	BallWind,
+	MatchStart,
+	Goal
 }
 
 public sealed class GameSoundBank : ScriptableObject
@@ -35,6 +39,9 @@ public sealed class GameSoundBank : ScriptableObject
 	private float m_SpecialMoveHoldSeconds;
 	[SerializeField, Min(0f), Tooltip("投球位置からこの距離だけ離れたら飛翔音を1回再生します。")]
 	private float m_FlightSoundDistance;
+	[SerializeField, Tooltip("リプレイで消音するSEを用途ごとに保存します。")] private int m_ReplayMuted;
+	[SerializeField, Min(0.01f), Tooltip("風音が設定音量に達する速度(ユニット/秒)です。速度が半分なら音量も半分になります。")]
+	private float m_WindFullSpeed;
 	[SerializeField, Min(0f), Tooltip("衝突音を再生する最低の法線方向速度です。")]
 	private float m_ImpactMinSpeed;
 	[SerializeField, Min(0f), Tooltip("衝突音の最大倍率に達する法線方向速度です。最低速度以下なら速度補正を行いません。")]
@@ -46,6 +53,11 @@ public sealed class GameSoundBank : ScriptableObject
 	private static GameSoundBank Bank => m_Bank != null ? m_Bank : (m_Bank = Resources.Load<GameSoundBank>("GameSoundBank"));
 	internal static float SpecialMoveHoldSeconds => Bank != null ? Bank.m_SpecialMoveHoldSeconds : 0f;
 	internal static float FlightSoundDistance => Bank != null ? Bank.m_FlightSoundDistance : 0f;
+	public static bool UsesGlobalAudience(EGameSound cue) => cue == EGameSound.Countdown || cue == EGameSound.BallLoop ||
+		cue == EGameSound.BallWind || cue == EGameSound.MatchStart || cue == EGameSound.Goal;
+
+	internal static bool AllowsReplay(EGameSound cue) => Bank != null && (Bank.m_ReplayMuted & (1 << (int)cue)) == 0;
+	internal static float WindGain(float speed) => Bank != null ? Mathf.Clamp01(speed / Mathf.Max(0.01f, Bank.m_WindFullSpeed)) : 0f;
 
 	/// <summary>移行済みの行を優先し、未移行の行は旧設定を読み取ります。</summary>
 	public ESoundAudience GetAudience(EGameSound cue)
@@ -96,10 +108,18 @@ public sealed class GameSoundBank : ScriptableObject
 
 	internal static SoundHandle Play(EGameSound cue, Transform origin, Vector3? eventPosition = null, float volumeScale = 1f)
 	{
+		return Play(cue, origin, eventPosition, volumeScale, out _);
+	}
+
+	/// <summary>再生対象と素材の確認を通過し、音源の貸し出しに失敗した場合だけ再試行を許可します。</summary>
+	internal static SoundHandle Play(EGameSound cue, Transform origin, Vector3? eventPosition, float volumeScale, out bool retry)
+	{
+		retry = false;
 		var bank = Bank;
 		if (bank == null || bank.m_Sounds == null || origin == null || (uint)cue >= bank.m_Sounds.Length) return default;
 		// カウントダウンは発生者を持たない試合共通音として再生対象を判定します。
-		if (cue == EGameSound.Countdown && !GameSoundAudience.CanHearGlobal(bank.GetAudience(cue)))
+		if (ReplayPlayer.IsReplayActive && !AllowsReplay(cue)) return default;
+		if (UsesGlobalAudience(cue) && !GameSoundAudience.CanHearGlobal(bank.GetAudience(cue)))
 		{
 			return default;
 		}
@@ -115,10 +135,12 @@ public sealed class GameSoundBank : ScriptableObject
 			origin = manager.transform;
 		}
 		SoundHandle handle = manager != null ? manager.Play(data, origin, eventPosition, volumeScale) : default;
+		retry = !handle.IsValid && manager != null && data.TryValidate(out _) &&
+			(data.Position == ESoundPosition.TwoDimensional || data.TryValidateSpatial(out _));
 		if (!handle.IsValid && Debug.isDebugBuild) CueUnavailable?.Invoke(cue);
-		if (handle.IsValid && !data.Loop && cue != EGameSound.MenuClick && cue != EGameSound.MenuMove && cue != EGameSound.Countdown && !ReplayPlayer.IsReplayActive && manager.TryReadPlayback(handle, out var clip, out float pitch, out float clipGain))
+		if (handle.IsValid && (!data.Loop || cue == EGameSound.ActionHold) && cue != EGameSound.Goal && !ReplayPlayer.IsReplayActive && manager.TryReadPlayback(handle, out var clip, out float pitch, out float clipGain))
 		{
-			ReplaySoundTrack.Record(data, data.Position == ESoundPosition.WorldPosition ? eventPosition ?? origin.position : origin.position, clip, pitch, clipGain, volumeScale);
+			ReplaySoundTrack.Record(cue, handle, data, data.Position == ESoundPosition.WorldPosition ? eventPosition ?? origin.position : origin.position, clip, pitch, clipGain, volumeScale);
 		}
 		return handle;
 	}

@@ -9,12 +9,6 @@ public sealed class MatchSoundController : MonoBehaviour
 {
 	[Tooltip("音源プール設定を割り当てたSoundManagerプレハブです。共通の再生窓口がない場合だけ生成します。")]
 	[SerializeField] private SoundManager m_ManagerPrefab;
-	[Tooltip("試合開始と得点後の再開時に、各端末で1回鳴らす合図です。")]
-	[SerializeField] private SoundData m_StartSound;
-	[Tooltip("ゴールが確定したときに各端末で鳴らす2Dの通知音です。")]
-	[SerializeField] private SoundData m_GoalSound;
-	[Tooltip("プレー中にボールの描画位置から繰り返し鳴る3D音です。")]
-	[SerializeField] private SoundData m_BallLoop;
 	[Tooltip("プレー中に流す曲です。Clipが空の場合は効果音だけで試せます。")]
 	[SerializeField] private SoundData m_MatchMusic;
 	[Tooltip("試合時間に応じて切り替える曲と再開条件です。未設定なら従来の試合曲を使います。")]
@@ -26,6 +20,12 @@ public sealed class MatchSoundController : MonoBehaviour
 	private SoundHandle m_StartHandle;
 	private SoundHandle m_GoalHandle;
 	private SoundHandle m_BallHandle;
+	private SoundHandle m_WindHandle;
+	private Transform m_WindTarget;
+	private Vector3 m_LastWindPosition;
+	private float m_WindGain;
+	private double m_NextWindAttempt;
+	private const double m_WindRetrySeconds = 0.25;
 	private SoundHandle m_ReplayMusicHandle;
 	private SoundHandle m_CountdownHandle;
 	private int m_LastCountdown = -1;
@@ -73,9 +73,16 @@ public sealed class MatchSoundController : MonoBehaviour
 				StartPlaying(true);
 			}
 		}
-		else if (m_Playing)
+		else
 		{
-			StopLoops(true);
+			if (m_Playing)
+			{
+				m_Playing = false;
+				m_Manager?.FadeOut(m_BallHandle);
+				SetWindTarget(null);
+			}
+			// 短いリプレイやスキップでも、カウントには試合曲の余韻を持ち込みません。
+			m_Music.Stop(m_Manager, state != MatchManager.EMatchState.Countdown);
 		}
 	}
 
@@ -90,10 +97,7 @@ public sealed class MatchSoundController : MonoBehaviour
 		{
 			PreviewStart();
 		}
-		if (m_Ball != null)
-		{
-			m_BallHandle = m_Manager.Play(m_BallLoop, m_Ball.VisualTransform);
-		}
+		if (m_Ball != null) m_BallHandle = GameSoundBank.Play(EGameSound.BallLoop, m_Ball.VisualTransform);
 		RefreshMusic(m_Match.RemainingTimeSeconds);
 	}
 
@@ -132,30 +136,79 @@ public sealed class MatchSoundController : MonoBehaviour
 
 	internal void StartReplayMusic()
 	{
+		m_Music.Stop(m_Manager, true);
 		if (m_Manager == null || m_MusicSettings == null || m_MusicSettings.ReplayTrack == null) return;
-		StopReplayMusic(false);
+		StopReplayMusic();
 		m_ReplayMusicHandle = m_Manager.PlayBgm(m_MusicSettings.ReplayTrack, transform);
 	}
 
-	internal void StopReplayMusic(bool fade)
+	/// <summary>映像の終端に合わせて曲を絞ります。短い映像でも前半は立ち上がりに使えます。</summary>
+	internal void UpdateReplayMusic(float elapsed, float duration, float speed)
 	{
-		if (m_Manager == null) return;
-		if (fade) m_Manager.FadeOut(m_ReplayMusicHandle);
-		else
+		if (!m_ReplayMusicHandle.IsValid || m_Manager == null || m_MusicSettings == null || m_MusicSettings.ReplayTrack == null || speed <= 0f) return;
+		float fadeLength = Mathf.Min(duration * 0.5f, m_MusicSettings.ReplayTrack.FadeOutDuration * speed);
+		if (fadeLength > 0f)
 		{
-			m_Manager.Stop(m_ReplayMusicHandle);
-			m_ReplayMusicHandle = default;
+			m_Manager.SetVolume(m_ReplayMusicHandle, Mathf.Clamp01((duration - elapsed) / fadeLength));
 		}
+	}
+
+	internal void StopReplayMusic()
+	{
+		m_Manager?.Stop(m_ReplayMusicHandle);
+		m_ReplayMusicHandle = default;
+	}
+
+	/// <summary>描画位置が更新されたボールの移動距離から、この端末での風音の強さを求めます。</summary>
+	private void LateUpdate()
+	{
+		if (!m_Playing || ReplayPlayer.IsReplayActive) return;
+		Transform actor = m_Ball != null && m_Ball.IsShotInFlight ? m_Ball.VisualTransform : null;
+		float speed = actor != null && actor == m_WindTarget && Time.deltaTime > 0f
+			? Vector3.Distance(actor.position, m_LastWindPosition) / Time.deltaTime : 0f;
+		SetWindTarget(actor, speed);
 	}
 
 	internal SoundHandle StartReplayLoop(Transform actor)
 	{
 		if (m_Manager == null) return default;
 		m_Manager.Stop(m_BallHandle);
-		return m_Manager.Play(m_BallLoop, actor);
+		return GameSoundBank.Play(EGameSound.BallLoop, actor);
 	}
 
-	internal SoundHandle PlayReplayGoal() => m_Manager != null ? m_Manager.Play(m_GoalSound, transform) : default;
+	/// <summary>飛行中のボールを追跡し、試合とリプレイに同じ風音を適用します。</summary>
+	/// <remarks>
+	/// 1. 追跡対象が変わったら前の音源を返します。
+	/// 2. 音源が満杯なら少し待って借り直します。未割り当てや再生対象外の音は次の飛行まで待ちます。
+	/// 3. 借りた音源の音量を、移動速度に合わせて滑らかに変えます。
+	/// </remarks>
+	internal void SetWindTarget(Transform actor, float speed = 0f)
+	{
+		if (!ReferenceEquals(m_WindTarget, actor))
+		{
+			m_Manager?.Stop(m_WindHandle);
+			m_WindTarget = actor;
+			m_WindGain = 0f;
+			m_WindHandle = default;
+			m_NextWindAttempt = 0d;
+		}
+		if (actor == null || m_Manager == null) return;
+		m_LastWindPosition = actor.position;
+		if (!m_Manager.IsActive(m_WindHandle))
+		{
+			double now = Time.unscaledTimeAsDouble;
+			if (now < m_NextWindAttempt) return;
+			m_WindHandle = GameSoundBank.Play(EGameSound.BallWind, actor, null, 0f, out bool retry);
+			m_NextWindAttempt = m_WindHandle.IsValid || retry ? now + m_WindRetrySeconds : double.PositiveInfinity;
+			if (!m_WindHandle.IsValid) return;
+		}
+		float gain = GameSoundBank.WindGain(speed);
+		// ネットワーク補間や物理更新の間隔による細かい音量の揺れをならします。
+		m_WindGain = Mathf.Lerp(m_WindGain, gain, 1f - Mathf.Exp(-Time.deltaTime / 0.08f));
+		m_Manager.SetVolume(m_WindHandle, m_WindGain);
+	}
+
+	internal SoundHandle PlayReplayGoal() => m_Manager != null ? GameSoundBank.Play(EGameSound.Goal, transform) : default;
 
 	private void HandleGoal(ETeamType team)
 	{
@@ -168,7 +221,7 @@ public sealed class MatchSoundController : MonoBehaviour
 		if (Application.isPlaying && m_Manager != null)
 		{
 			m_Manager.Stop(m_StartHandle);
-			m_StartHandle = m_Manager.Play(m_StartSound, transform);
+			m_StartHandle = GameSoundBank.Play(EGameSound.MatchStart, transform);
 		}
 	}
 
@@ -178,24 +231,7 @@ public sealed class MatchSoundController : MonoBehaviour
 		if (Application.isPlaying && m_Manager != null)
 		{
 			m_Manager.Stop(m_GoalHandle);
-			m_GoalHandle = m_Manager.Play(m_GoalSound, m_Ball != null ? m_Ball.VisualTransform : transform);
-		}
-	}
-
-	private void StopLoops(bool fade)
-	{
-		m_Playing = false;
-		m_Music.Stop(m_Manager, fade);
-		if (m_Manager != null)
-		{
-			if (fade)
-			{
-				m_Manager.FadeOut(m_BallHandle);
-			}
-			else
-			{
-				m_Manager.Stop(m_BallHandle);
-			}
+			m_GoalHandle = GameSoundBank.Play(EGameSound.Goal, m_Ball != null ? m_Ball.VisualTransform : transform);
 		}
 	}
 
@@ -208,8 +244,12 @@ public sealed class MatchSoundController : MonoBehaviour
 			m_Match.GoalScored -= HandleGoal;
 			m_Match.RemainingTimeChanged -= RefreshMusic;
 		}
-		StopLoops(false);
-		StopReplayMusic(false);
+		m_Playing = false;
+		m_Music.Stop(m_Manager, true);
+		m_Manager?.Stop(m_BallHandle);
+		SetWindTarget(null);
+		m_Manager?.FadeOut(m_ReplayMusicHandle);
+		m_ReplayMusicHandle = default;
 		m_Manager?.Stop(m_CountdownHandle);
 		m_CountdownHandle = default;
 		m_LastCountdown = -1;

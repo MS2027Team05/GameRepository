@@ -7,6 +7,9 @@ public static class ReplaySoundTrack
 {
 	public struct Entry
 	{
+		public EGameSound m_Cue;
+		internal SoundHandle m_LoopHandle;
+		internal float m_EndTime;
 		public float m_Time;
 		public Vector3 m_Position;
 		public SoundData m_Data;
@@ -18,14 +21,29 @@ public static class ReplaySoundTrack
 	}
 
 	private static readonly Queue<Entry> m_Recent = new Queue<Entry>(512);
+	private static readonly Dictionary<SoundHandle, float> m_LoopEnds = new Dictionary<SoundHandle, float>();
 
 	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-	private static void Reset() => m_Recent.Clear();
-
-	internal static void Record(SoundData data, Vector3 position, AudioClip clip, float pitch, float clipGain, float volumeScale)
+	private static void Reset()
 	{
-		if (m_Recent.Count == 512) m_Recent.Dequeue();
-		m_Recent.Enqueue(new Entry { m_Time = UnityEngine.Time.time, m_Data = data, m_Position = position, m_Clip = clip, m_Pitch = pitch, m_ClipGain = clipGain, m_VolumeScale = volumeScale, m_Is2D = data.Position == ESoundPosition.TwoDimensional });
+		m_Recent.Clear();
+		m_LoopEnds.Clear();
+	}
+
+	internal static void Record(EGameSound cue, SoundHandle handle, SoundData data, Vector3 position, AudioClip clip, float pitch, float clipGain, float volumeScale)
+	{
+		if (m_Recent.Count == 512)
+		{
+			var oldest = m_Recent.Dequeue();
+			if (oldest.m_LoopHandle.IsValid) m_LoopEnds.Remove(oldest.m_LoopHandle);
+		}
+		if (data.Loop) m_LoopEnds[handle] = float.PositiveInfinity;
+		m_Recent.Enqueue(new Entry { m_Cue = cue, m_LoopHandle = data.Loop ? handle : default, m_Time = Time.time, m_Data = data, m_Position = position, m_Clip = clip, m_Pitch = pitch, m_ClipGain = clipGain, m_VolumeScale = volumeScale, m_Is2D = data.Position == ESoundPosition.TwoDimensional });
+	}
+
+	internal static void EndLoop(SoundHandle handle)
+	{
+		if (m_LoopEnds.ContainsKey(handle)) m_LoopEnds[handle] = Time.time;
 	}
 
 	internal static void CopyInterval(float start, float duration, List<Entry> output)
@@ -34,9 +52,15 @@ public static class ReplaySoundTrack
 		foreach (Entry entry in m_Recent)
 		{
 			float time = entry.m_Time - start;
-			if (time < 0f || time > duration) continue;
 			Entry relative = entry;
-			relative.m_Time = time;
+			if (time > duration) continue;
+			if (entry.m_LoopHandle.IsValid)
+			{
+				relative.m_EndTime = Mathf.Min(duration, m_LoopEnds[entry.m_LoopHandle] - start);
+				if (relative.m_EndTime <= Mathf.Max(0f, time)) continue;
+			}
+			else if (time < 0f) continue;
+			relative.m_Time = Mathf.Max(0f, time);
 			output.Add(relative);
 		}
 	}

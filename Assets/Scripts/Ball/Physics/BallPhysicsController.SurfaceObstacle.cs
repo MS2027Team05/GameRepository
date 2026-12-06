@@ -156,7 +156,8 @@ public partial class BallPhysicsController
 		int impactLayer = nearestHit.collider.gameObject.layer;
 		if (impactLayer == LayerMask.NameToLayer("Ground") || impactLayer == LayerMask.NameToLayer("BallSurface"))
 		{
-			m_BallController.NotifyBallImpact(nearestHit.point, Mathf.Max(0f, -Vector3.Dot(incomingVelocity, nearestHit.normal)));
+			Vector3 soundPosition = nearestHit.point + nearestHit.normal * GetBallWorldRadius();
+			m_BallController.NotifyBallImpact(soundPosition, Mathf.Max(0f, -Vector3.Dot(incomingVelocity, nearestHit.normal)));
 		}
 
 		float safeMoveDistance =

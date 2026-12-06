@@ -45,7 +45,8 @@ public sealed class ReplayPlayer : MonoBehaviour
 	/// </summary>
 	private int m_SoundCursor;
 	private SoundSystem.SoundHandle m_ReplayLoop;
-	private readonly System.Collections.Generic.List<SoundSystem.SoundHandle> m_ReplayShots = new System.Collections.Generic.List<SoundSystem.SoundHandle>();
+	private readonly List<(SoundSystem.SoundHandle handle, float end)> m_TimedLoops = new List<(SoundSystem.SoundHandle, float)>();
+	private readonly List<SoundSystem.SoundHandle> m_ReplayShots = new List<SoundSystem.SoundHandle>();
 	private readonly List<AudioListener> m_PreviousEars = new List<AudioListener>();
 	private MatchSoundController m_MatchAudio;
 	private AudioListener m_ReplayEar;
@@ -197,12 +198,14 @@ public sealed class ReplayPlayer : MonoBehaviour
 			if (ear != null) ear.enabled = true;
 		}
 		m_PreviousEars.Clear();
-		m_MatchAudio?.StopReplayMusic(fadeShots);
+		m_MatchAudio?.StopReplayMusic();
+		m_MatchAudio?.SetWindTarget(null);
 		m_MatchAudio = null;
 		var manager = SoundSystem.SoundManager.Instance;
 		if (manager != null)
 		{
 			manager.Stop(m_ReplayLoop);
+			foreach (var loop in m_TimedLoops) manager.Stop(loop.handle);
 			foreach (var handle in m_ReplayShots)
 			{
 				// 最後のフレームの音にも短い余韻を残し、中断時はその場で止めます。
@@ -211,6 +214,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 			}
 		}
 		m_ReplayShots.Clear();
+		m_TimedLoops.Clear();
 		StopReplayGoalEffects();
 		RestoreCameras();
 		DeactivateActors();
@@ -226,16 +230,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 		float speed = m_PlaybackSpeed > 0.01f ? m_PlaybackSpeed : m_DefaultPlaybackSpeed;
 		m_PlaybackTime += Time.deltaTime * speed;
-		while (m_SoundCursor < m_CurrentClip.Sounds.Count && m_CurrentClip.Sounds[m_SoundCursor].m_Time <= m_PlaybackTime)
-		{
-			var sound = m_CurrentClip.Sounds[m_SoundCursor++];
-			var manager = SoundSystem.SoundManager.Instance;
-			if (manager != null) m_ReplayShots.Add(manager.ReplayShot(sound.m_Data, sound.m_Is2D ? (Vector3?)null : sound.m_Position, sound.m_Clip, sound.m_Pitch, sound.m_ClipGain, sound.m_VolumeScale));
-		}
-		if (!m_HasTriggeredGoalEffect && m_PlaybackTime >= m_CurrentClip.GoalTime && m_MatchAudio != null)
-		{
-			m_ReplayShots.Add(m_MatchAudio.PlayReplayGoal());
-		}
+		UpdateReplayAudio(speed);
 
 		if (m_PlaybackTime >= m_CurrentClip.Duration)
 		{
@@ -262,6 +257,35 @@ public sealed class ReplayPlayer : MonoBehaviour
 		{
 			m_HasTriggeredGoalEffect = true;
 			TriggerReplayGoalEffect(m_CurrentClip.ScoringTeam);
+		}
+	}
+
+	/// <summary>
+	/// 映像の再生時刻まで音を進めます。早送りで複数の合図をまたいでも順番に処理します。
+	/// </summary>
+	/// <remarks>リプレイ曲の音量を更新し、終了時刻に達したループを返してから、記録済みのSEと得点音を再生します。</remarks>
+	private void UpdateReplayAudio(float speed)
+	{
+		m_MatchAudio?.UpdateReplayMusic(m_PlaybackTime, m_CurrentClip.Duration, speed * Time.timeScale);
+		var soundManager = SoundSystem.SoundManager.Instance;
+		for (int i = m_TimedLoops.Count - 1; i >= 0; i--)
+		{
+			if (m_PlaybackTime < m_TimedLoops[i].end) continue;
+			soundManager?.Stop(m_TimedLoops[i].handle);
+			m_TimedLoops.RemoveAt(i);
+		}
+		while (m_SoundCursor < m_CurrentClip.Sounds.Count && m_CurrentClip.Sounds[m_SoundCursor].m_Time <= m_PlaybackTime)
+		{
+			var sound = m_CurrentClip.Sounds[m_SoundCursor++];
+			if (soundManager == null || !GameSoundBank.AllowsReplay(sound.m_Cue)) continue;
+			if (sound.m_LoopHandle.IsValid && m_PlaybackTime >= sound.m_EndTime) continue;
+			var handle = soundManager.ReplayShot(sound.m_Data, sound.m_Is2D ? (Vector3?)null : sound.m_Position, sound.m_Clip, sound.m_Pitch, sound.m_ClipGain, sound.m_VolumeScale);
+			if (sound.m_LoopHandle.IsValid) m_TimedLoops.Add((handle, sound.m_EndTime));
+			else m_ReplayShots.Add(handle);
+		}
+		if (!m_HasTriggeredGoalEffect && m_PlaybackTime >= m_CurrentClip.GoalTime && m_MatchAudio != null)
+		{
+			m_ReplayShots.Add(m_MatchAudio.PlayReplayGoal());
 		}
 	}
 
@@ -531,7 +555,12 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 			bool showTrail = t < 0.5f ? frameA.m_Ball.m_IsShotInFlight : frameB.m_Ball.m_IsShotInFlight;
 			SetBallTrailEnabled(showTrail);
+			float interval = frameB.m_Time - frameA.m_Time;
+			Vector3 travel = frameB.m_Ball.m_Position - frameA.m_Ball.m_Position;
+			float speed = frameB.m_Ball.m_IsValid && interval > 0f && travel.sqrMagnitude <= m_TeleportSnapDistanceSqr ? travel.magnitude / interval : 0f;
+			m_MatchAudio?.SetWindTarget(showTrail ? m_BallActorInstance.transform : null, speed);
 		}
+		else m_MatchAudio?.SetWindTarget(null);
 
 		for (int actorIndex = 0; actorIndex < m_PlayerActors.Length; actorIndex++)
 		{
