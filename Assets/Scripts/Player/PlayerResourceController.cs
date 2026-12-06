@@ -36,10 +36,6 @@ public class PlayerResourceController : NetworkBehaviour, IPlayerResource
 	[Tooltip("味方からのパス受取成立時に加算するリソース量です。最大容量を超えません。")]
 	[SerializeField] private float m_PassReceiveBonus;
 
-	[Header("自プレイヤー専用ゲージUI")]
-	[Tooltip("自分のリソースを表示するゲージUIです。Owner以外には表示しません。")]
-	[SerializeField] private PlayerResourceGaugeUI m_ResourceGauge;
-
 	[Header("回復エフェクト(自プレイヤーのみ)")]
 	[Tooltip("ONで自分の回復時にエフェクトを表示します。他プレイヤーへは同期しません。")]
 	[InspectorName("Enable Recovery Effect")]
@@ -54,6 +50,9 @@ public class PlayerResourceController : NetworkBehaviour, IPlayerResource
 	private PlayerController m_PlayerController;
 	private float m_CurrentResource;
 	private float m_IdleElapsedTime;
+
+	// GameSceneUIManagerから受け取るリソースゲージUI
+	private PlayerResourceGaugeUI m_ResourceGauge;
 
 	public float CurrentResource => m_CurrentResource;
 	public float MaxResource => Mathf.Max(0.0f, m_MaxResource);
@@ -82,27 +81,51 @@ public class PlayerResourceController : NetworkBehaviour, IPlayerResource
 		m_PlayerController = GetComponent<PlayerController>();
 	}
 
+	/// <summary>
+	/// GameSceneUIManagerからリソースゲージUIを受け取ります。
+	/// </summary>
+	public void SetResourceGaugeUI(PlayerResourceGaugeUI resourceGaugeUI)
+	{
+		// 古いUIへのイベント登録を解除
+		if (m_ResourceGauge != null)
+		{
+			OnResourceChanged -= m_ResourceGauge.SetResource;
+		}
+
+		m_ResourceGauge = resourceGaugeUI;
+
+		if (m_ResourceGauge == null)
+			return;
+
+		// Spawn済みの場合は、その場でUIを接続して現在値を反映
+		if (IsSpawned && IsOwner)
+		{
+			m_ResourceGauge.gameObject.SetActive(true);
+
+			OnResourceChanged -= m_ResourceGauge.SetResource;
+			OnResourceChanged += m_ResourceGauge.SetResource;
+
+			NotifyResourceChanged();
+		}
+	}
 	public override void OnNetworkSpawn()
 	{
-		// 他プレイヤーを含め、PrefabのParticleSystemが勝手に再生しないよう停止します。
 		m_DebugRecoveryEffectController?.StopAll();
 
 		if (m_ResourceGauge != null)
 		{
-			// Player Prefab内の子Canvasを想定し、他プレイヤーのHUDは非表示にします。
 			m_ResourceGauge.gameObject.SetActive(IsOwner);
 		}
 
 		if (!IsOwner)
-		{
 			return;
-		}
 
 		m_CurrentResource = Mathf.Clamp(m_InitialResource, 0.0f, MaxResource);
 		m_IdleElapsedTime = 0.0f;
 
 		if (m_ResourceGauge != null)
 		{
+			OnResourceChanged -= m_ResourceGauge.SetResource;
 			OnResourceChanged += m_ResourceGauge.SetResource;
 		}
 
@@ -113,7 +136,8 @@ public class PlayerResourceController : NetworkBehaviour, IPlayerResource
 	{
 		m_DebugRecoveryEffectController?.StopAll();
 
-		if (m_ResourceGauge != null)
+		// Owner自身がDespawnした場合のみ、共有UIを非表示にする
+		if (IsOwner && m_ResourceGauge != null)
 		{
 			OnResourceChanged -= m_ResourceGauge.SetResource;
 			m_ResourceGauge.gameObject.SetActive(false);

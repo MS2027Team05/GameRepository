@@ -759,7 +759,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &2791049693960956650
 RectTransform:
   m_ObjectHideFlags: 0
@@ -1340,7 +1340,6 @@ MonoBehaviour:
   m_CinemachineCameraTransform: {fileID: 5892072697104370858}
   m_ShortTapMaxDuration: 0
   m_DisableAirShiftDuringSubActionCharge: 0
-  m_ActionHelpUI: {fileID: 6206892268485690237}
   m_MovingEffect: {fileID: 392562595453950173}
   m_StartPoint: {fileID: 827173490743744242}
   m_EndPoint: {fileID: 7127360878203389931}
@@ -1508,7 +1507,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 84d6580bc7cea4141bb4a0b469289459, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerAimGuide
-  m_AimReticle: {fileID: 5509881642956187267}
   m_AimPredictionLine: {fileID: 7693887922062000978}
   m_AimLineStart: {fileID: 5393368831190629266}
   m_AimLineStartOffset: {x: 0, y: 0, z: 0.25}
@@ -1711,18 +1709,14 @@ MonoBehaviour:
   m_TargetCamera: {fileID: 0}
   m_ElectricAction: {fileID: -2503078115639488532}
   m_MaxSearchDistance: 45
-  m_LockOnSearchCircle: {fileID: 8613853620464201897}
   m_ShowSearchCircleOnlyWhenLockedOn: 1
   m_ReticleSearchRadius: 0.3
   m_BallPriority: 0.35
   m_EnemyGoalTag: Goal
-  m_LockOnTargetMarker: {fileID: 3676228499014336005}
   m_MarkerNearDistance: 5
   m_MarkerFarDistance: 45
   m_MarkerMaxSize: 80
   m_MarkerMinSize: 25
-  m_AimRerticle: {fileID: 5509881642956187267}
-  m_LockOnUI: {fileID: 939077360506719840}
   m_EnableDebugLog: 1
 --- !u!114 &-4857989254335448453
 MonoBehaviour:
@@ -1745,7 +1739,6 @@ MonoBehaviour:
   m_RecoveryDelay: 0.3
   m_RecoveryPerSecond: 20
   m_PassReceiveBonus: 30
-  m_ResourceGauge: {fileID: 4869106028275836583}
   m_EnableDebugRecoveryEffect: 1
   m_DebugRecoveryEffectController: {fileID: 8150090777408388913}
 --- !u!114 &-2503078115639488532
@@ -2101,7 +2094,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b104f74289fc46c4db4858acf0162c74, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerWorldTargetUI
-  m_TargetCamera: {fileID: 0}
   m_BallRoot: {fileID: 6758381464844013525}
   m_BallBlue: {fileID: 4965934639425686570}
   m_BallRed: {fileID: 3572356974933482754}
