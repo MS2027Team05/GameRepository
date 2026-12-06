@@ -80,11 +80,18 @@ GameRepository/
 │   │   │   │   ├── ExhibitionStatsStore.cs  # 展示用累計統計・選択累計のJSON永続化
 │   │   │   │   ├── MatchDebugStatsStore.cs  # 試合別デバッグ統計のJSON出力
 │   │   │   │   └── MatchStatsTracker.cs     # [EntryPoint] クライアント/サーバー行動集計・確定処理
-│   │   │   └── Spectator/                   # 観戦カメラ・中継テロップ制御
-│   │   │       ├── SpectatorCameraDirector.cs # [EntryPoint] 定点・追従・ゴール前カメラの自動切替
-│   │   │       └── SpectatorOverlayUIController.cs # 観戦中継テロップ表示制御
+│   │   │   └── Spectator/                   # 観戦カメラ・中継テロップ・実況制御
+│   │   │       ├── SpectatorCameraDirector.cs # [EntryPoint] 定点・追従・ゴール前カメラの自動切替・滑らか補間遷移
+│   │   │       ├── SpectatorOverlayUIController.cs # 観戦中継テロップ表示制御
+│   │   │       └── Commentary/              # 観戦カメラ向けスポーツ実況検知・調停・字幕UI
+│   │   │           ├── SpectatorCommentaryData.cs # 実況イベント種別・同期ペイロード・ゴール詳細定義
+│   │   │           ├── SpectatorCommentaryCatalog.cs # イベント別実況文言テンプレート・優先度・クールダウン管理ScriptableObject
+│   │   │           ├── SpectatorCommentaryRelay.cs # サーバー側の試合・ボール・電撃状況検知とRPC配信中継
+│   │   │           ├── SpectatorCommentaryController.cs # 観戦端末の優先度調停・重複回避ランダム選出・テキスト整形
+│   │   │           └── SpectatorCommentaryUIController.cs # 観戦字幕パネルのタイプライター文字起こし・フェード制御
 │   │   ├── Editor/                  # エディタ拡張・ステージ配置/メニュー構築ツール
 │   │   │   ├── SetupResultAndStaffMenu.cs   # [EntryPoint] スタッフメニュー・ResultScene生成ツール
+│   │   │   ├── SpectatorCommentarySetupEditor.cs # 観戦実況カタログ生成・シーン字幕UIセットアップツール
 │   │   │   ├── StageObjectBilateralPlacerEditor.cs
 │   │   │   ├── StagePrefabReplacerWindow.cs # [EntryPoint] Model PrefabからPrefab Variantへの一括置換
 │   │   │   ├── StageRailPatternSwitcherEditor.cs

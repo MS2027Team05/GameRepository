@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
@@ -156,6 +156,16 @@ public class MatchManager : NetworkBehaviour
 	/// 時間無制限デバッグ設定の変化を通知します。
 	/// </summary>
 	public event Action<bool> InfiniteTimeEnabledChanged;
+
+	/// <summary>
+	/// サーバー側でゴールが確定した際に得点詳細情報を通知します。
+	/// </summary>
+	public event Action<GoalScoredDetail> GoalScoredDetailedServer;
+
+	/// <summary>
+	/// サーバーから配信された観戦カメラ向け実況イベントを全端末へ通知します。
+	/// </summary>
+	public event Action<SpectatorCommentaryMessage> SpectatorCommentaryReceived;
 
 	/// <summary>
 	/// ロビーまたはスタッフメニューから設定可能な時間無制限フラグ。
@@ -656,6 +666,8 @@ public class MatchManager : NetworkBehaviour
 		}
 
 		// 得点変更イベントから再度呼ばれても重複加算しないよう、先に制限を設定します。
+		int redScoreBefore = m_RedScore.Value;
+		int blueScoreBefore = m_BlueScore.Value;
 		bool hadScoredGoal = m_HasScoredGoal;
 		m_IsGoalProcessing = true;
 		m_HasScoredGoal = true;
@@ -677,11 +689,22 @@ public class MatchManager : NetworkBehaviour
 			: 0f;
 		ulong scorerClientId = m_Ball != null ? m_Ball.LastInteractingClientId : 0;
 		ulong assistClientId = (m_Ball != null && m_Ball.WasFriendlyPassAssisted) ? m_Ball.LastAssistClientId : 0;
+		int passChainCount = m_Ball != null ? m_Ball.CurrentPassChainCount : 0;
 
 		EnsureStatsTracker();
 		m_StatsTracker?.RecordGoalScored(scorerClientId, assistClientId, shotDistance);
 
 		bool isNewBestGoal = EvaluateGoalHighlight(team, goalPosition, shotDistance, scorerClientId);
+		GoalScoredDetailedServer?.Invoke(new GoalScoredDetail(
+			team,
+			redScoreBefore,
+			blueScoreBefore,
+			m_RedScore.Value,
+			m_BlueScore.Value,
+			assistClientId != 0 && assistClientId != scorerClientId,
+			passChainCount,
+			shotDistance,
+			(float)m_PlayTimeRemaining));
 		BeginGoalCelebration(team, isNewBestGoal);
 		m_IsGoalProcessing = false;
 		return true;
@@ -745,6 +768,30 @@ public class MatchManager : NetworkBehaviour
 		m_IsLocalGoalEffectPending = true;
 		m_ReplayRecorder?.NotifyGoalScored(team, sequence, isNewBestGoal);
 		GoalScored?.Invoke(team);
+	}
+
+	/// <summary>
+	/// サーバー側から観戦カメラ向けの実況イベントを全端末へ配信します。
+	/// </summary>
+	public void BroadcastSpectatorCommentary(in SpectatorCommentaryMessage message)
+	{
+		if (!IsSpawned || !IsServer)
+		{
+			return;
+		}
+
+		NotifySpectatorCommentaryRpc(message);
+	}
+
+	[Rpc(SendTo.Everyone)]
+	private void NotifySpectatorCommentaryRpc(SpectatorCommentaryMessage message, RpcParams rpcParams = default)
+	{
+		if (rpcParams.Receive.SenderClientId != Unity.Netcode.NetworkManager.ServerClientId)
+		{
+			return;
+		}
+
+		SpectatorCommentaryReceived?.Invoke(message);
 	}
 
 	private bool ShouldPlayReplayAfterGoal()
