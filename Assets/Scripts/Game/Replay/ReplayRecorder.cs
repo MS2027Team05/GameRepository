@@ -66,7 +66,7 @@ public sealed class ReplayRecorder : MonoBehaviour
 
 	private void Awake()
 	{
-		EnsureInitialized();
+		ResetForNewMatch();
 	}
 
 	private void LateUpdate()
@@ -111,6 +111,7 @@ public sealed class ReplayRecorder : MonoBehaviour
 	{
 		EnsureInitialized();
 		ClearBuffer();
+		ReplaySoundTrack.Clear();
 		m_LatestGoalClip.Clear();
 		m_BestGoalClip.Clear();
 		m_SessionPlayerMetaCount = 0;

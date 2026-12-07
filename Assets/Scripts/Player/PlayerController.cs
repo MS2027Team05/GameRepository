@@ -300,7 +300,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			return;
 		}
 
-		UpdateActionAudio();
 		UpdatePendingMoveAction();
 
 		// 飛行中は移動中エフェクトの始点と終点を現在の座標に更新
@@ -333,6 +332,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 		// 新アクションフローのみを更新する
 		UpdateReworkedFlow();
+		UpdateActionAudio();
 
 		// 地上移動入力のルーティング
 		if (m_SurfaceMover != null && m_InputReceiver != null)

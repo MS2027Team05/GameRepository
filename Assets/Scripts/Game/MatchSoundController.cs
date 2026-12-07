@@ -26,7 +26,7 @@ public sealed class MatchSoundController : MonoBehaviour
 	private float m_WindGain;
 	private double m_NextWindAttempt;
 	private const double m_WindRetrySeconds = 0.25;
-	private SoundHandle m_ReplayMusicHandle;
+	private readonly BgmPlayback m_ReplayMusic = new BgmPlayback();
 	private SoundHandle m_CountdownHandle;
 	private int m_LastCountdown = -1;
 	private readonly MatchMusicController m_Music = new MatchMusicController();
@@ -89,10 +89,6 @@ public sealed class MatchSoundController : MonoBehaviour
 	private void StartPlaying(bool playCue)
 	{
 		m_Playing = true;
-		if (m_Manager == null)
-		{
-			return;
-		}
 		if (playCue)
 		{
 			PreviewStart();
@@ -103,10 +99,11 @@ public sealed class MatchSoundController : MonoBehaviour
 
 	private void RefreshMusic(int remaining)
 	{
-		if (!m_Playing) return;
+		if (!m_Playing || ReplayPlayer.IsReplayActive) return;
 		m_LastMusicSettings = m_MusicSettings;
 		m_MusicRevision = m_MusicSettings != null ? m_MusicSettings.Revision : 0;
-		m_Music.Refresh(m_Match, remaining, m_MusicSettings, m_MatchMusic, m_Manager, transform);
+		m_Music.Refresh(m_Match, remaining, m_MusicSettings, m_MatchMusic, m_Manager);
+		m_Music.Ensure(ref m_Manager, transform);
 	}
 
 	private void Update()
@@ -117,6 +114,10 @@ public sealed class MatchSoundController : MonoBehaviour
 			(m_MusicSettings != null && m_MusicRevision != m_MusicSettings.Revision)))
 		{
 			RefreshMusic(m_Match.RemainingTimeSeconds);
+		}
+		else if (m_Playing && !ReplayPlayer.IsReplayActive)
+		{
+			m_Music.Ensure(ref m_Manager, transform);
 		}
 	}
 
@@ -137,26 +138,26 @@ public sealed class MatchSoundController : MonoBehaviour
 	internal void StartReplayMusic()
 	{
 		m_Music.Stop(m_Manager, true);
-		if (m_Manager == null || m_MusicSettings == null || m_MusicSettings.ReplayTrack == null) return;
 		StopReplayMusic();
-		m_ReplayMusicHandle = m_Manager.PlayBgm(m_MusicSettings.ReplayTrack, transform);
+		m_ReplayMusic.Select(m_MusicSettings != null ? m_MusicSettings.ReplayTrack : null, m_Manager);
+		m_ReplayMusic.Ensure(ref m_Manager, transform);
 	}
 
 	/// <summary>映像の終端に合わせて曲を絞ります。短い映像でも前半は立ち上がりに使えます。</summary>
 	internal void UpdateReplayMusic(float elapsed, float duration, float speed)
 	{
-		if (!m_ReplayMusicHandle.IsValid || m_Manager == null || m_MusicSettings == null || m_MusicSettings.ReplayTrack == null || speed <= 0f) return;
+		if (m_MusicSettings == null || m_MusicSettings.ReplayTrack == null || speed <= 0f || elapsed >= duration) return;
 		float fadeLength = Mathf.Min(duration * 0.5f, m_MusicSettings.ReplayTrack.FadeOutDuration * speed);
-		if (fadeLength > 0f)
+		if (duration - elapsed > fadeLength) m_ReplayMusic.Ensure(ref m_Manager, transform);
+		if (fadeLength > 0f && m_Manager != null && m_ReplayMusic.Current.IsValid)
 		{
-			m_Manager.SetVolume(m_ReplayMusicHandle, Mathf.Clamp01((duration - elapsed) / fadeLength));
+			m_Manager.SetVolume(m_ReplayMusic.Current, Mathf.Clamp01((duration - elapsed) / fadeLength));
 		}
 	}
 
 	internal void StopReplayMusic()
 	{
-		m_Manager?.Stop(m_ReplayMusicHandle);
-		m_ReplayMusicHandle = default;
+		m_ReplayMusic.Stop(m_Manager, false);
 	}
 
 	/// <summary>描画位置が更新されたボールの移動距離から、この端末での風音の強さを求めます。</summary>
@@ -248,8 +249,7 @@ public sealed class MatchSoundController : MonoBehaviour
 		m_Music.Stop(m_Manager, true);
 		m_Manager?.Stop(m_BallHandle);
 		SetWindTarget(null);
-		m_Manager?.FadeOut(m_ReplayMusicHandle);
-		m_ReplayMusicHandle = default;
+		m_ReplayMusic.Stop(m_Manager, true);
 		m_Manager?.Stop(m_CountdownHandle);
 		m_CountdownHandle = default;
 		m_LastCountdown = -1;

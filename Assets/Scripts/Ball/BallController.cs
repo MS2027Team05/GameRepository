@@ -91,6 +91,8 @@ public partial class BallController : NetworkBehaviour
 	/// 電撃によるボール奪取処理が進行中か取得します。
 	/// </summary>
 	public bool IsStealing => m_IsStealing;
+	internal PlayerBallCarrier CurrentHolder => HasHolder && m_AppliedHolder != null &&
+		m_AppliedHolder.OwnerClientId == CurrentHolderId ? m_AppliedHolder : null;
 
 	// Host側で、最後の正常なシュートが味方パスとして受取可能か記録します。
 	private bool m_IsPassInFlight;

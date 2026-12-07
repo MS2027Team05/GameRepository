@@ -138,7 +138,8 @@ public sealed class GameSoundBank : ScriptableObject
 		retry = !handle.IsValid && manager != null && data.TryValidate(out _) &&
 			(data.Position == ESoundPosition.TwoDimensional || data.TryValidateSpatial(out _));
 		if (!handle.IsValid && Debug.isDebugBuild) CueUnavailable?.Invoke(cue);
-		if (handle.IsValid && (!data.Loop || cue == EGameSound.ActionHold) && cue != EGameSound.Goal && !ReplayPlayer.IsReplayActive && manager.TryReadPlayback(handle, out var clip, out float pitch, out float clipGain))
+		if (handle.IsValid && !ReplayPlayer.IsReplayActive && ReplaySoundTrack.ShouldRecord(cue, data.Loop) &&
+			manager.TryReadPlayback(handle, out var clip, out float pitch, out float clipGain))
 		{
 			ReplaySoundTrack.Record(cue, handle, data, data.Position == ESoundPosition.WorldPosition ? eventPosition ?? origin.position : origin.position, clip, pitch, clipGain, volumeScale);
 		}

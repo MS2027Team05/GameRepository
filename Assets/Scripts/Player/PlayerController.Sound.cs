@@ -30,6 +30,11 @@ public partial class PlayerController
 			return;
 		}
 		var target = m_LockOnProvider != null && m_LockOnProvider.HasValidTarget ? m_LockOnProvider.CurrentTargetObject : null;
+		if (target != null && m_IsChargingElectric &&
+			(m_BallCarrier == null || m_BallCarrier.HasBall || m_ElectricAction == null || !m_ElectricAction.CanAcquireLockedBall(AudioTeam)))
+		{
+			target = null;
+		}
 		if (target != null && target != m_AudioLockTarget) EmitMovementSound(EGameSound.LockComplete);
 		m_AudioLockTarget = target;
 	}
@@ -54,7 +59,6 @@ public partial class PlayerController
 		{
 			if (m_HoldAudio.IsValid)
 			{
-				ReplaySoundTrack.EndLoop(m_HoldAudio);
 				SoundManager.Instance?.Stop(m_HoldAudio);
 			}
 			m_HoldAudio = default;

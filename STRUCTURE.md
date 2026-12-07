@@ -30,6 +30,7 @@
 - **ゲーム連携**: `Game/GameSoundBank` がゲームイベントと音声設定・再生対象の対応を保持し、ゲーム側の通知処理と `GameSoundAudience` が各端末での再生対象を判定します。
 - **試合音声・BGM**: `Game/MatchSoundController` が同期済みの試合状態・カウントダウン・得点通知に応じた音声再生を制御し、`MatchMusicController` が試合進行率と得点後の再開時刻に応じてBGMを切り替えます。`SceneMusicController` が試合シーン以外のBGMを管理します。
 - **リプレイ・音量設定**: `Game/Replay/ReplaySoundTrack` と `ReplayPlayer` がリプレイ音声の記録・再生および専用BGMとの連携を担当し、`UI/SettingsPanelController` が端末別のMaster・SE・BGM音量設定と連携します。
+- シーン・試合・リプレイの各選曲処理は、`Game/BgmPlayback` に再生要求を渡します。選曲中はゲーム内時計に依存せず音源の回収を検知し、停止要求で再試行を解除します。
 
 ---
 

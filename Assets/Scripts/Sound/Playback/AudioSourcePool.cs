@@ -10,6 +10,7 @@ namespace SoundSystem
 	/// </remarks>
 	internal sealed class AudioSourcePool
 	{
+		internal static event System.Action<SoundHandle> VoiceReturned;
 		private readonly Transform m_Parent;
 		private readonly int m_MaxSize;
 		private readonly List<SoundVoice> m_Voices;
@@ -173,6 +174,7 @@ namespace SoundSystem
 
 		private void Return(int slot)
 		{
+			VoiceReturned?.Invoke(new SoundHandle(m_Owner, slot, m_Voices[slot].Generation));
 			m_Voices[slot].Reset();
 			m_Available.Push(slot);
 		}

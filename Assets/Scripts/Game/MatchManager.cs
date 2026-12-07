@@ -126,6 +126,7 @@ public partial class MatchManager : NetworkBehaviour
 	/// シーン内でネットワーク生成されている試合管理インスタンス。
 	/// </summary>
 	public static MatchManager Instance { get; private set; }
+	internal BallController MatchBall => m_Ball;
 
 	/// <summary>
 	/// 試合状態が変化した際に通知します。

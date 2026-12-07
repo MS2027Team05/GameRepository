@@ -2,7 +2,7 @@
 using SoundSystem;
 using UnityEngine;
 
-/// <summary>各端末で発音した試合の単発音を時刻・設定・座標とともに保持し、得点クリップへ切り出します。</summary>
+/// <summary>各端末で発音した試合の効果音を時刻・設定・座標とともに保持し、得点クリップへ切り出します。</summary>
 public static class ReplaySoundTrack
 {
 	public struct Entry
@@ -26,8 +26,21 @@ public static class ReplaySoundTrack
 	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
 	private static void Reset()
 	{
+		AudioSourcePool.VoiceReturned -= EndLoop;
+		AudioSourcePool.VoiceReturned += EndLoop;
+		Clear();
+	}
+
+	internal static void Clear()
+	{
 		m_Recent.Clear();
 		m_LoopEnds.Clear();
+	}
+
+	internal static bool ShouldRecord(EGameSound cue, bool loop)
+	{
+		return cue != EGameSound.Goal && cue != EGameSound.MenuClick && cue != EGameSound.MenuMove &&
+			(!loop || cue == EGameSound.ActionHold);
 	}
 
 	internal static void Record(EGameSound cue, SoundHandle handle, SoundData data, Vector3 position, AudioClip clip, float pitch, float clipGain, float volumeScale)
@@ -41,9 +54,12 @@ public static class ReplaySoundTrack
 		m_Recent.Enqueue(new Entry { m_Cue = cue, m_LoopHandle = data.Loop ? handle : default, m_Time = Time.time, m_Data = data, m_Position = position, m_Clip = clip, m_Pitch = pitch, m_ClipGain = clipGain, m_VolumeScale = volumeScale, m_Is2D = data.Position == ESoundPosition.TwoDimensional });
 	}
 
-	internal static void EndLoop(SoundHandle handle)
+	private static void EndLoop(SoundHandle handle)
 	{
-		if (m_LoopEnds.ContainsKey(handle)) m_LoopEnds[handle] = Time.time;
+		if (m_LoopEnds.TryGetValue(handle, out float endTime) && float.IsPositiveInfinity(endTime))
+		{
+			m_LoopEnds[handle] = Time.time;
+		}
 	}
 
 	internal static void CopyInterval(float start, float duration, List<Entry> output)
