@@ -1,196 +1,255 @@
-﻿using Unity.Netcode;
+﻿using System;
+using Unity.Netcode;
 using UnityEngine;
 
 /// <summary>
-/// 地上移動状態を他端末へ同期し、移動状態とボール所持状態をAnimatorへ反映するコンポーネント。
+/// 共通状態の受付・同期と動作間の調停を担当し、描画は共通プレイヤーへ委託します。
 /// </summary>
 public sealed partial class PlayerAnimationController : NetworkBehaviour
 {
-	private static readonly int m_IsMovingHash = Animator.StringToHash("IsMoving");
-	private static readonly int m_HasBallHash = Animator.StringToHash("HasBall");
-
-	private IBallCarrier m_BallCarrier;
-
 	[Header("参照")]
 	[SerializeField] private Animator[] m_Animators;
-	[Tooltip("男女それぞれのテンタクル用Animatorです。表示中のモデルを特殊移動と連動させます。")]
 	[SerializeField] private Animator[] m_TentacleAnimators;
 	[SerializeField] private PlayerSurfaceMover m_SurfaceMover;
 	[SerializeField] private PlayerController m_PlayerController;
-
+	[SerializeField] private PlayerAnimationCatalog m_AnimationCatalog;
+	[SerializeField] private PlayerLandingContactDetector m_LandingContact;
+	[SerializeField] private BallAcquisitionAnimationSettings m_AcquisitionSettings;
 	[Header("移動判定")]
 	[SerializeField] private float m_MoveSpeedThreshold;
 
-	private readonly NetworkVariable<bool> m_IsMoving = new NetworkVariable<bool>(
-		false,
-		NetworkVariableReadPermission.Everyone,
-		NetworkVariableWritePermission.Owner);
-	private bool m_LocalIsMoving;
+	private readonly NetworkVariable<PlayerAnimationState> m_LocomotionState = new NetworkVariable<PlayerAnimationState>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+	private readonly NetworkVariable<PlayerAnimationState> m_SpecialMoveState = new NetworkVariable<PlayerAnimationState>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+	private readonly NetworkVariable<PlayerAnimationState> m_ThrowState = new NetworkVariable<PlayerAnimationState>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+	private readonly NetworkVariable<PlayerAnimationState> m_AcquisitionState = new NetworkVariable<PlayerAnimationState>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+	private readonly NetworkVariable<PlayerAnimationState> m_RespawnState = new NetworkVariable<PlayerAnimationState>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+	private readonly NetworkVariable<PlayerAnimationState> m_StunState = new NetworkVariable<PlayerAnimationState>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+	private readonly PlayerAnimationState[] m_States = new PlayerAnimationState[6];
+	private PlayerAnimationPlayback[] m_Playback;
+	private IBallCarrier m_BallCarrier;
+	private double m_LastRespawnStartedAt = double.NegativeInfinity;
+	private bool m_RespawnWasActive;
+	private bool m_LandingRecoveryWasActive;
+	private bool m_UltraChargeFull;
+	private struct NotificationState { public PlayerAnimationState m_State; public bool m_MarkerRaised; public bool m_CompletionRaised; }
+	private readonly NotificationState[] m_Notifications = new NotificationState[6];
+	private int m_ServerPullPoseFrame = -1;
+	private PlayerAnimationState m_ServerPullPose;
 
-	/// <summary>
-	/// 現在の歩行アニメーション状態を取得します。
-	/// </summary>
-	public bool IsMoving => IsSpawned ? m_IsMoving.Value : m_LocalIsMoving;
+	public event Action ThrowReleaseReached;
+	public event Action UltraShotCompleted;
+	public event Action RespawnAnimationChanged;
+	public event Action LandingRecoveryChanged;
+	public event Action<EPlayerAnimationChannel, EPlayerAnimation> AnimationMarkerReached;
+	public event Action<EPlayerAnimationChannel, EPlayerAnimation> AnimationCompleted;
+	public PlayerAnimationCatalog AnimationCatalog => m_AnimationCatalog;
+	public BallAcquisitionAnimationSettings AcquisitionSettings => m_AcquisitionSettings;
+	private bool CanControlAnimation => !IsSpawned || IsOwner;
+	private double AnimationTime => IsSpawned ? NetworkManager.ServerTime.Time : Time.timeAsDouble;
+	private PlayerAnimationState State(EPlayerAnimationChannel channel) => m_States[(int)channel];
+	private EPlayerAnimation Current(EPlayerAnimationChannel channel) => State(channel).m_Animation;
+	private PlayerAnimationDefinition Definition(EPlayerAnimation animation) => m_AnimationCatalog != null ? m_AnimationCatalog.Get(animation) : null;
+	private float Duration(EPlayerAnimation animation) => Definition(animation)?.Duration ?? 0f;
+	public bool IsMoving => Current(EPlayerAnimationChannel.Locomotion) == EPlayerAnimation.Run || Current(EPlayerAnimationChannel.Locomotion) == EPlayerAnimation.RunBall;
 
 	private void Awake()
 	{
 		m_BallCarrier = GetComponent<IBallCarrier>();
-		InitializeSpecialMoveAnimation();
-		InitializeThrowAnimation();
-		InitializeRespawnAnimation();
-		InitializeAcquisitionAnimation();
-		InitializeStunAnimation();
-		InitializeLandingAnimation();
-
-		if (m_SurfaceMover == null)
-		{
-			m_SurfaceMover = GetComponent<PlayerSurfaceMover>();
-		}
-
-		if (m_PlayerController == null)
-		{
-			m_PlayerController = GetComponent<PlayerController>();
-		}
+		if (m_SurfaceMover == null) m_SurfaceMover = GetComponent<PlayerSurfaceMover>();
+		if (m_PlayerController == null) m_PlayerController = GetComponent<PlayerController>();
+		if (m_LandingContact == null) m_LandingContact = GetComponent<PlayerLandingContactDetector>();
+		int bodyCount = m_Animators != null ? m_Animators.Length : 0;
+		int tentacleCount = m_TentacleAnimators != null ? m_TentacleAnimators.Length : 0;
+		m_Playback = new PlayerAnimationPlayback[bodyCount + tentacleCount];
+		for (int index = 0; index < bodyCount; index++) m_Playback[index] = new PlayerAnimationPlayback(m_Animators[index], false);
+		for (int index = 0; index < tentacleCount; index++) m_Playback[bodyCount + index] = new PlayerAnimationPlayback(m_TentacleAnimators[index], true);
 	}
 
 	public override void OnNetworkSpawn()
 	{
-		m_ThrowState.OnValueChanged += HandleThrowChanged;
+		m_LocomotionState.OnValueChanged += HandleLocomotionChanged;
 		m_SpecialMoveState.OnValueChanged += HandleSpecialMoveChanged;
-		m_IsMoving.OnValueChanged += HandleMovingChanged;
-		m_RespawnState.OnValueChanged += HandleRespawnChanged;
+		m_ThrowState.OnValueChanged += HandleThrowChanged;
 		m_AcquisitionState.OnValueChanged += HandleAcquisitionChanged;
+		m_RespawnState.OnValueChanged += HandleRespawnChanged;
 		m_StunState.OnValueChanged += HandleStunChanged;
-		m_LocalRespawnState = m_RespawnState.Value;
-		ApplyMovingState(m_IsMoving.Value);
-		ApplyBallState();
-		ApplySpecialMoveState(m_SpecialMoveState.Value);
-		ApplyThrowState(m_ThrowState.Value);
-		ApplyAcquisitionState(m_AcquisitionState.Value);
-		ApplyStunState(m_StunState.Value);
-		if (IsWithinRespawnDuration) ApplyRespawnState(m_LocalRespawnState);
-	}
-
-	private void Update()
-	{
-		UpdateRespawnAnimation();
-		UpdateStunAnimation();
-		// 所持情報は既存のボール同期から各端末へ反映されるため、所有者以外も更新する。
-		ApplyBallState();
-		UpdateThrowAnimation();
-		UpdateAcquisitionAnimation();
-
-		if (m_SurfaceMover == null || m_PlayerController == null)
-		{
-			return;
-		}
-
-		bool shouldMove =
-			!IsRespawning &&
-			!IsLandingRecovery &&
-			m_PlayerController.IsMatchActionEnabled &&
-			m_PlayerController.IsIdle &&
-			m_SurfaceMover.CurrentPlaneSpeed > m_MoveSpeedThreshold;
-
-		// NetworkObjectとしてスポーンしていない単体テスト時は、Animatorのみ直接更新する。
-		if (!IsSpawned)
-		{
-			m_LocalIsMoving = shouldMove;
-			ApplyMovingState(shouldMove);
-			return;
-		}
-
-		// 移動判定とNetworkVariableへの書き込みは所有者だけが行う。
-		if (!IsOwner || m_IsMoving.Value == shouldMove)
-		{
-			return;
-		}
-
-		m_IsMoving.Value = shouldMove;
+		if (m_RespawnState.Value.m_Version != 0) m_LastRespawnStartedAt = m_RespawnState.Value.m_StartedAt;
+		for (int index = 0; index < m_States.Length; index++) ApplyState((EPlayerAnimationChannel)index, NetworkState((EPlayerAnimationChannel)index).Value);
+		RenderAnimations(true);
 	}
 
 	public override void OnNetworkDespawn()
 	{
-		m_ThrowState.OnValueChanged -= HandleThrowChanged;
-		ResetLocalThrowAnimation();
+		m_LocomotionState.OnValueChanged -= HandleLocomotionChanged;
 		m_SpecialMoveState.OnValueChanged -= HandleSpecialMoveChanged;
-		m_IsMoving.OnValueChanged -= HandleMovingChanged;
-		m_RespawnState.OnValueChanged -= HandleRespawnChanged;
+		m_ThrowState.OnValueChanged -= HandleThrowChanged;
 		m_AcquisitionState.OnValueChanged -= HandleAcquisitionChanged;
-		ResetLocalAcquisitionAnimation();
+		m_RespawnState.OnValueChanged -= HandleRespawnChanged;
 		m_StunState.OnValueChanged -= HandleStunChanged;
-		ResetLocalStunAnimation();
-		m_LocalSpecialMoveState = default;
-		RefreshLandingRecoveryState();
-		IsRespawning = false;
-		m_LocalRespawnState = default;
+		Array.Clear(m_States, 0, m_States.Length);
+		Array.Clear(m_Notifications, 0, m_Notifications.Length);
+		m_LastRespawnStartedAt = double.NegativeInfinity;
+		m_ServerPullPoseFrame = -1;
+		RenderAnimations(true); RefreshRestrictions();
 	}
 
-	private void ResetAnimators()
+	private NetworkVariable<PlayerAnimationState> NetworkState(EPlayerAnimationChannel channel) => channel switch
 	{
-		ResetLocalThrowAnimation();
-		if (m_TentacleAnimators != null)
+		EPlayerAnimationChannel.Locomotion => m_LocomotionState,
+		EPlayerAnimationChannel.SpecialMove => m_SpecialMoveState,
+		EPlayerAnimationChannel.Throw => m_ThrowState,
+		EPlayerAnimationChannel.Acquisition => m_AcquisitionState,
+		EPlayerAnimationChannel.Respawn => m_RespawnState,
+		_ => m_StunState
+	};
+
+	private bool Request(EPlayerAnimationChannel channel, EPlayerAnimation animation, double? startedAt = null)
+	{
+		if (!CanControlAnimation || (animation != EPlayerAnimation.None && Definition(animation) == null)) return false;
+		if (IsRespawning && channel != EPlayerAnimationChannel.Respawn && channel != EPlayerAnimationChannel.Locomotion && animation != EPlayerAnimation.None) return false;
+		PlayerAnimationState previous = State(channel);
+		if (previous.m_Animation == animation && (!startedAt.HasValue || previous.m_StartedAt.Equals(startedAt.Value))) return true;
+		PlayerAnimationState state = new PlayerAnimationState
 		{
-			foreach (Animator animator in m_TentacleAnimators)
-			{
-				if (animator == null || animator.runtimeAnimatorController == null) continue;
-				animator.Rebind();
-				if (animator.isActiveAndEnabled)
-				{
-					animator.Update(0f);
-				}
-			}
+			m_Animation = animation,
+			m_StartedAt = startedAt ?? AnimationTime,
+			m_Version = Math.Max(previous.m_Version, NetworkState(channel).Value.m_Version) + 1
+		};
+		if (IsSpawned) NetworkState(channel).Value = state;
+		else ApplyState(channel, state);
+		return true;
+	}
+
+	private void ApplyState(EPlayerAnimationChannel channel, PlayerAnimationState state)
+	{
+		if (channel != EPlayerAnimationChannel.Respawn && state.m_Animation != EPlayerAnimation.None && state.m_StartedAt < m_LastRespawnStartedAt) return;
+		m_States[(int)channel] = state;
+		if (channel == EPlayerAnimationChannel.Respawn && state.m_Animation == EPlayerAnimation.Respawn)
+		{
+			m_LastRespawnStartedAt = state.m_StartedAt;
+			for (int index = 0; index < m_States.Length; index++)
+				if (index != (int)EPlayerAnimationChannel.Respawn) m_States[index] = default;
+			m_ServerPullPoseFrame = -1;
 		}
-		if (m_Animators == null) return;
-		foreach (Animator animator in m_Animators)
+		RenderAnimations(false); RefreshRestrictions();
+	}
+
+	private void HandleLocomotionChanged(PlayerAnimationState previous, PlayerAnimationState current) => ApplyState(EPlayerAnimationChannel.Locomotion, current);
+	private void HandleSpecialMoveChanged(PlayerAnimationState previous, PlayerAnimationState current) => ApplyState(EPlayerAnimationChannel.SpecialMove, current);
+	private void HandleThrowChanged(PlayerAnimationState previous, PlayerAnimationState current) => ApplyState(EPlayerAnimationChannel.Throw, current);
+	private void HandleAcquisitionChanged(PlayerAnimationState previous, PlayerAnimationState current) => ApplyState(EPlayerAnimationChannel.Acquisition, current);
+	private void HandleRespawnChanged(PlayerAnimationState previous, PlayerAnimationState current) => ApplyState(EPlayerAnimationChannel.Respawn, current);
+	private void HandleStunChanged(PlayerAnimationState previous, PlayerAnimationState current) => ApplyState(EPlayerAnimationChannel.Stun, current);
+
+	private void Update()
+	{
+		if (CanControlAnimation)
 		{
-			if (animator == null || animator.runtimeAnimatorController == null) continue;
-			animator.Rebind();
-			if (animator.isActiveAndEnabled)
+			bool stunned = m_PlayerController != null && m_PlayerController.IsStunned && !IsRespawning;
+			Request(EPlayerAnimationChannel.Stun, stunned ? EPlayerAnimation.Stun : EPlayerAnimation.None);
+			UpdateThrowRequirements();
+			UpdateAnimationNotifications();
+			AdvanceAnimations();
+			UpdateLocomotion();
+		}
+		RefreshRestrictions();
+	}
+
+	private void UpdateLocomotion()
+	{
+		if (IsRespawning) return;
+		bool moving = !IsLandingRecovery && m_PlayerController != null && m_SurfaceMover != null &&
+			m_PlayerController.IsMatchActionEnabled && m_PlayerController.IsIdle && m_SurfaceMover.CurrentPlaneSpeed > m_MoveSpeedThreshold;
+		bool ball = m_BallCarrier != null && m_BallCarrier.HasBall;
+		Request(EPlayerAnimationChannel.Locomotion, moving ? (ball ? EPlayerAnimation.RunBall : EPlayerAnimation.Run) : (ball ? EPlayerAnimation.IdleBall : EPlayerAnimation.Idle));
+	}
+
+	private void AdvanceAnimations()
+	{
+		for (int index = 0; index < m_States.Length; index++)
+		{
+			EPlayerAnimationChannel channel = (EPlayerAnimationChannel)index;
+			for (int step = 0; step < 8; step++)
 			{
-				animator.SetBool(m_IsMovingHash, false);
-				animator.SetBool(m_HasBallHash, m_BallCarrier != null && m_BallCarrier.HasBall);
-				animator.Update(0f);
+				PlayerAnimationState state = State(channel);
+				PlayerAnimationDefinition definition = Definition(state.m_Animation);
+				if (!state.IsComplete(definition, AnimationTime) || definition.Completion == EPlayerAnimationCompletion.Hold) break;
+				NotifyAnimationProgress(channel, state);
+				if (!State(channel).Equals(state)) break;
+				EPlayerAnimation next = definition.Completion == EPlayerAnimationCompletion.Next ? definition.NextAnimation : EPlayerAnimation.None;
+				if (state.m_Animation == EPlayerAnimation.UltraSet && m_UltraChargeFull) next = EPlayerAnimation.UltraLock;
+				if (!Request(channel, next, state.m_StartedAt + definition.Duration)) break;
 			}
 		}
 	}
 
-	private void HandleMovingChanged(bool previousValue, bool newValue)
+	private void LateUpdate()
 	{
-		ApplyMovingState(newValue);
+		RenderAnimations(false);
+		UpdateLandingRecovery();
+		RefreshRestrictions();
 	}
 
-	private void ApplyBallState()
+	private PlayerAnimationState LocomotionPose()
 	{
-		if (m_Animators == null)
-		{
-			return;
-		}
+		PlayerAnimationState state = State(EPlayerAnimationChannel.Locomotion);
+		if (state.m_Animation == EPlayerAnimation.None) state.m_Animation = EPlayerAnimation.Idle;
+		return state;
+	}
 
-		bool hasBall = m_BallCarrier != null && m_BallCarrier.HasBall;
-		foreach (Animator animator in m_Animators)
+	private void RenderAnimations(bool force)
+	{
+		if (m_Playback == null || m_AnimationCatalog == null) return;
+		double now = AnimationTime;
+		PlayerAnimationState baseState = State(EPlayerAnimationChannel.SpecialMove).Resolve(m_AnimationCatalog, now);
+		if (baseState.m_Animation == EPlayerAnimation.None) baseState = LocomotionPose();
+		if (IsRespawning) baseState = State(EPlayerAnimationChannel.Respawn);
+		PlayerAnimationState throwState = IsRespawning ? default : State(EPlayerAnimationChannel.Throw).Resolve(m_AnimationCatalog, now);
+		PlayerAnimationState acquisition = IsRespawning ? default : (IsServer && m_ServerPullPoseFrame == Time.frameCount ? m_ServerPullPose : State(EPlayerAnimationChannel.Acquisition)).Resolve(m_AnimationCatalog, now);
+		PlayerAnimationState stun = IsRespawning ? default : State(EPlayerAnimationChannel.Stun);
+		foreach (PlayerAnimationPlayback target in m_Playback)
 		{
-			if (IsAnimatorActive(animator))
-			{
-				animator.SetBool(m_HasBallHash, hasBall);
-			}
+			if (!target.IsActive) { target.Evaluate(false); continue; }
+			Animator actor = target.Animator;
+			bool changed = target.Render(0, baseState, m_AnimationCatalog, now, force);
+			changed |= target.Render(actor.GetLayerIndex("Throw Layer"), throwState, m_AnimationCatalog, now, force);
+			changed |= target.Render(actor.GetLayerIndex("Catch Layer"), acquisition, m_AnimationCatalog, now, force);
+			changed |= target.Render(actor.GetLayerIndex("Stun Layer"), stun, m_AnimationCatalog, now, force);
+			target.Evaluate(changed);
 		}
 	}
 
-	private void ApplyMovingState(bool isMoving)
+	private void SampleChannel(EPlayerAnimationChannel channel, PlayerAnimationState state, double now)
 	{
-		if (IsRespawning) isMoving = false;
-		if (m_Animators == null)
+		if (m_Playback == null) return;
+		string layerName = channel switch
 		{
-			return;
+			EPlayerAnimationChannel.Throw => "Throw Layer",
+			EPlayerAnimationChannel.Acquisition => "Catch Layer",
+			EPlayerAnimationChannel.Stun => "Stun Layer",
+			_ => "Base Layer"
+		};
+		state = state.Resolve(m_AnimationCatalog, now);
+		foreach (PlayerAnimationPlayback target in m_Playback)
+		{
+			if (!target.IsActive) continue;
+			target.Evaluate(target.Render(target.Animator.GetLayerIndex(layerName), state, m_AnimationCatalog, now, true));
 		}
+	}
 
-		foreach (Animator animator in m_Animators)
+	private void RefreshRestrictions()
+	{
+		bool respawn = IsRespawning, landing = IsLandingRecovery;
+		if (landing != m_LandingRecoveryWasActive)
 		{
-			if (IsAnimatorActive(animator))
-			{
-				animator.SetBool(m_IsMovingHash, isMoving);
-			}
+			m_LandingRecoveryWasActive = landing;
+			m_LandingContact?.ResetContact();
+			LandingRecoveryChanged?.Invoke();
+		}
+		if (respawn != m_RespawnWasActive)
+		{
+			m_RespawnWasActive = respawn;
+			RespawnAnimationChanged?.Invoke();
 		}
 	}
 }

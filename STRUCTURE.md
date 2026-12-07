@@ -222,3 +222,14 @@ GameRepository/
 - 接地距離・地面レイヤー・復帰時間はSpecialMoveLandingSettingsで共用し、男女の手首参照はPlayerPrefabに保持する。PassiveとLandingの間も地上移動・加減速・接地検知を継続し、投球や新規の特殊移動を制限する。受け身の開始・終了では速度をリセットせず、スタン・リスポーン・試合制限は別に評価する。
 
 - 受け身の移動慣性: PlayerController.HandleLandedからISurfaceMover.BeginLandingMomentumを呼び、PlayerSurfaceMover.Landingが着地方向の初速と追加慣性の減衰を管理する。設定はSpecialMoveLandingSettingsで共有し、通常の歩行加減速と追加分を分離する。逆入力で減衰を早め、未接地・スタン・離陸・リスポーン・試合制限で持ち越しを防ぐ。
+
+## プレイヤーアニメーションの共通制御 (2026-12-07)
+
+この節は、従来の動作別の再生・遷移方式についての記述を更新する現行設計です。
+
+- PlayerAnimationControllerはゲーム側からの要求を受け、通常移動・特殊移動・投球・取得・リスポーン・スタンを同じPlayerAnimationState形式 (動作ID・開始時刻・版番号) でOwnerから同期する。動作別partialは既存の呼び出し口とゲーム処理との接続を担当する。
+- PlayerAnimationCatalogが全動作のクリップ・ループ・ブレンド時間・再生終了後の遷移・通知フレームを保持する。終了判定・連続再生・通知の重複防止は共通処理に集約する。JumpからFallへの切り替えなど、ゲームの進行で決まる遷移はゲーム側の通知で要求する。
+- PlayerAnimationPlaybackが全モデル・全レイヤーの再生位置とブレンドを適用する。男女の表示切り替え時にも開始時刻から位置を復元し、プレイヤーと触手で素材の長さが違っても同じ段階・正規化位置を共有する。用途別のレイヤーは保持し、Animatorの自動遷移は使用しない。
+- PlayerAnimationCatalogSynchronizerがEditorでカタログのクリップ参照をAnimatorステートへ反映する。クリップを変更する入口はカタログとし、再生時間の参照と実際のMotionの食い違いを防ぐ。
+- PlayerLandingContactDetectorは両手首の接地だけを検出する。アニメーション側はその結果を受けてLandingへの遷移を要求し、Passiveの再生終了による移行は共通カタログの定義で行う。
+- BallAcquisitionAnimationSettingsには取得距離・置きボールの速度判定値とカタログ参照を保持する。サーバーの引き寄せ処理が使う再生時間も同じカタログから得る。SpecialMoveLandingSettingsには接地判定・移動慣性の値を保持し、クリップ参照は持たない。旧ThrowAnimationSettingsは共通カタログへ移行した。

@@ -12,8 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 42a53568c20f1374e996e4dc72002bac, type: 3}
   m_Name: SpecialMoveLandingSettings
   m_EditorClassIdentifier: Assembly-CSharp::SpecialMoveLandingSettings
-  m_PassiveClip: {fileID: 1827226128182048838, guid: 17bb502eb93ca5d43b8d2bcc81822e74, type: 3}
-  m_LandingClip: {fileID: 1827226128182048838, guid: b9a05e0931799f549ad9710d0840e20d, type: 3}
   m_GroundLayerMask:
     serializedVersion: 2
     m_Bits: 128

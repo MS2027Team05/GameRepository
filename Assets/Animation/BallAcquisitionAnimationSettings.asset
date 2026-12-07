@@ -12,13 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d7999cffa367f294c9e5b1980d91ac65, type: 3}
   m_Name: BallAcquisitionAnimationSettings
   m_EditorClassIdentifier: Assembly-CSharp::BallAcquisitionAnimationSettings
-  m_LiftUp: {fileID: 1827226128182048838, guid: 8e067bea14057ac41b7b59b9192479d0, type: 3}
-  m_Catch: {fileID: 1827226128182048838, guid: 47f47589bb6235a419380007945b586c, type: 3}
-  m_Set: {fileID: 1827226128182048838, guid: 8cc40a963823d114ba106b978d39bc03, type: 3}
-  m_Charge: {fileID: 1827226128182048838, guid: ebd6e9c77679c3841938243472e7266e, type: 3}
-  m_Lock: {fileID: 1827226128182048838, guid: c1446723ba1ef894d98524ccb931c701, type: 3}
-  m_Shot: {fileID: 1827226128182048838, guid: f44ea1886ba139a488557c59158be603, type: 3}
-  m_Running: {fileID: 1827226128182048838, guid: c991305c5d7809d49a0a809d69a30486, type: 3}
-  m_Contain: {fileID: 1827226128182048838, guid: 35db3efb866acb44aa6e6656e5cf69bd, type: 3}
+  m_AnimationCatalog: {fileID: 11400000, guid: 3f7398fe41b02284c8cd806e3051aa43, type: 2}
   m_ContainStartDistance: 2
   m_StationarySpeedThreshold: 0.15

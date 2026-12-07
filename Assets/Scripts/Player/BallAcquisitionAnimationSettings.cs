@@ -17,19 +17,12 @@ public enum EBallAcquisitionPhase : byte
 }
 
 /// <summary>
-/// 取得クリップの再生時間と、Contain開始距離を共通管理します。
+/// 取得のゲーム判定値を保持し、再生時間は共通アニメーション定義から取得します。
 /// </summary>
 [CreateAssetMenu(menuName = "Game/Ball Acquisition Animation Settings")]
 public sealed class BallAcquisitionAnimationSettings : ScriptableObject
 {
-	[SerializeField] private AnimationClip m_LiftUp;
-	[SerializeField] private AnimationClip m_Catch;
-	[SerializeField] private AnimationClip m_Set;
-	[SerializeField] private AnimationClip m_Charge;
-	[SerializeField] private AnimationClip m_Lock;
-	[SerializeField] private AnimationClip m_Shot;
-	[SerializeField] private AnimationClip m_Running;
-	[SerializeField] private AnimationClip m_Contain;
+	[SerializeField] private PlayerAnimationCatalog m_AnimationCatalog;
 	[Tooltip("ボールと所持ジョイントの距離がこの値以下になるとContainを開始します。")]
 	[Min(0.01f)][SerializeField] private float m_ContainStartDistance;
 	[Tooltip("接触取得時に、置かれたボールとして扱う速度の上限です(m/s)。")]
@@ -45,18 +38,6 @@ public sealed class BallAcquisitionAnimationSettings : ScriptableObject
 
 	public float GetDuration(EBallAcquisitionPhase phase)
 	{
-		AnimationClip clip = phase switch
-		{
-			EBallAcquisitionPhase.LiftUp => m_LiftUp,
-			EBallAcquisitionPhase.Catch => m_Catch,
-			EBallAcquisitionPhase.Set => m_Set,
-			EBallAcquisitionPhase.Charge => m_Charge,
-			EBallAcquisitionPhase.Lock => m_Lock,
-			EBallAcquisitionPhase.Shot => m_Shot,
-			EBallAcquisitionPhase.Running => m_Running,
-			EBallAcquisitionPhase.Contain => m_Contain,
-			_ => null
-		};
-		return clip != null ? clip.length : 0f;
+		return m_AnimationCatalog != null ? m_AnimationCatalog.GetDuration(PlayerAnimationCatalog.GetAcquisitionAnimation(phase)) : 0f;
 	}
 }
