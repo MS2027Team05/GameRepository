@@ -31,13 +31,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	[Tooltip("オンにすると、サブアクション長押し(チャージ)中は飛行中のWASD着地点シフトを無効化します。")]
 	[SerializeField] private bool m_DisableAirShiftDuringSubActionCharge;
 
-	/// <summary>
-	/// 現在の入力デバイスと行動状態に応じた操作補助UIコンポーネント
-	/// </summary>
-	[Header("操作補助UI")]
-	[SerializeField]
-	private PlayerActionHelpUI m_ActionHelpUI;
-
 	[Header("移動時の電撃エフェクト")]
 	[SerializeField] private GameObject m_MovingEffect;
 	[SerializeField] private Transform m_StartPoint;
@@ -71,6 +64,9 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	public bool IsReadyForRestart { get; private set; }
 
 	private PlayerChargeProgress m_ChargeProgressUI;
+
+	// GameSceneUIManagerから受け取る操作補助UI
+	private PlayerActionHelpUI m_ActionHelpUI;
 
 	// プレイヤーの各状態(直交する軸ごとに管理し、同時成立時の上書きを防止する)
 	public bool IsFalling => m_GravityMover != null && m_GravityMover.IsFalling;
@@ -143,12 +139,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		m_LockOnProvider = GetComponent<ILockOnProvider>();
 		m_PlayerResource = GetComponent<IPlayerResource>();
 		m_ElectricAction = GetComponent<IElectricAction>();
-		m_ChargeProgressUI =
-			GetComponentInChildren<PlayerChargeProgress>(true);
-		if (m_ActionHelpUI == null)
-		{
-			m_ActionHelpUI = GetComponentInChildren<PlayerActionHelpUI>(true);
-		}
 
 		if (m_GravityMover == null)
 		{
@@ -1259,6 +1249,28 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		cameraEffect.ResetView();
 
 		Debug.Log("[ViewReset] 視点リセットを実行しました。");
+	}
+
+	/// <summary>
+	/// GameSceneUIManagerから操作補助UIを受け取ります。
+	/// </summary>
+	public void SetActionHelpUI(PlayerActionHelpUI actionHelpUI)
+	{
+		m_ActionHelpUI = actionHelpUI;
+
+		// 現在の状態をUIへ反映
+		UpdateActionHelpUI();
+	}
+
+	/// <summary>
+	/// GameSceneUIManagerからチャージ進捗UIを受け取ります。
+	/// </summary>
+	public void SetChargeProgressUI(PlayerChargeProgress chargeProgressUI)
+	{
+		m_ChargeProgressUI = chargeProgressUI;
+
+		// 現在のチャージ状態を初期化
+		m_ChargeProgressUI?.ResetProgress();
 	}
 
 	// --- 外部モジュール・通信連携用メソッド ---

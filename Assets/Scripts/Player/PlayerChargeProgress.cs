@@ -1,4 +1,4 @@
-using Unity.Netcode;
+﻿using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -39,51 +39,22 @@ public class PlayerChargeProgress : MonoBehaviour
 		// 棒を生成
 		CreateSegments();
 
-		// 親のPlayerからElectricActionを取得
-		m_ElectricAction =
-			GetComponentInParent<ElectricAction>();
-
-		// 親のPlayerからNetworkObjectを取得
-		m_PlayerNetworkObject =
-			GetComponentInParent<NetworkObject>();
-
-		if (m_ElectricAction == null)
-		{
-			Debug.LogWarning(
-				"[PlayerChargeProgress] ElectricActionが見つかりません。");
-		}
-
-		if (m_PlayerNetworkObject == null)
-		{
-			Debug.LogWarning(
-				"[PlayerChargeProgress] NetworkObjectが見つかりません。");
-		}
+		// 初期状態は進捗0
+		SetProgress(0f);
 	}
 
 	private void Update()
 	{
-		// Owner判定がまだの場合
+		// ローカルPlayerとの接続前は更新しない
 		if (!m_OwnerChecked)
 		{
-			if (m_PlayerNetworkObject == null)
-				return;
-
-			// NetworkObjectのSpawn完了を待つ
-			if (!m_PlayerNetworkObject.IsSpawned)
-				return;
-
-			m_OwnerChecked = true;
-
-			// 自分が操作していないPlayerのUIは非表示
-			if (!m_PlayerNetworkObject.IsOwner)
-			{
-				gameObject.SetActive(false);
-				return;
-			}
+			return;
 		}
 
 		if (m_ElectricAction == null)
+		{
 			return;
+		}
 
 		// 追尾パスチャージ中はPlayerController側から進捗を受け取る
 		if (m_IsPassChargeMode)
@@ -95,6 +66,37 @@ public class PlayerChargeProgress : MonoBehaviour
 		SetProgress(m_ElectricAction.ChargeRatio);
 	}
 
+	/// <summary>
+	/// GameSceneUIManagerからローカルPlayerの情報を受け取ります。
+	/// </summary>
+	public void Initialize(
+		ElectricAction electricAction,
+		NetworkObject playerNetworkObject)
+	{
+		if (playerNetworkObject == null ||
+			!playerNetworkObject.IsOwner)
+		{
+			gameObject.SetActive(false);
+			return;
+		}
+
+		m_ElectricAction = electricAction;
+		m_PlayerNetworkObject = playerNetworkObject;
+
+		// ローカルPlayerとの接続が完了
+		m_OwnerChecked = true;
+
+		gameObject.SetActive(true);
+
+		// 接続時はチャージ表示を初期化
+		ResetProgress();
+
+		if (m_ElectricAction == null)
+		{
+			Debug.LogWarning(
+				"[PlayerChargeProgress] ElectricActionが設定されていません。");
+		}
+	}
 	/// <summary>
 	/// 円形に棒を生成します。
 	/// </summary>

@@ -8,10 +8,6 @@ using UnityEngine.UI;
 /// </summary>
 public class PlayerWorldTargetUI : MonoBehaviour
 {
-	[Header("カメラ設定")]
-	[Tooltip("対象を画面上に表示するためのカメラです。未設定の場合はMainCameraを使用します。")]
-	[SerializeField] private Camera m_TargetCamera;
-
 	[Header("ボールUI")]
 	[SerializeField] private GameObject m_BallRoot;
 	[SerializeField] private GameObject m_BallBlue;
@@ -68,9 +64,15 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	[Tooltip("対象の検索を行う間隔です（秒）。")]
 	[SerializeField] private float m_RefreshInterval = 0.5f;
 
+	// GameSceneUIManagerから受け取るカメラ
+	private Camera m_TargetCamera;
+
 	private RectTransform m_RootRect;
 	private NetworkObject m_LocalNetworkObject;
 	private PlayerNetworkProfile m_LocalProfile;
+
+	// GameSceneUIManagerからの初期化が完了しているか
+	private bool m_IsInitialized;
 
 	private BallController m_BallController;
 
@@ -115,19 +117,6 @@ public class PlayerWorldTargetUI : MonoBehaviour
 
 	private void Awake()
 	{
-		m_RootRect = GetComponent<RectTransform>();
-
-		m_LocalNetworkObject =
-			GetComponentInParent<NetworkObject>();
-
-		m_LocalProfile =
-			GetComponentInParent<PlayerNetworkProfile>();
-
-		if (m_TargetCamera == null)
-		{
-			m_TargetCamera = Camera.main;
-		}
-
 		if (m_BallRoot != null)
 		{
 			m_BallOriginalScale =
@@ -148,19 +137,92 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		}
 	}
 
+	/// <summary>
+	/// GameSceneUIManagerから必要な参照を受け取ります。
+	/// </summary>
+	public void Initialize(
+		RectTransform rootRect,
+		NetworkObject localNetworkObject,
+		PlayerNetworkProfile localProfile,
+		Camera targetCamera)
+	{
+		m_RootRect = rootRect;
+		m_LocalNetworkObject = localNetworkObject;
+		m_LocalProfile = localProfile;
+		m_TargetCamera = targetCamera;
+
+		// 古いプレイヤーのUIが残っている場合は削除
+		ClearGeneratedMarkers();
+
+		m_BallController = null;
+		m_NextRefreshTime = 0f;
+
+		if (m_RootRect == null ||
+			m_LocalNetworkObject == null ||
+			m_LocalProfile == null ||
+			m_TargetCamera == null)
+		{
+			m_IsInitialized = false;
+
+			Debug.LogError(
+				"[PlayerWorldTargetUI] 初期化に必要な参照が不足しています。",
+				this);
+
+			HideAllMarkers();
+			return;
+		}
+
+		m_IsInitialized = true;
+
+		HideAllMarkers();
+
+		Debug.Log(
+			"[PlayerWorldTargetUI] 初期化が完了しました。",
+			this);
+	}
+
+	/// <summary>
+	/// 生成済みのゴール・プレイヤーUIを削除します。
+	/// </summary>
+	private void ClearGeneratedMarkers()
+	{
+		foreach (var pair in m_GoalMarkers)
+		{
+			if (pair.Value.m_View != null &&
+				pair.Value.m_View.m_Root != null)
+			{
+				Destroy(pair.Value.m_View.m_Root);
+			}
+		}
+
+		m_GoalMarkers.Clear();
+
+		foreach (var pair in m_PlayerMarkers)
+		{
+			if (pair.Value.m_View != null &&
+				pair.Value.m_View.m_Root != null)
+			{
+				Destroy(pair.Value.m_View.m_Root);
+			}
+		}
+
+		m_PlayerMarkers.Clear();
+	}
+
 	private void Update()
 	{
+		// GameSceneUIManagerから初期化されるまで待機
+		if (!m_IsInitialized)
+		{
+			return;
+		}
+
 		// ローカルプレイヤー以外のUIは表示しません。
 		if (m_LocalNetworkObject == null ||
 			!m_LocalNetworkObject.IsOwner)
 		{
 			HideAllMarkers();
 			return;
-		}
-
-		if (m_TargetCamera == null)
-		{
-			m_TargetCamera = Camera.main;
 		}
 
 		if (m_TargetCamera == null ||

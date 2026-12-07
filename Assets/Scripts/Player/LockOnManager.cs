@@ -1,4 +1,4 @@
-using Unity.Netcode;
+﻿using Unity.Netcode;
 using UnityEngine;
 
 /// <summary>
@@ -20,7 +20,6 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 	private float m_MaxSearchDistance = 30f;
 
 	[Header("ロックオン検索範囲UI")]
-	[SerializeField]
 	private RectTransform m_LockOnSearchCircle;
 	[Tooltip("チェックでロックオンの時のみ円を出す")]
 	[SerializeField] private bool m_ShowSearchCircleOnlyWhenLockedOn = true;
@@ -38,12 +37,9 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 	private string m_EnemyGoalTag = "Goal";
 
 	[Header("ロックオンマーカー")]
-	[SerializeField]
 	private RectTransform m_LockOnTargetMarker;
 	[Tooltip("マーカーが最大サイズになる距離")]
-	[SerializeField]
-	private float m_MarkerNearDistance = 5f;
-	[Tooltip("マーカーが最小サイズになる距離")]
+	[SerializeField] private float m_MarkerNearDistance = 5f; [Tooltip("マーカーが最小サイズになる距離")]
 	[SerializeField]
 	private float m_MarkerFarDistance = 30f;
 	[Tooltip("対象が近いときのマーカーサイズ")]
@@ -53,9 +49,9 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 	[SerializeField]
 	private float m_MarkerMinSize = 25f;
 
-	[Header("表示、非表示を切り替えるUI")]
-	[SerializeField] private GameObject m_AimRerticle;
-	[SerializeField] private GameObject m_LockOnUI;
+	// GameSceneUIManagerから受け取るUI
+	private GameObject m_AimRerticle;
+	private GameObject m_LockOnUI;
 
 	private PlayerBallCarrier m_BallCarrier;
 	private NetworkObject m_NetworkObject;
@@ -177,6 +173,43 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 	public void SetTargetCamera(Camera camera)
 	{
 		m_TargetCamera = camera;
+	}
+
+	/// <summary>
+	/// GameSceneUIManagerからCanvas上のUI参照を受け取ります。
+	/// </summary>
+	public void SetUIReferences(
+		RectTransform searchCircle,
+		RectTransform targetMarker,
+		GameObject aimReticle,
+		GameObject lockOnUI,
+		Camera targetCamera)
+	{
+		m_LockOnSearchCircle = searchCircle;
+		m_LockOnTargetMarker = targetMarker;
+		m_AimRerticle = aimReticle;
+		m_LockOnUI = lockOnUI;
+
+		// カメラもGameSceneUIManagerから受け取る
+		SetTargetCamera(targetCamera);
+
+		// 接続時の初期表示状態
+		if (m_LockOnTargetMarker != null)
+		{
+			m_LockOnTargetMarker.gameObject.SetActive(false);
+		}
+
+		if (m_LockOnUI != null)
+		{
+			m_LockOnUI.SetActive(false);
+		}
+
+		if (m_LockOnSearchCircle != null)
+		{
+			m_LockOnSearchCircle.gameObject.SetActive(false);
+		}
+
+		UpdateLockOnSearchCircleSize();
 	}
 
 	/// <summary>
