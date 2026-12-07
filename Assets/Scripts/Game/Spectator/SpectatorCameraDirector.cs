@@ -206,8 +206,10 @@ public class SpectatorCameraDirector : MonoBehaviour
 
 	private void LateUpdate()
 	{
-		// 観戦カメラが非アクティブな端末では何もしない
-		if (m_ManagedCamera == null || !m_ManagedCamera.gameObject.activeInHierarchy)
+		// 観戦カメラが非アクティブな端末、またはオープニングカットシーン中は自動制御しない
+		if (m_ManagedCamera == null ||
+			!m_ManagedCamera.gameObject.activeInHierarchy ||
+			OpeningCutscenePlayer.IsCutsceneActive)
 		{
 			return;
 		}

@@ -5,7 +5,8 @@
 ## 全体アーキテクチャ・主要フロー
 
 ### 1. 試合進行・リスタート・得点演出
-- **エントリーポイント**: `Game/MatchManager` がサーバー権限で試合状態 (`Waiting` / `PreparingRestart` / `Countdown` / `Playing` / `GoalCelebration` / `GoalReplay` / `Finished`)・制限時間・チーム得点・全端末のシーン読込完了待機およびデバッグ用時間/燃料無制限設定を統括します。
+- **エントリーポイント**: `Game/MatchManager` がサーバー権限で試合状態 (`Waiting` / `PreparingRestart` / `OpeningCutscene` / `Countdown` / `Playing` / `GoalCelebration` / `GoalReplay` / `Finished`)・制限時間・チーム得点・全端末のシーン読込完了待機およびデバッグ用時間/燃料無制限設定を統括します。
+- **ローディング同期とオープニングカットシーン**: `UI/MatchLoadingOverlayController` が `GameScene` 開始時から全端末の読込完了・初期配置完了までローディング待機幕を維持し、`Opening/OpeningCutscenePlayer` が `SceneTransitionEffect` のワイプ解除とともにプレイヤー視点 (Display 1) および観戦視点 (Display 1/2) で `Unity Splines` ベースのカメラ演出を再生した後に `Countdown` へ移行します。
 - **スポーンとリスタート**: `Network/PlayerSpawner` が陣営別・配置番号別の自陣ゴール付近/中央付近スポーン地点 (`RedGoalSpawn` / `RedCenterSpawn` / `BlueGoalSpawn` / `BlueCenterSpawn`) を保持し、初期配置は両チーム自陣ゴール付近、得点後は得点側を自陣ゴール付近・失点側を中央付近へ `PlayerController.PrepareForRestart` で再配置します。Owner 側は `PlayerController.Respawn` による姿勢・カメラ・アニメーション初期化に加えて `IPlayerResource.ResetToFull` で燃料を100%へ戻し、完了応答後に `Countdown` へ遷移します。
 - **得点演出とHUD**: `MatchManager.TryAddGoalScore` で得点確定後に全端末へ通知し、各端末の `GoalController` が配置済み ParticleSystem を再生します。全端末での粒子消滅完了を受けて次フェーズへ移行し、`UI/MatchHudController` が同期状態に応じた得点メッセージやカウントダウンを表示します。
 
@@ -69,6 +70,9 @@ GameRepository/
 │   │   │   ├── MatchManager.cs              # [EntryPoint] 試合状態・制限時間・得点・遷移演出のサーバー管理
 │   │   │   ├── GoalController.cs            # ゴール構造管理・得点判定委譲・ゴール演出再生制御
 │   │   │   ├── GoalArea.cs                  # ゴール判定コライダー検知・GoalControllerへの通知
+│   │   │   ├── Opening/                     # 試合開始時オープニングカットシーン演出
+│   │   │   │   ├── OpeningCutsceneData.cs   # Splineカメラパス・区間注視オーバーライド・点対称反転評価定義
+│   │   │   │   └── OpeningCutscenePlayer.cs # [EntryPoint] Display 1/2カメラカットシーン再生・HUD退避/復帰制御
 │   │   │   ├── Replay/                      # ゴールリプレイ記録・評価・表示専用再生
 │   │   │   │   ├── GoalHighlightEvaluation.cs # ハイライト評価コンテキスト・IGoalHighlightEvaluator定義
 │   │   │   │   ├── ReplayFrameData.cs       # リプレイフレーム・クリップデータ構造体
@@ -163,6 +167,7 @@ GameRepository/
 │   │       ├── ResultAwardItemUI.cs         # リザルト個人表彰1項目表示
 │   │       ├── ResultUIController.cs        # [EntryPoint] リザルト画面制御・外見/表彰表示・復帰制御
 │   │       ├── SettingsPanelController.cs   # 設定画面(感度・音量・描画設定)制御
+│   │       ├── MatchLoadingOverlayController.cs # GameScene初期ロード待機幕・カット間ワイプ連携制御
 │   │       └── SceneTransitionEffect.cs     # 画面トランジション演出制御
 │   ├── Settings/                    # プロジェクト設定・URP描画設定
 │   ├── Shader/                      # カスタムシェーダー格納 (アウトライン・遮蔽シルエット等)

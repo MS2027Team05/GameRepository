@@ -84,6 +84,11 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	/// </summary>
 	public static event Action<ulong> OnLocalPlayerAirMoveStarted;
 
+	/// <summary>
+	/// 任意のプレイヤーがネットワーク上にSpawnされた際に通知します。
+	/// </summary>
+	public static event Action<PlayerController> OnAnyPlayerNetworkSpawned;
+
 	private Coroutine m_StunCoroutine;
 
 	// 今回の移動中に空中再移動(旧: 移動中エイム)を使用したか
@@ -206,6 +211,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			m_NetIsMovingEffectActive.OnValueChanged += HandleNetMovingEffectActiveChanged;
 			m_NetMovingEffectEndPoint.OnValueChanged += HandleNetMovingEffectEndPointChanged;
 			ApplyRemoteMovingEffectState();
+			OnAnyPlayerNetworkSpawned?.Invoke(this);
 			return;
 		}
 
@@ -226,6 +232,8 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		{
 			m_GravityMover.OnLanded += HandleLanded;
 		}
+
+		OnAnyPlayerNetworkSpawned?.Invoke(this);
 	}
 
 	private void HandleLanded()

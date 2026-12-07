@@ -80,6 +80,12 @@ public class PlayerResourceController : NetworkBehaviour, IPlayerResource
 		m_AimGuide = GetComponent<IAimGuide>();
 		m_ElectricAction = GetComponent<IElectricAction>();
 		m_PlayerController = GetComponent<PlayerController>();
+
+		// Spawn確定前は他プレイヤーを含めゲージUIを非表示にしておきます。
+		if (m_ResourceGauge != null)
+		{
+			m_ResourceGauge.gameObject.SetActive(false);
+		}
 	}
 
 	public override void OnNetworkSpawn()

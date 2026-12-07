@@ -1,4 +1,4 @@
-using Unity.Cinemachine;
+﻿using Unity.Cinemachine;
 using Unity.Netcode;
 using UnityEngine;
 using DG.Tweening;
@@ -390,7 +390,13 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 
 	private bool CanControlLookDuringWait()
 	{
-		if (ReplayPlayer.IsReplayActive)
+		if (ReplayPlayer.IsReplayActive || OpeningCutscenePlayer.IsCutsceneActive)
+		{
+			return false;
+		}
+
+		if (MatchLoadingOverlayController.Instance != null &&
+			MatchLoadingOverlayController.Instance.IsBlockingOverlayActive)
 		{
 			return false;
 		}

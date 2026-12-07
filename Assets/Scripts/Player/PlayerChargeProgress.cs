@@ -1,4 +1,4 @@
-using Unity.Netcode;
+﻿using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -33,6 +33,15 @@ public class PlayerChargeProgress : MonoBehaviour
 
 	// Owner判定用
 	private bool m_OwnerChecked;
+
+	private void Awake()
+	{
+		// Spawn確定でOwnerと判明するまでセグメント表示を隠しておきます。
+		if (m_SegmentsRoot != null)
+		{
+			m_SegmentsRoot.gameObject.SetActive(false);
+		}
+	}
 
 	private void Start()
 	{
@@ -79,6 +88,11 @@ public class PlayerChargeProgress : MonoBehaviour
 			{
 				gameObject.SetActive(false);
 				return;
+			}
+
+			if (m_SegmentsRoot != null)
+			{
+				m_SegmentsRoot.gameObject.SetActive(true);
 			}
 		}
 
