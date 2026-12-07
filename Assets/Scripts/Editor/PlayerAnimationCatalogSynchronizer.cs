@@ -1,0 +1,64 @@
+﻿using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+
+/// <summary>
+/// 共通カタログを正として、Animatorステートの実際のクリップ参照も一致させます。
+/// </summary>
+[InitializeOnLoad]
+public static class PlayerAnimationCatalogSynchronizer
+{
+	private static bool m_Pending;
+	static PlayerAnimationCatalogSynchronizer()
+	{
+		PlayerAnimationCatalog.Validated += QueueCatalog;
+		EditorApplication.projectChanged += Queue;
+		Queue();
+	}
+	private static void QueueCatalog(PlayerAnimationCatalog catalog) => Queue();
+	private static void Queue()
+	{
+		if (m_Pending) return;
+		m_Pending = true; EditorApplication.delayCall += SynchronizeAll;
+	}
+	private static void SynchronizeAll()
+	{
+		m_Pending = false;
+		if (EditorApplication.isCompiling || EditorApplication.isUpdating) { Queue(); return; }
+		if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+		foreach (string guid in AssetDatabase.FindAssets("t:PlayerAnimationCatalog"))
+			Synchronize(AssetDatabase.LoadAssetAtPath<PlayerAnimationCatalog>(AssetDatabase.GUIDToAssetPath(guid)));
+	}
+	public static void Synchronize(PlayerAnimationCatalog catalog)
+	{
+		if (catalog == null || catalog.Animations == null) return;
+		SynchronizeController(catalog.BodyController as AnimatorController, catalog, false);
+		SynchronizeController(catalog.TentacleController as AnimatorController, catalog, true);
+	}
+	private static void SynchronizeController(AnimatorController controller, PlayerAnimationCatalog catalog, bool tentacle)
+	{
+		if (controller == null) return;
+		bool changed = false;
+		foreach (AnimatorControllerLayer layer in controller.layers)
+			changed |= SynchronizeStates(layer.stateMachine, layer.name + ".", catalog, tentacle);
+		if (changed) { EditorUtility.SetDirty(controller); AssetDatabase.SaveAssetIfDirty(controller); }
+	}
+	private static bool SynchronizeStates(AnimatorStateMachine machine, string prefix, PlayerAnimationCatalog catalog, bool tentacle)
+	{
+		bool changed = false;
+		foreach (ChildAnimatorState child in machine.states)
+		{
+			string path = prefix + child.state.name;
+			foreach (PlayerAnimationDefinition definition in catalog.Animations)
+			{
+				if (definition == null || path != (tentacle ? definition.TentacleState : definition.BodyState)) continue;
+				AnimationClip clip = tentacle ? definition.TentacleClip : definition.BodyClip;
+				if (child.state.motion != clip) { child.state.motion = clip; changed = true; }
+				break;
+			}
+		}
+		foreach (ChildAnimatorStateMachine child in machine.stateMachines)
+			changed |= SynchronizeStates(child.stateMachine, prefix + child.stateMachine.name + ".", catalog, tentacle);
+		return changed;
+	}
+}

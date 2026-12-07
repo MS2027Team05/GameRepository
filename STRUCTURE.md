@@ -194,3 +194,42 @@ GameRepository/
 - 投球中の体の向きは`IPlayerFacingSource`で移動方向から分離する。`PlayerController`が構え中のカメラ回転と解放時に固定した回転を提供し、`PlayerSurfaceMover`が接地面に沿う向き、`GravityMover`が空中の向きを適用する。回転は既存のプレイヤーTransform同期で他端末へ伝わる。
 - `PlayerController`の向き提供部分クラスが投球と特殊移動の構えを共通管理する。特殊移動はAim・Standby中にカメラ回転へ追従し、解放後のAim完了待ちは解放時の回転を保持する。移動開始・中断時は行動による向きの指定を解除する。
 - 通常移動は`IsMoving`と`HasBall`からIdle・Idle_Ball・Run・Run_Ballの4状態を選択する。走行中の所持変更、着地完了、男女モデルの切り替えでも同じ判定を用いる。
+
+### 復帰モーションと行動制限
+
+- PlayerAnimationControllerの復帰部分クラスが、Respawnの開始時刻と更新番号をOwnerから同期し、再生完了後にIdleへ戻す。途中参加・男女切り替えには経過時間を反映し、復帰前の投球・特殊移動による上書きを防ぐ。
+- PlayerControllerの復帰部分クラスが、試合進行の許可と復帰モーション中の制限を組み合わせてCanPerformActionsを提供する。入力・移動・投球・特殊移動を制限し、完了時も試合側の禁止を維持する。
+
+### ボール取得と引き寄せの表示
+
+- PlayerAnimationControllerの取得部分クラスが取得専用レイヤーを制御し、通常取得のLift_Up→Catchと、Set→Charge→Lock→Shot→Running→Contain→Catchの段階・開始時刻をOwnerから同期する。BallAcquisitionAnimationSettingsで各再生時間とContain開始距離・静止判定速度を共用する。
+- ElectricActionの取得部分クラスが解放時の対象を保持し、Shot完了後に既存のサーバー命中処理を要求する。PlayerBallCarrierの取得部分クラスが取得経路の通知・引き寄せ予約・要求の更新番号を管理し、中断済みの要求を拒否する。
+- BallControllerの取得部分クラスが引き寄せの距離判定とContain区間を担当する。Containの長さに残り移動を合わせ、Catch姿勢を評価してから所持を確定する。引き寄せ中の描画は同期した開始時刻から補正し、所持・得点・物理の正本はサーバーに維持する。
+
+### 触手の変形メッシュ表示
+
+- プレイヤー配下の触手は、TentacleMeshController.RefreshMesh()がAnimatorの評価後に再生ステートに対応するメッシュと描画範囲を適用する。男女共通のScriptableObjectで対応表を管理し、特殊移動の自動遷移と取得専用レイヤーの両方に追従する。
+- メッシュ変更時は各レイヤーの再生位置と重みを復元してBlendShapeの参照を再登録する。対応する動きがないIdle時は触手を非表示にし、古いテスト用メッシュの素の形状を表示しない。
+
+### スタンの表示同期
+
+- PlayerAnimationControllerのスタン部分クラスは、Ownerの実際のスタン状態から開始時刻と解除を同期し、スタン専用レイヤーでループ再生する。通常移動・投球・取得より優先し、男女変更や途中参加にも同じ経過位置を反映する。
+- 復帰モーション中はスタン表示を解除する。空中被弾時の着地待ちと持続時間は既存のPlayerControllerが管理し、表示側はそのスタンフラグに追従する。
+
+### 受け身から着地復帰への接続
+
+- PlayerAnimationControllerの着地部分クラスは、姿勢評価後に左右の手首から着地面方向へ接地を検出し、両方の接地が揃った時点、またはPassiveの再生終了時にLandingへ切り替える。判定はOwnerが行い、既存の特殊移動段階・開始時刻の同期を共用する。
+- 接地距離・地面レイヤー・復帰時間はSpecialMoveLandingSettingsで共用し、男女の手首参照はPlayerPrefabに保持する。PassiveとLandingの間も地上移動・加減速・接地検知を継続し、投球や新規の特殊移動を制限する。受け身の開始・終了では速度をリセットせず、スタン・リスポーン・試合制限は別に評価する。
+
+- 受け身の移動慣性: PlayerController.HandleLandedからISurfaceMover.BeginLandingMomentumを呼び、PlayerSurfaceMover.Landingが着地方向の初速と追加慣性の減衰を管理する。設定はSpecialMoveLandingSettingsで共有し、通常の歩行加減速と追加分を分離する。逆入力で減衰を早め、未接地・スタン・離陸・リスポーン・試合制限で持ち越しを防ぐ。
+
+## プレイヤーアニメーションの共通制御 (2026-12-07)
+
+この節は、従来の動作別の再生・遷移方式についての記述を更新する現行設計です。
+
+- PlayerAnimationControllerはゲーム側からの要求を受け、通常移動・特殊移動・投球・取得・リスポーン・スタンを同じPlayerAnimationState形式 (動作ID・開始時刻・版番号) でOwnerから同期する。動作別partialは既存の呼び出し口とゲーム処理との接続を担当する。
+- PlayerAnimationCatalogが全動作のクリップ・ループ・ブレンド時間・再生終了後の遷移・通知フレームを保持する。終了判定・連続再生・通知の重複防止は共通処理に集約する。JumpからFallへの切り替えなど、ゲームの進行で決まる遷移はゲーム側の通知で要求する。
+- PlayerAnimationPlaybackが全モデル・全レイヤーの再生位置とブレンドを適用する。男女の表示切り替え時にも開始時刻から位置を復元し、プレイヤーと触手で素材の長さが違っても同じ段階・正規化位置を共有する。用途別のレイヤーは保持し、Animatorの自動遷移は使用しない。
+- PlayerAnimationCatalogSynchronizerがEditorでカタログのクリップ参照をAnimatorステートへ反映する。クリップを変更する入口はカタログとし、再生時間の参照と実際のMotionの食い違いを防ぐ。
+- PlayerLandingContactDetectorは両手首の接地だけを検出する。アニメーション側はその結果を受けてLandingへの遷移を要求し、Passiveの再生終了による移行は共通カタログの定義で行う。
+- BallAcquisitionAnimationSettingsには取得距離・置きボールの速度判定値とカタログ参照を保持する。サーバーの引き寄せ処理が使う再生時間も同じカタログから得る。SpecialMoveLandingSettingsには接地判定・移動慣性の値を保持し、クリップ参照は持たない。旧ThrowAnimationSettingsは共通カタログへ移行した。

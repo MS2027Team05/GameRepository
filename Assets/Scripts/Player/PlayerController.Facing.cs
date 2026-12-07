@@ -11,7 +11,7 @@ public partial class PlayerController
 	public bool TryGetFacingRotation(out Quaternion rotation)
 	{
 		rotation = default;
-		if ((IsSpawned && !IsOwner) || !m_IsMatchActionEnabled || IsStunned || m_AnimationController == null) return false;
+		if ((IsSpawned && !IsOwner) || !CanPerformActions || IsStunned || m_AnimationController == null) return false;
 		if (m_AnimationController.IsThrowAiming && m_IsSubActionHeld &&
 			m_BallCarrier != null && m_BallCarrier.HasBall)
 		{

@@ -24,6 +24,16 @@ public interface ISurfaceMover
 	void ResetMovement();
 
 	/// <summary>
+	/// 特殊移動の着地時に、指定方向へ受け身用の慣性を開始します。
+	/// </summary>
+	void BeginLandingMomentum(Vector3 direction);
+
+	/// <summary>
+	/// 受け身用の追加慣性を終了し、再開時の持ち越しを防ぎます。
+	/// </summary>
+	void CancelLandingMomentum();
+
+	/// <summary>
 	/// 現在の入力・接地法線・ギャップに基づいて地上・曲面歩行物理移動および姿勢回転を更新します。
 	/// </summary>
 	void UpdateSurfaceMovement();

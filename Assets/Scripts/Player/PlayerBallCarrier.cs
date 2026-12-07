@@ -1,4 +1,4 @@
-using Unity.Netcode;
+﻿using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -14,7 +14,7 @@ using UnityEngine.Serialization;
 /// 5. ボール所持状態の変化をPlayerControllerへ通知します。
 /// </remarks>
 [RequireComponent(typeof(NetworkObject))]
-public class PlayerBallCarrier :
+public partial class PlayerBallCarrier :
 	NetworkBehaviour,
 	IBallCarrier
 {
@@ -129,6 +129,7 @@ public class PlayerBallCarrier :
 	/// </summary>
 	public void ResetCarrierState()
 	{
+		m_ServerPullBall = null;
 		m_HasBall = false;
 		ResetActionState();
 	}
@@ -138,6 +139,7 @@ public class PlayerBallCarrier :
 	/// </summary>
 	public void ResetActionState()
 	{
+		CancelAcquisition();
 		m_IsPassCharging = false;
 		m_PassChargeRatio = 0.0f;
 		m_NextPickupRetryTime = 0.0f;
@@ -154,6 +156,7 @@ public class PlayerBallCarrier :
 		m_PlayerResourceController = GetComponent<PlayerResourceController>();
 		m_PlayerAppearance = GetComponent<PlayerAppearance>();
 		m_PlayerNetworkProfile = GetComponent<PlayerNetworkProfile>();
+		InitializeAcquisitionCarrier();
 	}
 
 	/// <summary>
@@ -201,6 +204,7 @@ public class PlayerBallCarrier :
 	{
 		if (!IsOwner ||
 			m_HasBall ||
+			(m_AcquisitionAnimation != null && m_AcquisitionAnimation.IsAcquisitionBusy) ||
 			Time.time < m_LocalPickupSuppressUntil)
 		{
 			return;
@@ -253,6 +257,7 @@ public class PlayerBallCarrier :
 	private void RequestPickupServerRpc(
 		ulong ballNetworkObjectId)
 	{
+		if (!CanPickUpBallServer()) return;
 		if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(
 			ballNetworkObjectId,
 			out NetworkObject ballNetworkObject))
@@ -519,6 +524,10 @@ public class PlayerBallCarrier :
 		if (!hasBall)
 		{
 			CancelPassCharge();
+			if (IsOwner && m_AcquisitionAnimation != null &&
+				(m_AcquisitionAnimation.AcquisitionPhase == EBallAcquisitionPhase.LiftUp ||
+				 m_AcquisitionAnimation.AcquisitionPhase == EBallAcquisitionPhase.Catch))
+				m_AcquisitionAnimation.CancelAcquisitionAnimation();
 		}
 
 		// 移動速度などプレイヤー固有の変更は、

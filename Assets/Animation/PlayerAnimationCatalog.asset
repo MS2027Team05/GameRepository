@@ -1,0 +1,237 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb454d3f91e4f414682e5c15c44a0d7d, type: 3}
+  m_Name: PlayerAnimationCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerAnimationCatalog
+  m_BodyController: {fileID: 9100000, guid: 26eea6dddf7d6774eb6d4e0ecfecdedf, type: 2}
+  m_TentacleController: {fileID: 9100000, guid: d9e63c126fe0d9b4db1f01ef18842281, type: 2}
+  m_Animations:
+  - m_Animation: 1
+    m_BodyState: Base Layer.Idle
+    m_BodyClip: {fileID: 1827226128182048838, guid: ed149da8adc5d4842bf748786bd05a9b, type: 3}
+    m_TentacleState: Base Layer.Idle
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 1
+    m_BlendDuration: 0.1
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 2
+    m_BodyState: Base Layer.Idle_Ball
+    m_BodyClip: {fileID: 1827226128182048838, guid: 56053c13620b34141b4b65c191f4268a, type: 3}
+    m_TentacleState: Base Layer.Idle
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 1
+    m_BlendDuration: 0.1
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 3
+    m_BodyState: Base Layer.Run
+    m_BodyClip: {fileID: 1827226128182048838, guid: 407bf12ee89eae94aa9879242700fa90, type: 3}
+    m_TentacleState: Base Layer.Idle
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 1
+    m_BlendDuration: 0.1
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 4
+    m_BodyState: Base Layer.Run_Ball
+    m_BodyClip: {fileID: 1827226128182048838, guid: 73bd07377bbf6cd468cc866b529a7ad7, type: 3}
+    m_TentacleState: Base Layer.Idle
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 1
+    m_BlendDuration: 0.1
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 5
+    m_BodyState: Base Layer.SpecialMoveAim
+    m_BodyClip: {fileID: 1827226128182048838, guid: 42846c1d49c18f24e8578222b65fb6be, type: 3}
+    m_TentacleState: Base Layer.SpecialMoveAim
+    m_TentacleClip: {fileID: 1827226128182048838, guid: 1c40aa7746638a4459a00d047a3e4cbf, type: 3}
+    m_Loop: 0
+    m_BlendDuration: 0
+    m_Completion: 2
+    m_NextAnimation: 6
+    m_NotifyFrame: 0
+  - m_Animation: 6
+    m_BodyState: Base Layer.SpecialMoveStandby
+    m_BodyClip: {fileID: 1827226128182048838, guid: a261d12e78a119b4b906a98dbda4d533, type: 3}
+    m_TentacleState: Base Layer.SpecialMoveStandby
+    m_TentacleClip: {fileID: 1827226128182048838, guid: aa231e3220c03e344895dbc2bdd9b043, type: 3}
+    m_Loop: 1
+    m_BlendDuration: 0
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 7
+    m_BodyState: Base Layer.SpecialMoveJump
+    m_BodyClip: {fileID: 1827226128182048838, guid: 186c89132be843644b1ff92d91da67e2, type: 3}
+    m_TentacleState: Base Layer.SpecialMoveJump
+    m_TentacleClip: {fileID: 1827226128182048838, guid: bf90709fea8dee1409b9d5e55706b69b, type: 3}
+    m_Loop: 0
+    m_BlendDuration: 0
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 8
+    m_BodyState: Base Layer.SpecialMoveFall
+    m_BodyClip: {fileID: 1827226128182048838, guid: 83ba65d9173afda49a5bd14357921ae0, type: 3}
+    m_TentacleState: Base Layer.Idle
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 1
+    m_BlendDuration: 0
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 9
+    m_BodyState: Base Layer.SpecialMovePassive
+    m_BodyClip: {fileID: 1827226128182048838, guid: 17bb502eb93ca5d43b8d2bcc81822e74, type: 3}
+    m_TentacleState: Base Layer.Idle
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 0
+    m_BlendDuration: 0
+    m_Completion: 2
+    m_NextAnimation: 10
+    m_NotifyFrame: 0
+  - m_Animation: 10
+    m_BodyState: Base Layer.SpecialMoveLanding
+    m_BodyClip: {fileID: 1827226128182048838, guid: b9a05e0931799f549ad9710d0840e20d, type: 3}
+    m_TentacleState: Base Layer.Idle
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 0
+    m_BlendDuration: 0
+    m_Completion: 1
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 11
+    m_BodyState: Throw Layer.Throw_Set
+    m_BodyClip: {fileID: 1827226128182048838, guid: 3c66b61e22fb94b4092b513c1924f543, type: 3}
+    m_TentacleState: 
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 0
+    m_BlendDuration: 0
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 12
+    m_BodyState: Throw Layer.Throw_Play
+    m_BodyClip: {fileID: 1827226128182048838, guid: 215d352a049ecaa4ba457a1a15bf8d49, type: 3}
+    m_TentacleState: 
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 0
+    m_BlendDuration: 0
+    m_Completion: 1
+    m_NextAnimation: 0
+    m_NotifyFrame: 4
+  - m_Animation: 13
+    m_BodyState: Catch Layer.Lift_Up
+    m_BodyClip: {fileID: 1827226128182048838, guid: 8e067bea14057ac41b7b59b9192479d0, type: 3}
+    m_TentacleState: 
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 0
+    m_BlendDuration: 0
+    m_Completion: 1
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 14
+    m_BodyState: Catch Layer.Catch
+    m_BodyClip: {fileID: 1827226128182048838, guid: 47f47589bb6235a419380007945b586c, type: 3}
+    m_TentacleState: 
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 0
+    m_BlendDuration: 0
+    m_Completion: 1
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 15
+    m_BodyState: Catch Layer.Ultra_Get_Set
+    m_BodyClip: {fileID: 1827226128182048838, guid: 8cc40a963823d114ba106b978d39bc03, type: 3}
+    m_TentacleState: Catch Layer.Ultra_Get_Set
+    m_TentacleClip: {fileID: 1827226128182048838, guid: 30decc82679f8f04fac46b65a22873a2, type: 3}
+    m_Loop: 0
+    m_BlendDuration: 0
+    m_Completion: 2
+    m_NextAnimation: 16
+    m_NotifyFrame: 0
+  - m_Animation: 16
+    m_BodyState: Catch Layer.Ultra_Get_Charge
+    m_BodyClip: {fileID: 1827226128182048838, guid: ebd6e9c77679c3841938243472e7266e, type: 3}
+    m_TentacleState: Catch Layer.Ultra_Get_Charge
+    m_TentacleClip: {fileID: 1827226128182048838, guid: 664b63e17c838534dad3ed5334612772, type: 3}
+    m_Loop: 1
+    m_BlendDuration: 0
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 17
+    m_BodyState: Catch Layer.Ultra_Get_Lock
+    m_BodyClip: {fileID: 1827226128182048838, guid: c1446723ba1ef894d98524ccb931c701, type: 3}
+    m_TentacleState: Catch Layer.Ultra_Get_Lock
+    m_TentacleClip: {fileID: 1827226128182048838, guid: c04871ccb8ec5ae4baee4245127da058, type: 3}
+    m_Loop: 1
+    m_BlendDuration: 0
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 18
+    m_BodyState: Catch Layer.Ultra_Get_Shot
+    m_BodyClip: {fileID: 1827226128182048838, guid: f44ea1886ba139a488557c59158be603, type: 3}
+    m_TentacleState: Catch Layer.Ultra_Get_Shot
+    m_TentacleClip: {fileID: 1827226128182048838, guid: ed7aed6a06098a142b9f1b81a8a58e2a, type: 3}
+    m_Loop: 0
+    m_BlendDuration: 0
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 19
+    m_BodyState: Catch Layer.Ultra_Get_Running
+    m_BodyClip: {fileID: 1827226128182048838, guid: c991305c5d7809d49a0a809d69a30486, type: 3}
+    m_TentacleState: Catch Layer.Ultra_Get_Running
+    m_TentacleClip: {fileID: 1827226128182048838, guid: 8fd3cdabe5f91744c98bb979ad73e42f, type: 3}
+    m_Loop: 1
+    m_BlendDuration: 0
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 20
+    m_BodyState: Catch Layer.Ultra_Get_Contain
+    m_BodyClip: {fileID: 1827226128182048838, guid: 35db3efb866acb44aa6e6656e5cf69bd, type: 3}
+    m_TentacleState: Catch Layer.Ultra_Get_Contain
+    m_TentacleClip: {fileID: 1827226128182048838, guid: 79c4df5a9765e0b4ca6e3f44984fd6a2, type: 3}
+    m_Loop: 0
+    m_BlendDuration: 0
+    m_Completion: 2
+    m_NextAnimation: 14
+    m_NotifyFrame: 0
+  - m_Animation: 21
+    m_BodyState: Base Layer.Respawn
+    m_BodyClip: {fileID: 1827226128182048838, guid: eb5db2e98e26f8f41afb08d115c28736, type: 3}
+    m_TentacleState: Base Layer.Idle
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 0
+    m_BlendDuration: 0
+    m_Completion: 1
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 22
+    m_BodyState: Stun Layer.Stun
+    m_BodyClip: {fileID: 1827226128182048838, guid: 7826884b929ecb94d9b0fb3bf6e044fe, type: 3}
+    m_TentacleState: 
+    m_TentacleClip: {fileID: 0}
+    m_Loop: 1
+    m_BlendDuration: 0
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0

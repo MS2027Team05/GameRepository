@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0450b9bd54ef2b4d91533de74badcd0, type: 3}
+  m_Name: TentacleMeshSettings
+  m_EditorClassIdentifier: Assembly-CSharp::TentacleMeshSettings
+  m_Entries:
+  - m_StatePath: Base Layer.SpecialMoveStandby
+    m_Mesh: {fileID: -6893521411519031687, guid: aa231e3220c03e344895dbc2bdd9b043, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.8506215, y: 1.2191672, z: 0.15680805}
+      m_Extent: {x: 0.8082257, y: 0.3370102, z: 0.4521421}
+    m_NormalizeBlendShapeWeights: 1
+  - m_StatePath: Base Layer.SpecialMoveJump
+    m_Mesh: {fileID: -6893521411519031687, guid: bf90709fea8dee1409b9d5e55706b69b, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.77960855, y: 1.4389787, z: -0.060850322}
+      m_Extent: {x: 0.87923867, y: 0.7009196, z: 0.6697943}
+    m_NormalizeBlendShapeWeights: 0
+  - m_StatePath: Base Layer.SpecialMoveAim
+    m_Mesh: {fileID: -6893521411519031687, guid: 1c40aa7746638a4459a00d047a3e4cbf, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.77960855, y: 1.4389787, z: -0.060850322}
+      m_Extent: {x: 0.87923867, y: 0.7009196, z: 0.6697943}
+    m_NormalizeBlendShapeWeights: 0
+  - m_StatePath: Catch Layer.Ultra_Get_Set
+    m_Mesh: {fileID: -6893521411519031687, guid: 30decc82679f8f04fac46b65a22873a2, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.9645988, y: 1.2875469, z: 0.1797107}
+      m_Extent: {x: 0.69424844, y: 0.43117237, z: 0.55503464}
+    m_NormalizeBlendShapeWeights: 0
+  - m_StatePath: Catch Layer.Ultra_Get_Charge
+    m_Mesh: {fileID: -6893521411519031687, guid: 664b63e17c838534dad3ed5334612772, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.9645988, y: 1.2875469, z: 0.1797107}
+      m_Extent: {x: 0.69424844, y: 0.43117237, z: 0.55503464}
+    m_NormalizeBlendShapeWeights: 0
+  - m_StatePath: Catch Layer.Ultra_Get_Lock
+    m_Mesh: {fileID: -6893521411519031687, guid: c04871ccb8ec5ae4baee4245127da058, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.9645988, y: 1.2875469, z: 0.1797107}
+      m_Extent: {x: 0.69424844, y: 0.43117237, z: 0.55503464}
+    m_NormalizeBlendShapeWeights: 0
+  - m_StatePath: Catch Layer.Ultra_Get_Shot
+    m_Mesh: {fileID: -6893521411519031687, guid: ed7aed6a06098a142b9f1b81a8a58e2a, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.9645988, y: 1.2875469, z: 0.1797107}
+      m_Extent: {x: 0.69424844, y: 0.43117237, z: 0.55503464}
+    m_NormalizeBlendShapeWeights: 0
+  - m_StatePath: Catch Layer.Ultra_Get_Running
+    m_Mesh: {fileID: -6893521411519031687, guid: 8fd3cdabe5f91744c98bb979ad73e42f, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.9645988, y: 1.2875469, z: 0.1797107}
+      m_Extent: {x: 0.69424844, y: 0.43117237, z: 0.55503464}
+    m_NormalizeBlendShapeWeights: 0
+  - m_StatePath: Catch Layer.Ultra_Get_Contain
+    m_Mesh: {fileID: -6893521411519031687, guid: 79c4df5a9765e0b4ca6e3f44984fd6a2, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.9645988, y: 1.2875469, z: 0.1797107}
+      m_Extent: {x: 0.69424844, y: 0.43117237, z: 0.55503464}
+    m_NormalizeBlendShapeWeights: 0
