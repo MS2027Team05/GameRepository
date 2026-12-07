@@ -29,6 +29,7 @@ public class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 	private Rigidbody m_Rigidbody;
 	private IGroundDetector m_GroundDetector;
 	private ICameraEffect m_CameraEffect;
+	private IPlayerFacingSource m_FacingSource;
 	private Vector2 m_MoveInput;
 	private Transform m_CameraTransform;
 	private float m_SpeedMultiplier = 1.0f;
@@ -73,6 +74,7 @@ public class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 		m_Rigidbody = GetComponent<Rigidbody>();
 		m_GroundDetector = GetComponent<IGroundDetector>();
 		m_CameraEffect = GetComponent<ICameraEffect>();
+		m_FacingSource = GetComponent<IPlayerFacingSource>();
 	}
 
 	/// <summary>
@@ -345,6 +347,21 @@ public class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 
 	private void ApplyGroundRotation(Vector3 moveDir, Vector3 groundNormal)
 	{
+		if (m_FacingSource != null && m_FacingSource.TryGetFacingRotation(out Quaternion facingRotation))
+		{
+			// 歩行の速度・方向を保ち、接地面上で体の正面だけを照準へ合わせます。
+			Vector3 aimForward = Vector3.ProjectOnPlane(facingRotation * Vector3.forward, groundNormal);
+			if (aimForward.sqrMagnitude < 0.001f)
+			{
+				// 真上・真下を狙う場合は、直前の正面方向を接地面に沿って維持します。
+				aimForward = Vector3.ProjectOnPlane(transform.forward, groundNormal);
+			}
+			if (aimForward.sqrMagnitude > 0.0001f && groundNormal.sqrMagnitude > 0.0001f)
+			{
+				m_Rigidbody.MoveRotation(Quaternion.LookRotation(aimForward.normalized, groundNormal));
+			}
+			return;
+		}
 		Vector3 targetForward;
 
 		if (moveDir.sqrMagnitude > 0.001f)

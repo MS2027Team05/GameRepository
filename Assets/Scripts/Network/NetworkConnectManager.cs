@@ -78,13 +78,15 @@ public class NetworkConnectManager : NetworkBehaviour
 
 	private void Awake()
 	{
-		InitializeTransport();
 		SetupButtonListeners();
 		SetupInputConstraints();
 	}
 
 	private void Start()
 	{
+		// 全オブジェクトのAwake完了後にUnityTransportをキャッシュする
+		TryEnsureTransport();
+
 		// 起動時はJoinPanelのみを有効化し、他パネルは完全に非表示
 		ShowJoinPanelOnly();
 
@@ -171,12 +173,22 @@ public class NetworkConnectManager : NetworkBehaviour
 		base.OnDestroy();
 	}
 
-	private void InitializeTransport()
+	/// <summary>
+	/// UnityTransport参照が未取得の場合にNetworkManagerから取得してキャッシュします。
+	/// </summary>
+	private bool TryEnsureTransport()
 	{
+		if (m_UnityTransport != null)
+		{
+			return true;
+		}
+
 		if (NetworkManager.Singleton != null)
 		{
 			m_UnityTransport = NetworkManager.Singleton.GetComponent<UnityTransport>();
 		}
+
+		return m_UnityTransport != null;
 	}
 
 	private void SetupInputConstraints()
@@ -305,6 +317,13 @@ public class NetworkConnectManager : NetworkBehaviour
 			return;
 		}
 
+		if (!TryEnsureTransport())
+		{
+			Debug.LogError("[NetworkConnectManager] UnityTransportの取得に失敗したためHost起動を中断します。");
+			SetStatusMessage("エラー: UnityTransportが見つかりません");
+			return;
+		}
+
 		IsPlayerHost = asPlayer;
 		IsSpectatorClient = false;
 		m_PendingInitialSpectatorSync = false;
@@ -315,10 +334,7 @@ public class NetworkConnectManager : NetworkBehaviour
 		SetStatusMessage(asPlayer ? "Host(Player兼任)起動中..." : "Host(観戦専用)起動中...");
 
 		ushort port = m_DefaultPort > 0 ? m_DefaultPort : (ushort)7777;
-		if (m_UnityTransport != null)
-		{
-			m_UnityTransport.SetConnectionData("127.0.0.1", port, "0.0.0.0");
-		}
+		m_UnityTransport.SetConnectionData("127.0.0.1", port, "0.0.0.0");
 
 		NetworkConnectionApprovalHandler approvalHandler =
 			NetworkConnectionApprovalHandler.EnsureAttached(NetworkManager.Singleton);
@@ -357,6 +373,13 @@ public class NetworkConnectManager : NetworkBehaviour
 			return;
 		}
 
+		if (!TryEnsureTransport())
+		{
+			Debug.LogError("[NetworkConnectManager] UnityTransportの取得に失敗したためClient接続を中断します。");
+			SetStatusMessage("エラー: UnityTransportが見つかりません");
+			return;
+		}
+
 		IsPlayerHost = false;
 		IsSpectatorClient = asSpectator;
 		m_PendingInitialSpectatorSync = asSpectator;
@@ -380,10 +403,7 @@ public class NetworkConnectManager : NetworkBehaviour
 		LocalPlayerProfilePreferences.SetTargetIp(targetIp);
 
 		ushort port = m_DefaultPort > 0 ? m_DefaultPort : (ushort)7777;
-		if (m_UnityTransport != null)
-		{
-			m_UnityTransport.SetConnectionData(targetIp, port);
-		}
+		m_UnityTransport.SetConnectionData(targetIp, port);
 
 		SetStatusMessage(asSpectator ? $"観戦者として接続試行中: {targetIp}:{port} ..." : $"接続試行中: {targetIp}:{port} ...");
 		NetworkConnectionApprovalHandler approvalHandler =

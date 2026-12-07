@@ -10,7 +10,8 @@ using UnityEngine.Serialization;
 /// プレイヤー全体の「状態管理(ステート)」と「各専門モジュールへの命令ルーティング」を担当するクラス。
 /// 自ら物理計算や描画は行わず、インターフェース経由で各モジュールに委託します。
 /// </summary>
-public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
+
+public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler, IPlayerFacingSource
 {
 	[Header("自端末専用オブジェクト")]
 	[FormerlySerializedAs("playerCameraObject")]
@@ -103,6 +104,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	// Aim終了前の解放を記録し、終了後に一度だけ移動を実行する。
 	private bool m_IsMoveActionPending;
 	private Vector3 m_ReleasedMoveAimDirection;
+	private Quaternion m_ReleasedMoveAimRotation;
 
 	private bool m_IsChargingElectric;
 	private bool m_HasStartedPassCharge;
@@ -170,6 +172,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		{
 			m_InputReceiver = GetComponent<PlayerInputReceiver>();
 		}
+		InitializeBallThrow();
 	}
 
 	public override void OnNetworkSpawn()
@@ -301,6 +304,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		}
 
 		UpdatePendingMoveAction();
+		UpdatePendingBallThrow();
 
 		// 飛行中は移動中エフェクトの始点と終点を現在の座標に更新
 		if (m_IsFlightActive && IsFalling && !IsStunned && m_AimGuide != null)
@@ -592,7 +596,8 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			// 移動開始に成功したのでリソースを消費
 			m_PlayerResource?.TryConsume(airMoveCost);
 
-			m_AnimationController?.PlaySpecialMoveJump();
+			// 空中ではJumpを再生し直さず、Fallへ戻して移動を継続します。
+			m_AnimationController?.PlaySpecialMoveFall();
 			CompleteFallStart(airTargetPoint, airTargetNormal);
 
 			return true;
@@ -741,7 +746,8 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			return;
 		}
 
-		m_ReleasedMoveAimDirection = GetAimDirection();
+		m_ReleasedMoveAimRotation = GetAimRotation();
+		m_ReleasedMoveAimDirection = m_ReleasedMoveAimRotation * Vector3.forward;
 		m_IsMoveActionPending = true;
 		UpdateActionAudio();
 		UpdatePendingMoveAction();
@@ -887,6 +893,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 	private void CancelAllActiveActionsAndEffects()
 	{
+		CancelPendingBallThrow();
 		m_IsFlightActive = false;
 		CancelPendingMoveAction(false);
 
@@ -909,6 +916,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	{
 		if (!m_IsMatchActionEnabled ||
 			IsStunned ||
+			(m_AnimationController != null && m_AnimationController.IsThrowPlaying) ||
 			(m_AimGuide != null && m_AimGuide.IsTakingOff))
 		{
 			return;
@@ -935,6 +943,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		bool hasBall = m_BallCarrier != null && m_BallCarrier.HasBall;
 		if (hasBall)
 		{
+			if (m_AnimationController == null || !m_AnimationController.BeginThrowSet()) return;
 			m_IsSubActionHeld = true;
 			m_IsChargingElectric = false;
 			m_HasStartedPassCharge = false;
@@ -1040,9 +1049,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			Debug.Log(
 				"[PlayerController] チャージ満タン・味方ロックオン。追尾パス発射");
 
-			m_BallCarrier.ShootHoming(
-				passTarget,
-				ELockOnTargetType.AllyPlayer);
+			QueueBallThrow(passTarget);
 		}
 		// 上記以外は通常投げ
 		else if (m_BallCarrier != null &&
@@ -1051,7 +1058,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 			Debug.Log(
 				"[PlayerController] 通常投げ実行 (ロックオンなし/チャージ不足)");
 
-			HandleShoot();
+			QueueBallThrow(null);
 		}
 
 		// チャージ・ロックオン状態の後処理
@@ -1101,6 +1108,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 		}
 
 		m_IsSubActionHeld = false;
+		CancelPendingBallThrow();
 		m_IsChargingElectric = false;
 		m_HasStartedPassCharge = false;
 		m_SubActionHoldTimer = 0.0f;
@@ -1211,17 +1219,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	/// </summary>
 	private Vector3 GetAimDirection()
 	{
-		if (Camera.main != null)
-		{
-			return Camera.main.transform.forward;
-		}
-
-		if (m_PlayerCameraObject != null)
-		{
-			return m_PlayerCameraObject.transform.forward;
-		}
-
-		return transform.forward;
+		return GetAimRotation() * Vector3.forward;
 	}
 
 	// --- 旧フロー互換および状態遷移ロジック ---
@@ -1229,32 +1227,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	private void HandleLegacyViewResetInput()
 	{
 		HandleViewReset();
-	}
-
-	/// <summary>
-	/// 所持中のボールを中央レティクルの照準座標へ射出します。
-	/// </summary>
-	private void HandleShoot()
-	{
-		if (m_BallCarrier == null)
-		{
-			return;
-		}
-
-		if (!m_BallCarrier.HasBall)
-		{
-			return;
-		}
-
-		Vector3 shootDirection = GetAimDirection();
-		if (m_AimGuide != null && m_AimGuide.TryGetShotAim(shootDirection,
-			out Vector3 targetPoint, out Vector3 aimDirection))
-		{
-			m_BallCarrier.ShootAt(targetPoint, aimDirection);
-			return;
-		}
-
-		m_BallCarrier.Shoot(shootDirection);
 	}
 
 	/// <summary>
@@ -1462,6 +1434,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 	/// <param name="hasBall">ボールを所持している場合はtrue</param>
 	public void NotifyBallStateChanged(bool hasBall)
 	{
+		if (!hasBall && m_HasPendingBallThrow) CancelPendingBallThrow();
 		// サブアクション中にボール状態が変化した場合はチャージをキャンセルした上で速度補正を更新する
 		if (m_IsSubActionHeld ||
 			IsChargingSubAction)
@@ -1521,7 +1494,12 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 	public override void OnNetworkDespawn()
 	{
-		StopActionAudio();
+StopActionAudio();
+m_IsMoveActionHeld = false;
+m_IsMoveActionPending = false;
+m_HasPendingBallThrow = false;
+m_PendingBallThrow = default;
+m_ThrowFacingRotation = null;
 		if (!IsOwner)
 		{
 			m_NetIsMovingEffectActive.OnValueChanged -= HandleNetMovingEffectActiveChanged;
@@ -1548,6 +1526,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler
 
 	public override void OnDestroy()
 	{
+		if (m_AnimationController != null) m_AnimationController.ThrowReleaseReached -= HandleThrowReleaseReached;
 		if (IsOwner)
 		{
 			PlayerInputReceiver.SetCursorLocked(false);
