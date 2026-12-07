@@ -180,6 +180,7 @@ public sealed partial class PlayerAnimationController
 		UpdateThrowModelActivation();
 		UpdateRespawnModelActivation();
 		UpdateAcquisitionModelActivation();
+		UpdateStunModelActivation();
 	}
 
 	private void ApplySpecialMoveToActiveAnimators(Animator[] animators, bool[] previouslyActive, bool isTentacle, bool onlyNewlyActive)

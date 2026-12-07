@@ -1688,6 +1688,7 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   m_AcquisitionSettings: {fileID: 11400000, guid: 4e96e1a91e7f97744b5e1ce9512d1dae, type: 2}
   m_RespawnClip: {fileID: 1827226128182048838, guid: eb5db2e98e26f8f41afb08d115c28736, type: 3}
+  m_StunClip: {fileID: 1827226128182048838, guid: 7826884b929ecb94d9b0fb3bf6e044fe, type: 3}
   m_ThrowAnimationSettings: {fileID: 11400000, guid: e0a70f1f2c495ec46ad2da2bde2c7ed3, type: 2}
   m_Animators:
   - {fileID: 6264371105760102432}

@@ -76,6 +76,7 @@ public sealed partial class PlayerAnimationController
 		m_LocalRespawnState = state;
 		m_LocalSpecialMoveState = default;
 		ResetLocalAcquisitionAnimation();
+		ResetLocalStunAnimation();
 		m_LocalIsMoving = false;
 		ResetAnimators();
 		IsRespawning = IsWithinRespawnDuration;
