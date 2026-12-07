@@ -341,6 +341,10 @@ public partial class BallPhysicsController : NetworkBehaviour
 
 		m_SurfaceSimulation =
 			new BallSurfaceSimulation();
+		if (m_BallController != null)
+		{
+			m_SurfaceSimulation.ImpactOccurred += m_BallController.NotifyBallImpact;
+		}
 
 		m_SurfaceObstacleHits =
 			new RaycastHit[m_SurfaceObstacleHitBufferSize];

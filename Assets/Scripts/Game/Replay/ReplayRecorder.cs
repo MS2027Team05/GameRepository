@@ -66,7 +66,7 @@ public sealed class ReplayRecorder : MonoBehaviour
 
 	private void Awake()
 	{
-		EnsureInitialized();
+		ResetForNewMatch();
 	}
 
 	private void LateUpdate()
@@ -111,6 +111,7 @@ public sealed class ReplayRecorder : MonoBehaviour
 	{
 		EnsureInitialized();
 		ClearBuffer();
+		ReplaySoundTrack.Clear();
 		m_LatestGoalClip.Clear();
 		m_BestGoalClip.Clear();
 		m_SessionPlayerMetaCount = 0;
@@ -402,6 +403,7 @@ public sealed class ReplayRecorder : MonoBehaviour
 			? Mathf.Clamp(m_PendingGoalTime - clipStartTime, 0f, m_LatestGoalClip.Duration)
 			: 0f;
 		m_LatestGoalClip.SetGoalTime(goalTime);
+		ReplaySoundTrack.CopyInterval(clipStartTime, m_LatestGoalClip.Duration, m_LatestGoalClip.Sounds);
 
 		if (m_PendingIsNewBestGoal && m_LatestGoalClip.IsValid)
 		{

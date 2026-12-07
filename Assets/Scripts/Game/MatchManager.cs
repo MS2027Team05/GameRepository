@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
@@ -8,7 +8,7 @@ using UnityEngine.Serialization;
 /// <summary>
 /// 試合の進行状態、残り時間、チーム得点をサーバー権限で管理します。
 /// </summary>
-public class MatchManager : NetworkBehaviour
+public partial class MatchManager : NetworkBehaviour
 {
 	/// <summary>
 	/// 現在の試合状態。
@@ -126,6 +126,7 @@ public class MatchManager : NetworkBehaviour
 	/// シーン内でネットワーク生成されている試合管理インスタンス。
 	/// </summary>
 	public static MatchManager Instance { get; private set; }
+	internal BallController MatchBall => m_Ball;
 
 	/// <summary>
 	/// 試合状態が変化した際に通知します。
@@ -187,6 +188,9 @@ public class MatchManager : NetworkBehaviour
 	}
 
 	public EMatchState MatchState => m_MatchState.Value;
+	internal int MatchDurationSeconds => m_MatchDurationSeconds;
+	// カウントダウンの終了時刻はプレー中も同期済みなので、途中参加端末も再開からの秒数を求められます。
+	internal double PlaySegmentElapsedSeconds => NetworkManager != null ? System.Math.Max(0d, NetworkManager.ServerTime.Time - m_CountdownEndTime.Value) : 0d;
 	public int RemainingTimeSeconds => m_RemainingTimeSeconds.Value;
 	public int RedScore => m_RedScore.Value;
 	public int BlueScore => m_BlueScore.Value;
@@ -223,6 +227,15 @@ public class MatchManager : NetworkBehaviour
 		}
 
 		Instance = this;
+		if (IsClient && Debug.isDebugBuild)
+		{
+			GameSoundBank.CueUnavailable += RecordMissingCue;
+			SoundSystem.SoundManager.VoiceStarted += RecordStartedCue;
+		}
+		if (IsClient && TryGetComponent(out MatchSoundController sound))
+		{
+			sound.Bind(this, m_Ball);
+		}
 		EnsureReplayComponents();
 		EnsureStatsTracker();
 		if (m_GoalHighlightEvaluator == null)
@@ -254,6 +267,13 @@ public class MatchManager : NetworkBehaviour
 
 	public override void OnNetworkDespawn()
 	{
+		GameSoundBank.CueUnavailable -= RecordMissingCue;
+		SoundSystem.SoundManager.VoiceStarted -= RecordStartedCue;
+		m_EarHistory.Clear();
+		if (TryGetComponent(out MatchSoundController sound))
+		{
+			sound.Unbind();
+		}
 		if (IsServer)
 		{
 			NetworkManager.OnClientDisconnectCallback -= HandleGoalEffectClientDisconnected;
@@ -786,7 +806,7 @@ public class MatchManager : NetworkBehaviour
 			: m_ReplayRecorder?.LatestGoalClip;
 
 		if (clip != null && clip.IsValid && m_ReplayPlayer != null &&
-			m_ReplayPlayer.Play(clip, OnLocalReplayPlaybackFinished))
+			m_ReplayPlayer.Play(clip, OnLocalReplayPlaybackFinished, GetComponent<MatchSoundController>()))
 		{
 			return;
 		}

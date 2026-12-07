@@ -1,4 +1,4 @@
-/// <summary>
+﻿/// <summary>
 /// ボール非所持時の電撃チャージ・発射(ボール奪取/敵スタン)を担当するモジュールのインターフェース。
 /// </summary>
 public interface IElectricAction
@@ -17,6 +17,9 @@ public interface IElectricAction
 	/// 電撃発射に必要なリソース消費量を取得します。
 	/// </summary>
 	float RequiredCost { get; }
+
+	/// <summary>現在のチャージと同期済みのボール状態で奪取を試みられるかを返します。</summary>
+	bool CanAcquireLockedBall(ETeamType team);
 
 	/// <summary>
 	/// 電撃チャージおよびキャンセル案内UIの表示を開始します。

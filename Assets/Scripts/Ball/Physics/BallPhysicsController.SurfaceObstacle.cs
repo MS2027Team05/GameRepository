@@ -153,6 +153,13 @@ public partial class BallPhysicsController
 			return true;
 		}
 
+		int impactLayer = nearestHit.collider.gameObject.layer;
+		if (impactLayer == LayerMask.NameToLayer("Ground") || impactLayer == LayerMask.NameToLayer("BallSurface"))
+		{
+			Vector3 soundPosition = nearestHit.point + nearestHit.normal * GetBallWorldRadius();
+			m_BallController.NotifyBallImpact(soundPosition, Mathf.Max(0f, -Vector3.Dot(incomingVelocity, nearestHit.normal)));
+		}
+
 		float safeMoveDistance =
 			Mathf.Max(
 				0.0f,

@@ -79,12 +79,9 @@ public class NetworkSceneTimeoutController : MonoBehaviour
 			return SceneEventProgressStatus.ServerOnlyAction;
 		}
 
-		if (Instance != null)
-		{
-			return Instance.LoadSceneInternal(sceneName, loadSceneMode);
-		}
-
-		return LoadSceneWithFallback(sceneName, loadSceneMode);
+		var status = Instance != null ? Instance.LoadSceneInternal(sceneName, loadSceneMode) : LoadSceneWithFallback(sceneName, loadSceneMode);
+		if (status == SceneEventProgressStatus.Started && loadSceneMode == LoadSceneMode.Single) MenuButtonSound.NotifySceneExit();
+		return status;
 	}
 
 	private SceneEventProgressStatus LoadSceneInternal(string sceneName, LoadSceneMode loadSceneMode)

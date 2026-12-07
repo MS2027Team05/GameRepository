@@ -55,6 +55,8 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 	private void Awake()
 	{
 		m_BallCarrier = GetComponent<IBallCarrier>();
+		m_StepGround = GetComponent<IGroundDetector>();
+		m_StepCapsule = GetComponent<CapsuleCollider>();
 		if (m_SurfaceMover == null) m_SurfaceMover = GetComponent<PlayerSurfaceMover>();
 		if (m_PlayerController == null) m_PlayerController = GetComponent<PlayerController>();
 		if (m_LandingContact == null) m_LandingContact = GetComponent<PlayerLandingContactDetector>();
@@ -186,8 +188,22 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 	private void LateUpdate()
 	{
 		RenderAnimations(false);
+		SampleFootsteps();
 		UpdateLandingRecovery();
 		RefreshRestrictions();
+	}
+
+	private Animator GetActivePlayerAnimator()
+	{
+		if (m_Animators == null) return null;
+		foreach (Animator animator in m_Animators)
+		{
+			if (animator != null && animator.isActiveAndEnabled && animator.runtimeAnimatorController != null)
+			{
+				return animator;
+			}
+		}
+		return null;
 	}
 
 	private PlayerAnimationState LocomotionPose()

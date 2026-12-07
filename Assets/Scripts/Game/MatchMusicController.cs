@@ -1,0 +1,26 @@
+﻿using SoundSystem;
+using UnityEngine;
+
+/// <summary>試合時計と得点後の経過時間に応じて試合曲を選びます。</summary>
+internal sealed class MatchMusicController
+{
+	private readonly BgmPlayback m_Playback = new BgmPlayback();
+	internal bool WaitingForRestartEnd { get; private set; }
+
+	internal void Refresh(MatchManager match, int remaining, MatchMusicSettings settings, SoundData fallback, SoundManager manager)
+	{
+		if (match.MatchState != MatchManager.EMatchState.Playing) return;
+		double elapsed = match.GoalScoringTeam == ETeamType.None ? -1d : match.PlaySegmentElapsedSeconds;
+		WaitingForRestartEnd = settings != null && settings.InRestartWindow(elapsed);
+		SoundData next = settings != null ? settings.SelectTrack(match.MatchDurationSeconds, remaining, elapsed) : fallback;
+		m_Playback.Select(next, manager);
+	}
+
+	internal void Ensure(ref SoundManager manager, Transform origin) => m_Playback.Ensure(ref manager, origin);
+
+	internal void Stop(SoundManager manager, bool fade)
+	{
+		WaitingForRestartEnd = false;
+		m_Playback.Stop(manager, fade);
+	}
+}

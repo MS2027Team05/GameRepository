@@ -118,6 +118,13 @@ public partial class BallController
 					m_CurrentHolderId.Value = newHolderClientId;
 					m_CurrentHolderNetworkObjectId.Value = newHolderNetworkObjectId;
 					m_HasHolder.Value = true;
+					var soundProfile = newHolderNetworkObject.GetComponent<PlayerNetworkProfile>();
+					PlayBallSoundRpc(
+						EGameSound.BallCatch,
+						newHolder.BallHoldPoint.position,
+						newHolderClientId,
+						soundProfile != null ? soundProfile.Team : newHolderTeam,
+						GameSoundBank.Audience(EGameSound.BallCatch));
 					m_IsShotInFlight.Value = false;
 					m_WasFriendlyPassAssisted = false; m_LastAssistClientId = 0;
 					m_CurrentPassChainCount = 0; m_IsGoalHomingInFlight = false;

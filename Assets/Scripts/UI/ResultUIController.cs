@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Text;
 using TMPro;
 using Unity.Netcode;
@@ -419,5 +419,6 @@ public class ResultUIController : MonoBehaviour
 		}
 
 		SceneManager.LoadScene(targetScene);
+		MenuButtonSound.NotifySceneExit();
 	}
 }

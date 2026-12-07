@@ -49,6 +49,14 @@ GameRepository/
 │   ├── Resources/                   # 動的読み込み用アセット格納
 │   ├── Scenes/                      # 各画面・遷移用シーン格納
 │   ├── Scripts/                     # プロジェクト固有のC#スクリプト
+│   │   ├── Sound/                   # 汎用サウンド制御
+│   │   │   ├── Core/                # 再生・個別操作管理
+│   │   │   │   └── SoundManager.cs  # [EntryPoint] 音声再生統括
+│   │   │   ├── Data/                # 音源・カテゴリ・空間音響設定
+│   │   │   ├── Playback/            # BGM・SE再生・音源プール
+│   │   │   ├── Spatial/             # 空間音響・遮蔽制御
+│   │   │   ├── Mixer/               # 端末別音量管理
+│   │   │   └── Editor/              # Inspector・音声デバッグ
 │   │   ├── Ball/                    # ボール制御・物理・Surface・UI・場外復帰
 │   │   │   ├── BallController.cs            # [EntryPoint] ボール所持・奪取・シュート・復帰統括
 │   │   │   ├── BallHoldAttachment.cs        # 描画専用階層(VisualRoot)の所持ジョイント付け替え・復元
@@ -69,6 +77,9 @@ GameRepository/
 │   │   │   ├── MatchManager.cs              # [EntryPoint] 試合状態・制限時間・得点・遷移演出のサーバー管理
 │   │   │   ├── GoalController.cs            # ゴール構造管理・得点判定委譲・ゴール演出再生制御
 │   │   │   ├── GoalArea.cs                  # ゴール判定コライダー検知・GoalControllerへの通知
+│   │   │   ├── GameSoundBank.cs             # ゲームイベントと音声設定の対応管理
+│   │   │   ├── MatchSoundController.cs      # [EntryPoint] 試合音声制御
+│   │   │   ├── SceneMusicController.cs      # [EntryPoint] シーン別BGM制御
 │   │   │   ├── Replay/                      # ゴールリプレイ記録・評価・表示専用再生
 │   │   │   │   ├── GoalHighlightEvaluation.cs # ハイライト評価コンテキスト・IGoalHighlightEvaluator定義
 │   │   │   │   ├── ReplayFrameData.cs       # リプレイフレーム・クリップデータ構造体

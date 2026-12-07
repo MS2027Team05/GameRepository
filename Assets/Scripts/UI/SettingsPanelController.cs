@@ -30,16 +30,59 @@ public class SettingsPanelController : MonoBehaviour
 	[SerializeField] private float m_LookSensitivityStep;
 	[SerializeField] private float m_DefaultLookSensitivity;
 
+	[Serializable]
+	private sealed class VolumeRow
+	{
+		[SerializeField, Tooltip("0から100%の音量を選ぶ横スライダーです。")] private Slider m_Slider;
+		[SerializeField, Tooltip("現在の音量をパーセントで表示します。")] private TextMeshProUGUI m_ValueText;
+
+		internal void Bind(UnityEngine.Events.UnityAction<float> changed)
+		{
+			if (m_Slider != null) m_Slider.onValueChanged.AddListener(changed);
+		}
+
+		internal void Display(float gain)
+		{
+			int percent = Mathf.RoundToInt(100f * gain);
+			if (m_Slider != null) m_Slider.SetValueWithoutNotify(percent);
+			if (m_ValueText != null) m_ValueText.SetText("{0}%", percent);
+		}
+	}
+
+	[Header("端末の音量")]
+	[SerializeField, Tooltip("効果音とBGMの両方に掛かる全体音量です。")] private VolumeRow m_Master;
+	[SerializeField, Tooltip("足音やメニュー音などの効果音に掛かる音量です。")] private VolumeRow m_Se;
+	[SerializeField, Tooltip("試合中の曲に掛かる音量です。")] private VolumeRow m_Bgm;
+	private bool m_VolumeChanged;
+
+	private void OnEnable()
+	{
+		m_Master?.Display(SoundSystem.SoundMixerController.Master);
+		m_Se?.Display(SoundSystem.SoundMixerController.Se);
+		m_Bgm?.Display(SoundSystem.SoundMixerController.Bgm);
+	}
+
+	private void OnDisable()
+	{
+		if (!m_VolumeChanged) return;
+		PlayerPrefs.Save();
+		m_VolumeChanged = false;
+	}
+
 	/// <summary>設定画面が閉じられた際に発火するイベント</summary>
 	public event Action OnClosed;
 
 	private void Awake()
 	{
+		MenuButtonSound.BindControls(gameObject);
 		if (m_CloseButton != null)
 		{
 			m_CloseButton.onClick.AddListener(Close);
 		}
 
+		m_Master?.Bind(value => SetMasterVolume(value / 100f));
+		m_Se?.Bind(value => SetSeVolume(value / 100f));
+		m_Bgm?.Bind(value => SetBgmVolume(value / 100f));
 		ConfigureLookSensitivitySlider();
 		SyncLookSensitivityUI();
 	}
@@ -141,27 +184,33 @@ public class SettingsPanelController : MonoBehaviour
 	// --- 将来的な設定項目のプレースホルダー/拡張ポイント ---
 
 	/// <summary>
-	/// マスター音量を変更します(将来的なAudioMixer連携用)。
+	/// マスター音量を変更します。
 	/// </summary>
 	public void SetMasterVolume(float volume)
 	{
-		// 将来実装: AudioMixerへの反映およびPlayerPrefs保存
+		SoundSystem.SoundMixerController.SetMaster(volume);
+		m_Master?.Display(SoundSystem.SoundMixerController.Master);
+		m_VolumeChanged = true;
 	}
 
 	/// <summary>
-	/// BGM音量を変更します(将来的なAudioMixer連携用)。
+	/// BGM音量を変更します。
 	/// </summary>
 	public void SetBgmVolume(float volume)
 	{
-		// 将来実装: AudioMixerへの反映およびPlayerPrefs保存
+		SoundSystem.SoundMixerController.SetBgm(volume);
+		m_Bgm?.Display(SoundSystem.SoundMixerController.Bgm);
+		m_VolumeChanged = true;
 	}
 
 	/// <summary>
-	/// SE音量を変更します(将来的なAudioMixer連携用)。
+	/// SE音量を変更します。
 	/// </summary>
 	public void SetSeVolume(float volume)
 	{
-		// 将来実装: AudioMixerへの反映およびPlayerPrefs保存
+		SoundSystem.SoundMixerController.SetSe(volume);
+		m_Se?.Display(SoundSystem.SoundMixerController.Se);
+		m_VolumeChanged = true;
 	}
 
 	/// <summary>

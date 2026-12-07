@@ -90,6 +90,7 @@ public sealed class ReplayClipData
 
 	public int FrameCount { get; private set; }
 	public float Duration { get; private set; }
+	internal System.Collections.Generic.List<ReplaySoundTrack.Entry> Sounds { get; } = new System.Collections.Generic.List<ReplaySoundTrack.Entry>();
 	public float GoalTime { get; private set; }
 	public ETeamType ScoringTeam { get; private set; }
 	public uint GoalSequence { get; private set; }
@@ -111,6 +112,7 @@ public sealed class ReplayClipData
 
 	public void Clear()
 	{
+		Sounds.Clear();
 		FrameCount = 0;
 		Duration = 0f;
 		GoalTime = 0f;
@@ -126,6 +128,7 @@ public sealed class ReplayClipData
 
 	public void BeginBuild(ETeamType scoringTeam, uint goalSequence, ReplayPlayerMeta[] metas, int metaCount)
 	{
+		Sounds.Clear();
 		FrameCount = 0;
 		Duration = 0f;
 		ScoringTeam = scoringTeam;
@@ -172,6 +175,8 @@ public sealed class ReplayClipData
 		ScoringTeam = source.ScoringTeam;
 		GoalSequence = source.GoalSequence;
 		Duration = source.Duration;
+		Sounds.Clear();
+		Sounds.AddRange(source.Sounds);
 		GoalTime = source.GoalTime;
 		PlayerMetaCount = Mathf.Min(source.PlayerMetaCount, m_PlayerMetas.Length);
 		for (int i = 0; i < PlayerMetaCount; i++)

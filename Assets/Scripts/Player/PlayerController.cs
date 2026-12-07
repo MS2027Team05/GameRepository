@@ -10,6 +10,7 @@ using UnityEngine.Serialization;
 /// プレイヤー全体の「状態管理(ステート)」と「各専門モジュールへの命令ルーティング」を担当するクラス。
 /// 自ら物理計算や描画は行わず、インターフェース経由で各モジュールに委託します。
 /// </summary>
+
 public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler, IPlayerFacingSource
 {
 	[Header("自端末専用オブジェクト")]
@@ -167,6 +168,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	public override void OnNetworkSpawn()
 	{
+		m_AudioProfile = GetComponent<PlayerNetworkProfile>();
 		if (m_InputReceiver == null)
 		{
 			m_InputReceiver = GetComponent<PlayerInputReceiver>();
@@ -221,6 +223,11 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	private void HandleLanded()
 	{
+		CompleteLanding(m_GravityMover is GravityMover mover ? mover.LastLandingPoint : transform.position);
+	}
+
+	private void CompleteLanding(Vector3 point)
+	{
 		if (m_IsFlightActive)
 		{
 			m_IsFlightActive = false;
@@ -229,6 +236,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			CancelBallAcquisition();
 			CancelPendingBallThrow();
 			CancelActiveSubAction();
+			EmitMovementSound(EGameSound.Landing, point);
 			m_AnimationController?.PlaySpecialMoveLanding();
 			if (CanUpdateMovementPhysics && !IsStunned && !m_IsStunnedOnFlying)
 				m_SurfaceMover?.BeginLandingMomentum(transform.forward);
@@ -274,6 +282,10 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	{
 		if (!IsOwner)
 		{
+			if (IsSpawned && (m_SharedCharge.Value != 0 || m_HoldAudible))
+			{
+				UpdateHoldPlayback(m_SharedCharge.Value != 0, (ESoundAudience)m_SharedCharge.Value);
+			}
 			if (IsSpawned && m_NetIsMovingEffectActive.Value)
 			{
 				UpdateRemoteMovingEffectPositions();
@@ -310,7 +322,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			m_GroundDetector.IsGrounded &&
 			!IsFalling)
 		{
-			HandleLanded();
+			CompleteLanding(m_GroundDetector is PlayerGroundDetector ground ? ground.LastDetectedPoint : transform.position);
 		}
 
 		// 非飛行時は移動中エフェクトを非表示にする
@@ -321,6 +333,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 		// 新アクションフローのみを更新する
 		UpdateReworkedFlow();
+		UpdateActionAudio();
 
 		UpdateSurfaceMoveInput();
 	}
@@ -557,6 +570,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			if (m_PlayerResource != null &&
 				!m_PlayerResource.CanAfford(airMoveCost))
 			{
+				EmitMovementSound(EGameSound.LowEnergy);
 				return false;
 			}
 
@@ -612,6 +626,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 		if (m_PlayerResource != null && !m_PlayerResource.CanAfford(moveCost))
 		{
+			EmitMovementSound(EGameSound.LowEnergy);
 			return false;
 		}
 
@@ -635,9 +650,15 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	private void CompleteGroundTakeoff(Vector3 targetPoint, Vector3 targetNormal, float moveCost)
 	{
 		if (!CanPerformActions || IsStunned ||
-			m_GravityMover == null || m_AimGuide == null ||
-			(m_PlayerResource != null && !m_PlayerResource.CanAfford(moveCost)))
+			m_GravityMover == null || m_AimGuide == null)
 		{
+			CancelGroundMoveAction();
+			return;
+		}
+
+		if (m_PlayerResource != null && !m_PlayerResource.CanAfford(moveCost))
+		{
+			EmitMovementSound(EGameSound.LowEnergy);
 			CancelGroundMoveAction();
 			return;
 		}
@@ -701,6 +722,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		if (m_GravityMover != null && m_GravityMover.IsFalling && m_UsedAimMove) return;
 		if (m_AnimationController == null || !m_AnimationController.BeginSpecialMoveAim()) return;
 		m_IsMoveActionHeld = true;
+		m_MoveSoundHoldStarted = Time.unscaledTimeAsDouble;
 	}
 
 	/// <summary>
@@ -733,6 +755,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		m_ReleasedMoveAimRotation = GetAimRotation();
 		m_ReleasedMoveAimDirection = m_ReleasedMoveAimRotation * Vector3.forward;
 		m_IsMoveActionPending = true;
+		UpdateActionAudio();
 		UpdatePendingMoveAction();
 	}
 
@@ -775,6 +798,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		m_CameraEffect?.PlayFallEffect();
 		if (IsOwner)
 		{
+			EmitMovementSound(EGameSound.SpecialMove);
 			OnLocalPlayerAirMoveStarted?.Invoke(OwnerClientId);
 		}
 	}
@@ -943,6 +967,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 		if (!m_PlayerResource.CanAfford(m_ElectricAction.RequiredCost))
 		{
+			EmitMovementSound(EGameSound.LowEnergy);
 			return;
 		}
 
@@ -1002,10 +1027,15 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 				m_ElectricAction != null &&
 				m_ElectricAction.TryReleaseAndFire())
 			{
+				EmitMovementSound(EGameSound.Discharge);
 				m_PlayerResource.TryConsume(cost);
 			}
 			else
 			{
+				if (m_PlayerResource != null && m_ElectricAction != null && !m_PlayerResource.CanAfford(cost))
+				{
+					EmitMovementSound(EGameSound.LowEnergy);
+				}
 				m_ElectricAction?.CancelCharge();
 			}
 
@@ -1282,6 +1312,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	[Rpc(SendTo.Owner)]
 	public void ApplyStunOwnerRpc(float duration)
 	{
+		EmitMovementSound(EGameSound.Stunned);
 		ApplyStun(duration);
 	}
 
@@ -1340,6 +1371,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	{
 		if (!IsOwner) return;
 		m_IsMatchActionEnabled = actionEnabled;
+		if (!actionEnabled) StopActionAudio();
 
 		if (!actionEnabled)
 		{
@@ -1413,6 +1445,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		{
 			m_MatchRigidbody.isKinematic = true;
 		}
+		EmitMovementSound(EGameSound.Respawn);
 	}
 
 	/// <summary>
@@ -1481,6 +1514,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	public override void OnNetworkDespawn()
 	{
+		StopActionAudio();
 		m_IsMoveActionHeld = false;
 		m_IsMoveActionPending = false;
 		m_HasPendingBallThrow = false;

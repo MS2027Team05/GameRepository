@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Net;
@@ -978,6 +978,7 @@ public class LobbyManager : NetworkBehaviour
 		if (!string.IsNullOrEmpty(m_TitleSceneName))
 		{
 			SceneManager.LoadScene(m_TitleSceneName);
+			MenuButtonSound.NotifySceneExit();
 		}
 	}
 

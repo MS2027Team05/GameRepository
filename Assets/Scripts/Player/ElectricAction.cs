@@ -23,6 +23,8 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 
 	private ILockOnProvider m_LockOnProvider;
 	private IPlayerResource m_PlayerResource;
+	private PlayerBallCarrier m_LastHolder;
+	private PlayerNetworkProfile m_HolderProfile;
 
 	private float m_ChargeTimer;
 	private bool m_IsCharging;
@@ -49,6 +51,34 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 			: Mathf.Clamp01(m_ChargeTimer / m_ChargeDuration);
 
 	public float RequiredCost => m_RequiredCost;
+
+	public bool CanAcquireLockedBall(ETeamType team)
+	{
+		if (!m_IsCharging || ChargeRatio < 1f || m_PlayerResource == null || !m_PlayerResource.CanAfford(RequiredCost) ||
+			m_LockOnProvider == null || !m_LockOnProvider.HasValidTarget) return false;
+
+		var ball = MatchManager.Instance != null ? MatchManager.Instance.MatchBall : null;
+		var target = m_LockOnProvider.CurrentTargetObject;
+		if (ball == null || !ball.IsSpawned || ball.IsStealing || target == null ||
+			!IsInHitRange(target.transform.position)) return false;
+
+		bool targetsBall = m_LockOnProvider.CurrentTargetType == ELockOnTargetType.Ball && target == ball.gameObject;
+		if (!ball.HasHolder) return targetsBall;
+
+		var holder = ball.CurrentHolder;
+		if (holder == null || holder.OwnerClientId == OwnerClientId) return false;
+		if (holder != m_LastHolder)
+		{
+			m_LastHolder = holder;
+			m_HolderProfile = holder.GetComponent<PlayerNetworkProfile>();
+		}
+		return m_HolderProfile != null && m_HolderProfile.Team != ETeamType.None && m_HolderProfile.Team != team &&
+			(targetsBall || (m_LockOnProvider.CurrentTargetType == ELockOnTargetType.EnemyPlayer &&
+			team != ETeamType.None && target == holder.gameObject));
+	}
+
+	private bool IsInHitRange(Vector3 position) => m_MaxHitDistance >= 0f &&
+		(position - transform.position).sqrMagnitude <= m_MaxHitDistance * m_MaxHitDistance;
 
 	private void Awake()
 	{
@@ -349,15 +379,8 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 			return;
 		}
 
-		// 攻撃者の位置を取得
-		Vector3 attackerPosition = transform.position;
-
 		// 対象までの距離をサーバー側でも確認
-		float distance = Vector3.Distance(
-			attackerPosition,
-			targetNetworkObject.transform.position);
-
-		if (distance > m_MaxHitDistance)
+		if (!IsInHitRange(targetNetworkObject.transform.position))
 			return;
 
 		PlayerBallCarrier attackerCarrier =
