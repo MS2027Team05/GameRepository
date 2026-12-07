@@ -15437,6 +15437,8 @@ MonoBehaviour:
   m_CameraPositionSmoothTime: 0.15
   m_CameraLookAtSmoothTime: 0.12
   m_PlaybackSpeed: 1
+  m_SkipEndWipe: 0
+  m_EndWipeDuration: 0.45
 --- !u!114 &1908607708
 MonoBehaviour:
   m_ObjectHideFlags: 0

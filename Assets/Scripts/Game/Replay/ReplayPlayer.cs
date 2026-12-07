@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -35,6 +35,12 @@ public sealed class ReplayPlayer : MonoBehaviour
 	[Tooltip("リプレイの再生倍率です(0以下で等倍1.0)。")]
 	[SerializeField] private float m_PlaybackSpeed;
 
+	[Header("終了時ワイプ設定")]
+	[Tooltip("ONにするとリプレイ終了時の短いワイプ遷移を省略して即時復帰します。")]
+	[SerializeField] private bool m_SkipEndWipe;
+	[Tooltip("リプレイ終了時の短いワイプ片道時間(秒、0以下でMatchLoadingOverlayControllerの設定値を使用)。")]
+	[SerializeField] private float m_EndWipeDuration;
+
 	/// <summary>
 	/// シーン内でリプレイ再生中かどうかを取得します。
 	/// </summary>
@@ -67,6 +73,8 @@ public sealed class ReplayPlayer : MonoBehaviour
 	private Action m_OnCompletedCallback;
 	private Transform m_ActiveGoalAnchor;
 	private bool m_IsPlaying;
+	private bool m_IsFinishingWipe;
+	private bool m_IsPostMatchReplay;
 	private bool m_HasTriggeredGoalEffect;
 	private float m_PlaybackTime;
 	private int m_FrameCursor;
@@ -104,7 +112,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 	/// <summary>
 	/// 指定されたクリップの再生を開始します。
 	/// </summary>
-	public bool Play(ReplayClipData clip, Action onCompleted = null)
+	public bool Play(ReplayClipData clip, Action onCompleted = null, bool isPostMatchReplay = false)
 	{
 		if (clip == null || !clip.IsValid)
 		{
@@ -127,6 +135,8 @@ public sealed class ReplayPlayer : MonoBehaviour
 		m_PlaybackTime = 0f;
 		m_FrameCursor = 0;
 		m_IsPlaying = true;
+		m_IsFinishingWipe = false;
+		m_IsPostMatchReplay = isPostMatchReplay;
 		m_HasTriggeredGoalEffect = false;
 		IsReplayActive = true;
 
@@ -140,8 +150,9 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 	/// <summary>
 	/// 再生を即時停止し、元のゲーム画面・カメラ・表示状態へ復帰させます。
+	/// 必要に応じて進行中または待機中のワイプオーバーレイも解除します。
 	/// </summary>
-	public void Stop()
+	public void Stop(bool clearPendingOverlay = false)
 	{
 		if (!m_IsPlaying)
 		{
@@ -149,6 +160,8 @@ public sealed class ReplayPlayer : MonoBehaviour
 		}
 
 		m_IsPlaying = false;
+		m_IsFinishingWipe = false;
+		m_IsPostMatchReplay = false;
 		m_HasTriggeredGoalEffect = false;
 		IsReplayActive = false;
 		m_CurrentClip = null;
@@ -158,11 +171,16 @@ public sealed class ReplayPlayer : MonoBehaviour
 		RestoreCameras();
 		DeactivateActors();
 		RestoreRealWorldVisuals();
+
+		if (clearPendingOverlay)
+		{
+			MatchLoadingOverlayController.Instance?.HideImmediate();
+		}
 	}
 
 	private void Update()
 	{
-		if (!m_IsPlaying || m_CurrentClip == null)
+		if (!m_IsPlaying || m_CurrentClip == null || m_IsFinishingWipe)
 		{
 			return;
 		}
@@ -199,9 +217,43 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 	private void CompletePlayback()
 	{
-		Action callback = m_OnCompletedCallback;
-		Stop();
-		callback?.Invoke();
+		bool useWipe = !m_SkipEndWipe && MatchLoadingOverlayController.Instance != null;
+		if (!useWipe)
+		{
+			Action immediateCallback = m_OnCompletedCallback;
+			Stop();
+			immediateCallback?.Invoke();
+			return;
+		}
+
+		m_IsFinishingWipe = true;
+		float wipeDuration = m_EndWipeDuration > 0.01f ? m_EndWipeDuration : -1f;
+
+		if (m_IsPostMatchReplay)
+		{
+			Action postMatchCallback = m_OnCompletedCallback;
+			MatchLoadingOverlayController.Instance.PlayShortWipeBetweenCuts(
+				wipeDuration,
+				onScreenCovered: () =>
+				{
+					Stop();
+				},
+				onCompleted: () =>
+				{
+					postMatchCallback?.Invoke();
+				});
+			return;
+		}
+
+		MatchLoadingOverlayController.Instance.PlayShortWipeOut(
+			wipeDuration,
+			onScreenCovered: () =>
+			{
+				Action callback = m_OnCompletedCallback;
+				Stop();
+				callback?.Invoke();
+			},
+			waitUntilMatchRestart: true);
 	}
 
 	private void EnsureActorsPrepared()

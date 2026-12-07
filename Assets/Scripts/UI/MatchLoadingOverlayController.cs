@@ -126,10 +126,12 @@ public class MatchLoadingOverlayController : MonoBehaviour
 	/// <summary>
 	/// ローディング待機幕またはトランジションが現在画面を覆っているかを取得します。
 	/// </summary>
-	public bool IsBlockingOverlayActive => m_IsLoadingVisible || m_IsTransitionRunning;
+	public bool IsBlockingOverlayActive => m_IsLoadingVisible || m_IsTransitionRunning || m_IsScreenCoveredForRestart;
 
 	private bool m_IsLoadingVisible;
 	private bool m_IsTransitionRunning;
+	private bool m_IsScreenCoveredForRestart;
+	private float m_PendingRestartWipeInDuration;
 	private bool m_HasSubscribedMatchManager;
 	private Tween m_RevealSequenceTween;
 
@@ -186,6 +188,7 @@ public class MatchLoadingOverlayController : MonoBehaviour
 	{
 		m_RevealSequenceTween?.Kill();
 		m_IsTransitionRunning = false;
+		m_IsScreenCoveredForRestart = false;
 		m_IsLoadingVisible = true;
 		m_PrimaryOverlay?.ShowLoadingImmediate();
 		RefreshSecondaryDisplayVisibility();
@@ -202,6 +205,7 @@ public class MatchLoadingOverlayController : MonoBehaviour
 	{
 		m_RevealSequenceTween?.Kill();
 		m_IsTransitionRunning = false;
+		m_IsScreenCoveredForRestart = false;
 		m_IsLoadingVisible = false;
 		m_PrimaryOverlay?.HideAllImmediate();
 		m_SecondaryOverlay?.HideAllImmediate();
@@ -214,6 +218,7 @@ public class MatchLoadingOverlayController : MonoBehaviour
 	{
 		m_RevealSequenceTween?.Kill();
 		m_IsLoadingVisible = false;
+		m_IsScreenCoveredForRestart = false;
 		m_IsTransitionRunning = true;
 
 		float fadeDuration = m_LoadingTextFadeDuration > 0.01f
@@ -244,19 +249,38 @@ public class MatchLoadingOverlayController : MonoBehaviour
 		Action onScreenCovered,
 		Action onCompleted = null)
 	{
-		float halfDuration = durationOverride > 0.01f
-			? durationOverride
-			: (m_ShortWipeDuration > 0.01f ? m_ShortWipeDuration : m_DefaultShortWipeDuration);
+		PlayShortWipeOut(
+			durationOverride,
+			() =>
+			{
+				onScreenCovered?.Invoke();
+				PlayShortWipeIn(durationOverride, onCompleted);
+			},
+			waitUntilMatchRestart: false);
+	}
+
+	/// <summary>
+	/// 短いワイプアウトで画面を閉じ、完全に覆ったタイミングでコールバックを呼び出します。
+	/// waitUntilMatchRestart が true の場合、試合リスタート(Countdown)遷移まで暗転を維持します。
+	/// </summary>
+	public void PlayShortWipeOut(
+		float durationOverride,
+		Action onScreenCovered,
+		bool waitUntilMatchRestart = false)
+	{
+		float halfDuration = ResolveShortWipeHalfDuration(durationOverride);
 
 		m_RevealSequenceTween?.Kill();
 		m_IsLoadingVisible = false;
 		m_IsTransitionRunning = true;
+		m_IsScreenCoveredForRestart = waitUntilMatchRestart;
+		m_PendingRestartWipeInDuration = halfDuration;
 
 		if (m_PrimaryOverlay == null || m_PrimaryOverlay.TransitionEffect == null)
 		{
-			onScreenCovered?.Invoke();
 			m_IsTransitionRunning = false;
-			onCompleted?.Invoke();
+			m_IsScreenCoveredForRestart = false;
+			onScreenCovered?.Invoke();
 			return;
 		}
 
@@ -267,19 +291,50 @@ public class MatchLoadingOverlayController : MonoBehaviour
 
 		m_PrimaryOverlay.TransitionEffect.PlayTransitionOut(halfDuration, 0f, () =>
 		{
+			m_IsTransitionRunning = false;
 			onScreenCovered?.Invoke();
-
-			if (IsSecondaryOverlayAvailable() && m_SecondaryOverlay.TransitionEffect != null)
-			{
-				m_SecondaryOverlay.TransitionEffect.PlayTransitionIn(halfDuration, 0f);
-			}
-
-			m_PrimaryOverlay.TransitionEffect.PlayTransitionIn(halfDuration, 0f, () =>
-			{
-				m_IsTransitionRunning = false;
-				onCompleted?.Invoke();
-			});
 		});
+	}
+
+	/// <summary>
+	/// 暗転状態から短いワイプインで画面を開きます。
+	/// </summary>
+	public void PlayShortWipeIn(float durationOverride, Action onCompleted = null)
+	{
+		float halfDuration = ResolveShortWipeHalfDuration(durationOverride);
+
+		m_RevealSequenceTween?.Kill();
+		m_IsLoadingVisible = false;
+		m_IsScreenCoveredForRestart = false;
+		m_IsTransitionRunning = true;
+
+		if (m_PrimaryOverlay == null || m_PrimaryOverlay.TransitionEffect == null)
+		{
+			m_IsTransitionRunning = false;
+			onCompleted?.Invoke();
+			return;
+		}
+
+		if (IsSecondaryOverlayAvailable() && m_SecondaryOverlay.TransitionEffect != null)
+		{
+			m_SecondaryOverlay.TransitionEffect.PlayTransitionIn(halfDuration, 0f);
+		}
+
+		m_PrimaryOverlay.TransitionEffect.PlayTransitionIn(halfDuration, 0f, () =>
+		{
+			m_IsTransitionRunning = false;
+			onCompleted?.Invoke();
+		});
+	}
+
+	private float ResolveShortWipeHalfDuration(float durationOverride)
+	{
+		if (durationOverride > 0.01f)
+		{
+			return durationOverride;
+		}
+
+		return m_ShortWipeDuration > 0.01f ? m_ShortWipeDuration : m_DefaultShortWipeDuration;
 	}
 
 	private void InitializeOverlaysForLoading()
@@ -357,6 +412,17 @@ public class MatchLoadingOverlayController : MonoBehaviour
 
 	private void HandleMatchStateChanged(MatchManager.EMatchState state)
 	{
+		// リプレイ終了後の暗転中にリスタート配置が完了しカウントダウン等へ進んだらワイプインで開く
+		if (m_IsScreenCoveredForRestart &&
+			(state == MatchManager.EMatchState.Countdown ||
+			state == MatchManager.EMatchState.Playing ||
+			state == MatchManager.EMatchState.Finished ||
+			state == MatchManager.EMatchState.Waiting))
+		{
+			PlayShortWipeIn(m_PendingRestartWipeInDuration);
+			return;
+		}
+
 		// カットシーンを経由せずCountdown/Playingへ進んだ場合もローディング幕を取り残さない
 		if ((state == MatchManager.EMatchState.Countdown || state == MatchManager.EMatchState.Playing) &&
 			m_IsLoadingVisible &&

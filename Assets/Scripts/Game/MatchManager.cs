@@ -961,7 +961,7 @@ public class MatchManager : NetworkBehaviour
 			: m_ReplayRecorder?.LatestGoalClip;
 
 		if (clip != null && clip.IsValid && m_ReplayPlayer != null &&
-			m_ReplayPlayer.Play(clip, OnLocalReplayPlaybackFinished))
+			m_ReplayPlayer.Play(clip, OnLocalReplayPlaybackFinished, useBestGoal))
 		{
 			return;
 		}
@@ -1266,7 +1266,7 @@ public class MatchManager : NetworkBehaviour
 
 		if (previousValue == EMatchState.GoalReplay && newValue != EMatchState.GoalReplay)
 		{
-			m_ReplayPlayer?.Stop();
+			m_ReplayPlayer?.Stop(true);
 		}
 
 		if (previousValue == EMatchState.OpeningCutscene && newValue != EMatchState.OpeningCutscene)
