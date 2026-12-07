@@ -40,6 +40,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		InitializeRespawnAnimation();
 		InitializeAcquisitionAnimation();
 		InitializeStunAnimation();
+		InitializeLandingAnimation();
 
 		if (m_SurfaceMover == null)
 		{
@@ -86,6 +87,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 
 		bool shouldMove =
 			!IsRespawning &&
+			!IsLandingRecovery &&
 			m_PlayerController.IsMatchActionEnabled &&
 			m_PlayerController.IsIdle &&
 			m_SurfaceMover.CurrentPlaneSpeed > m_MoveSpeedThreshold;
@@ -118,6 +120,8 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		ResetLocalAcquisitionAnimation();
 		m_StunState.OnValueChanged -= HandleStunChanged;
 		ResetLocalStunAnimation();
+		m_LocalSpecialMoveState = default;
+		RefreshLandingRecoveryState();
 		IsRespawning = false;
 		m_LocalRespawnState = default;
 	}

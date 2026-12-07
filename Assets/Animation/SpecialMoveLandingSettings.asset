@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 42a53568c20f1374e996e4dc72002bac, type: 3}
+  m_Name: SpecialMoveLandingSettings
+  m_EditorClassIdentifier: Assembly-CSharp::SpecialMoveLandingSettings
+  m_PassiveClip: {fileID: 1827226128182048838, guid: 17bb502eb93ca5d43b8d2bcc81822e74, type: 3}
+  m_LandingClip: {fileID: 1827226128182048838, guid: b9a05e0931799f549ad9710d0840e20d, type: 3}
+  m_GroundLayerMask:
+    serializedVersion: 2
+    m_Bits: 128
+  m_HandContactDistance: 0.05
+  m_ProbeLift: 0.25
+  m_MomentumDuration: 0.3
+  m_MomentumSpeedMultiplier: 1.2
+  m_ReverseMomentumDecayMultiplier: 3

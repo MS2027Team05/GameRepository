@@ -4,7 +4,7 @@
 /// 地上・曲面・壁面でのカメラ基準歩行移動・運動量転送・ダウンフォース・姿勢回転を担当するコンポーネント。
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
-public class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
+public partial class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 {
 	private const float m_SteepBlendStartDot = 0.85f;
 	private const float m_SteepBlendEndDot = 0.98f;
@@ -38,6 +38,8 @@ public class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 	private Vector3 m_LastSnapVelocity;
 	private Vector3 m_LastDownforce;
 	private float m_LastNormalDiff;
+	private Vector3 m_PreviousGroundNormal;
+	private bool m_HasPreviousGroundNormal;
 
 	/// <summary>
 	/// 現在の接平面進行方向ベクトルを取得します。
@@ -102,6 +104,7 @@ public class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 	/// </summary>
 	public void ResetMovement()
 	{
+		CancelLandingMomentum();
 		m_MoveInput = Vector2.zero;
 		m_CameraTransform = null;
 		m_LastMoveDirection = transform.forward;
@@ -109,6 +112,7 @@ public class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 		m_LastSnapVelocity = Vector3.zero;
 		m_LastDownforce = Vector3.zero;
 		m_LastNormalDiff = 0f;
+		m_HasPreviousGroundNormal = false;
 	}
 
 	/// <summary>
@@ -127,7 +131,9 @@ public class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 
 		if (!isGrounded)
 		{
+			CancelLandingMomentum();
 			m_LastPlaneSpeed = 0f;
+			m_HasPreviousGroundNormal = false;
 			// 未接地かつ非落下時: 直前の歩行慣性で空中滑走しないようドラッグ制動
 			float dragRate = m_GroundAcceleration > 0f ? m_GroundAcceleration * 2.5f : 30.0f;
 			m_Rigidbody.linearVelocity = Vector3.MoveTowards(m_Rigidbody.linearVelocity, Vector3.zero, dragRate * Time.fixedDeltaTime);
@@ -136,6 +142,7 @@ public class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 
 		Vector3 targetVelocity = Vector3.zero;
 		Vector3 moveDir = Vector3.zero;
+		Vector3 requestedMoveDirection = Vector3.zero;
 
 		if (m_MoveInput.sqrMagnitude > 0.001f && TryResolveMovementBasis(groundNormal, out Vector3 forwardOnPlane, out Vector3 rightOnPlane))
 		{
@@ -144,6 +151,7 @@ public class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 			{
 				rawMoveDir.Normalize();
 			}
+			requestedMoveDirection = rawMoveDir;
 
 			// 【アルゴリズム: 接平面移動ベクトルの慣性平滑化 (Tangent Plane Inertial Smoothing)】
 			// 角を回り込む際、法線の回転に伴ってカメラの投影ベクトルが直角にねじれてガタつくのを防止します。
@@ -197,22 +205,30 @@ public class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 		Vector3 relativeVel = m_Rigidbody.linearVelocity - groundVelocity;
 		Vector3 normalVel = Vector3.Project(relativeVel, groundNormal);
 		Vector3 planeVel = relativeVel - normalVel;
+		// 前回分の追加慣性を分離し、通常の加減速へ累積させないようにします。
+		planeVel -= Vector3.ProjectOnPlane(m_AppliedLandingMomentum, groundNormal);
 
-		// スピード維持の運動量転送(角を跨いだ際、直前の走破スピードの数値を新面へ直接転送して失速と飛び出しを防止)
-		if (m_MoveInput.sqrMagnitude > 0.001f && moveDir.sqrMagnitude > 0.001f)
+		// 接地面が変わったときだけ直前の速度を引き継ぎ、通常の加速では最高速度へ補正しません。
+		bool groundNormalChanged = m_HasPreviousGroundNormal &&
+			Vector3.Dot(m_PreviousGroundNormal, groundNormal) < 0.9999f;
+		if (groundNormalChanged && m_MoveInput.sqrMagnitude > 0.001f && moveDir.sqrMagnitude > 0.001f)
 		{
 			float targetSpeed = (m_GroundMoveSpeed > 0f ? m_GroundMoveSpeed : 10.0f) * m_SpeedMultiplier;
+			float preservedSpeed = Mathf.Min(m_LastPlaneSpeed, targetSpeed);
 			float currentForwardSpeed = Vector3.Dot(planeVel, moveDir);
 
-			if (currentForwardSpeed < targetSpeed * 0.85f && m_LastPlaneSpeed > targetSpeed * 0.5f)
+			if (currentForwardSpeed < preservedSpeed * 0.85f && m_LastPlaneSpeed > targetSpeed * 0.5f)
 			{
-				planeVel = moveDir * targetSpeed;
+				planeVel = moveDir * preservedSpeed;
 			}
 		}
+		m_PreviousGroundNormal = groundNormal;
+		m_HasPreviousGroundNormal = true;
 
 		// 接平面上の速度を加減速補間
 		float accel = m_GroundAcceleration > 0f ? m_GroundAcceleration : 15.0f;
 		Vector3 newPlaneVel = Vector3.MoveTowards(planeVel, targetVelocity, accel * Time.fixedDeltaTime);
+		newPlaneVel += UpdateLandingMomentum(groundNormal, requestedMoveDirection);
 		m_LastPlaneSpeed = newPlaneVel.magnitude;
 
 		// 曲面・角回り込み時の求心吸着スナップ

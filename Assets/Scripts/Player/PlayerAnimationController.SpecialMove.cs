@@ -4,7 +4,7 @@ using UnityEngine;
 
 /// <summary>
 /// 特殊移動の開始・着地・中断を同期し、プレイヤーとテンタクルへ同時に反映します。
-/// 各クリップの再生終了による遷移はAnimator側で管理します。
+/// 通常のクリップ遷移はAnimator側、受け身からの切り替えは両手の接地で管理します。
 /// </summary>
 public sealed partial class PlayerAnimationController
 {
@@ -14,7 +14,8 @@ public sealed partial class PlayerAnimationController
 		Aim,
 		Jump,
 		Landing,
-		Fall
+		Fall,
+		Passive
 	}
 
 	private struct SpecialMoveAnimationState : INetworkSerializable, IEquatable<SpecialMoveAnimationState>
@@ -114,13 +115,14 @@ public sealed partial class PlayerAnimationController
 	}
 
 	/// <summary>
-	/// 飛行から着地したときにLandingを開始します。
+	/// 飛行から着地したときに受け身を開始します。
 	/// </summary>
 	public void PlaySpecialMoveLanding()
 	{
 		if (m_LocalSpecialMoveState.m_Phase != ESpecialMoveAnimationPhase.None)
 		{
-			SetSpecialMovePhase(ESpecialMoveAnimationPhase.Landing);
+			SetSpecialMovePhase(m_LandingSettings != null && m_LandingSettings.IsConfigured
+				? ESpecialMoveAnimationPhase.Passive : ESpecialMoveAnimationPhase.Landing);
 		}
 	}
 
@@ -170,6 +172,7 @@ public sealed partial class PlayerAnimationController
 		ApplySpecialMoveToActiveAnimators(m_TentacleAnimators, m_TentacleAnimatorsWereActive, true, false);
 		ApplyThrowAnimationToActiveModels();
 		SampleAcquisitionPose(AcquisitionPhase, m_LocalAcquisitionState.m_StartedAt);
+		RefreshLandingRecoveryState();
 	}
 
 	private void LateUpdate()
@@ -181,6 +184,7 @@ public sealed partial class PlayerAnimationController
 		UpdateRespawnModelActivation();
 		UpdateAcquisitionModelActivation();
 		UpdateStunModelActivation();
+		UpdateLandingRecovery();
 	}
 
 	private void ApplySpecialMoveToActiveAnimators(Animator[] animators, bool[] previouslyActive, bool isTentacle, bool onlyNewlyActive)
@@ -217,6 +221,9 @@ public sealed partial class PlayerAnimationController
 				break;
 			case ESpecialMoveAnimationPhase.Landing when !isTentacle:
 				stateHash = m_SpecialMoveLandingHash;
+				break;
+			case ESpecialMoveAnimationPhase.Passive when !isTentacle:
+				stateHash = m_SpecialMovePassiveHash;
 				break;
 			case ESpecialMoveAnimationPhase.Fall when !isTentacle:
 				stateHash = m_SpecialMoveFallHash;

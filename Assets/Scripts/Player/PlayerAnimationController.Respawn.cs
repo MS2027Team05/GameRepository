@@ -90,6 +90,7 @@ public sealed partial class PlayerAnimationController
 				m_RespawnModelsWereActive[index] = active;
 			}
 		}
+		RefreshLandingRecoveryState();
 		RespawnAnimationChanged?.Invoke();
 	}
 

@@ -236,7 +236,12 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			m_IsFlightActive = false;
 			m_IsMoveActionHeld = false;
 			m_IsMoveActionPending = false;
+			CancelBallAcquisition();
+			CancelPendingBallThrow();
+			CancelActiveSubAction();
 			m_AnimationController?.PlaySpecialMoveLanding();
+			if (CanUpdateMovementPhysics && !IsStunned && !m_IsStunnedOnFlying)
+				m_SurfaceMover?.BeginLandingMomentum(transform.forward);
 			DeactivateMovingEffect();
 		}
 
@@ -286,8 +291,16 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			return;
 		}
 
+		// 受け身による入力制限中も、着地待ちだったスタンを開始します。
+		if (!IsFalling && !m_IsFlightActive && !IsStunned && m_IsStunnedOnFlying)
+		{
+			m_StunCoroutine = StartCoroutine(StunRoutine(m_StunDuration));
+			m_IsStunnedOnFlying = false;
+		}
+
 		if (!CanPerformActions)
 		{
+			UpdateSurfaceMoveInput();
 			m_ActionHelpUI?.Hide();
 			return;
 		}
@@ -310,13 +323,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			HandleLanded();
 		}
 
-		// 飛行中に電撃受けていたら着地したときにスタン
-		if (!IsFalling && !m_IsFlightActive && !IsStunned && m_IsStunnedOnFlying)
-		{
-			m_StunCoroutine = StartCoroutine(StunRoutine(m_StunDuration));
-			m_IsStunnedOnFlying = false;
-		}
-
 		// 非飛行時は移動中エフェクトを非表示にする
 		if (!m_IsFlightActive && !IsFalling)
 		{
@@ -326,13 +332,21 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		// 新アクションフローのみを更新する
 		UpdateReworkedFlow();
 
-		// 地上移動入力のルーティング
+		UpdateSurfaceMoveInput();
+	}
+
+	/// <summary>
+	/// 行動制限とは別に地上移動入力を反映し、受け身中も加減速を継続します。
+	/// </summary>
+	private void UpdateSurfaceMoveInput()
+	{
 		if (m_SurfaceMover != null && m_InputReceiver != null)
 		{
 			bool suppressSurfaceMove =
-				!CanPerformActions ||
+				!CanUpdateMovementPhysics ||
 				IsStunned ||
 				(m_AimGuide != null && m_AimGuide.IsTakingOff);
+			if (suppressSurfaceMove) m_SurfaceMover.CancelLandingMomentum();
 
 			Vector2 moveInput = suppressSurfaceMove
 				? Vector2.zero
@@ -350,7 +364,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	private void FixedUpdate()
 	{
-		if (!IsOwner || !CanPerformActions)
+		if (!IsOwner || !CanUpdateMovementPhysics)
 		{
 			return;
 		}
@@ -1488,6 +1502,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	{
 		if (m_AnimationController != null) m_AnimationController.ThrowReleaseReached -= HandleThrowReleaseReached;
 		if (m_AnimationController != null) m_AnimationController.RespawnAnimationChanged -= RefreshActionAvailability;
+		if (m_AnimationController != null) m_AnimationController.LandingRecoveryChanged -= RefreshActionAvailability;
 		if (IsOwner)
 		{
 			PlayerInputReceiver.SetCursorLocked(false);

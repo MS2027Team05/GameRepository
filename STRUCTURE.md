@@ -215,3 +215,10 @@ GameRepository/
 
 - PlayerAnimationControllerのスタン部分クラスは、Ownerの実際のスタン状態から開始時刻と解除を同期し、スタン専用レイヤーでループ再生する。通常移動・投球・取得より優先し、男女変更や途中参加にも同じ経過位置を反映する。
 - 復帰モーション中はスタン表示を解除する。空中被弾時の着地待ちと持続時間は既存のPlayerControllerが管理し、表示側はそのスタンフラグに追従する。
+
+### 受け身から着地復帰への接続
+
+- PlayerAnimationControllerの着地部分クラスは、姿勢評価後に左右の手首から着地面方向へ接地を検出し、両方の接地が揃った時点、またはPassiveの再生終了時にLandingへ切り替える。判定はOwnerが行い、既存の特殊移動段階・開始時刻の同期を共用する。
+- 接地距離・地面レイヤー・復帰時間はSpecialMoveLandingSettingsで共用し、男女の手首参照はPlayerPrefabに保持する。PassiveとLandingの間も地上移動・加減速・接地検知を継続し、投球や新規の特殊移動を制限する。受け身の開始・終了では速度をリセットせず、スタン・リスポーン・試合制限は別に評価する。
+
+- 受け身の移動慣性: PlayerController.HandleLandedからISurfaceMover.BeginLandingMomentumを呼び、PlayerSurfaceMover.Landingが着地方向の初速と追加慣性の減衰を管理する。設定はSpecialMoveLandingSettingsで共有し、通常の歩行加減速と追加分を分離する。逆入力で減衰を早め、未接地・スタン・離陸・リスポーン・試合制限で持ち越しを防ぐ。
