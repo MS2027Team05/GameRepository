@@ -44,6 +44,7 @@ public sealed partial class PlayerAnimationController
 	private static readonly int m_IdleHash = Animator.StringToHash("Base Layer.Idle");
 	private static readonly int m_IdleBallHash = Animator.StringToHash("Base Layer.Idle_Ball");
 	private static readonly int m_RunHash = Animator.StringToHash("Base Layer.Run");
+	private static readonly int m_RunBallHash = Animator.StringToHash("Base Layer.Run_Ball");
 
 	private readonly NetworkVariable<SpecialMoveAnimationState> m_SpecialMoveState = new NetworkVariable<SpecialMoveAnimationState>(
 		default,
@@ -52,6 +53,11 @@ public sealed partial class PlayerAnimationController
 	private SpecialMoveAnimationState m_LocalSpecialMoveState;
 	private bool[] m_SpecialMoveAnimatorWasActive;
 	private bool[] m_TentacleAnimatorsWereActive;
+
+	/// <summary>
+	/// AimからStandbyまで、特殊移動の構えが継続しているかを取得します。
+	/// </summary>
+	public bool IsSpecialMoveAiming => m_LocalSpecialMoveState.m_Phase == ESpecialMoveAnimationPhase.Aim;
 
 	/// <summary>
 	/// Aimの完了後に解放待ちの移動を開始できるかを取得します。
@@ -92,7 +98,7 @@ public sealed partial class PlayerAnimationController
 	}
 
 	/// <summary>
-	/// 予備浮上または空中追加移動の開始時に両モデルのJumpを開始します。
+	/// 地上からの予備浮上開始時に両モデルのJumpを開始します。
 	/// </summary>
 	public void PlaySpecialMoveJump()
 	{
@@ -100,7 +106,7 @@ public sealed partial class PlayerAnimationController
 	}
 
 	/// <summary>
-	/// 予備浮上後にFallを開始し、空中追加移動の取り消し時には飛行表示へ戻します。
+	/// 予備浮上完了時・空中追加移動時にFallを開始し、取り消し時にも飛行表示へ戻します。
 	/// </summary>
 	public void PlaySpecialMoveFall()
 	{
@@ -159,6 +165,7 @@ public sealed partial class PlayerAnimationController
 		ApplyBallState();
 		ApplySpecialMoveToActiveAnimators(m_Animators, m_SpecialMoveAnimatorWasActive, false, false);
 		ApplySpecialMoveToActiveAnimators(m_TentacleAnimators, m_TentacleAnimatorsWereActive, true, false);
+		ApplyThrowAnimationToActiveModels();
 	}
 
 	private void LateUpdate()
@@ -167,6 +174,7 @@ public sealed partial class PlayerAnimationController
 		// モデル切り替えで有効になったAnimatorにも、現在の段階と経過時間を反映します。
 		ApplySpecialMoveToActiveAnimators(m_Animators, m_SpecialMoveAnimatorWasActive, false, true);
 		ApplySpecialMoveToActiveAnimators(m_TentacleAnimators, m_TentacleAnimatorsWereActive, true, true);
+		UpdateThrowModelActivation();
 	}
 
 	private void ApplySpecialMoveToActiveAnimators(Animator[] animators, bool[] previouslyActive, bool isTentacle, bool onlyNewlyActive)
@@ -227,8 +235,9 @@ public sealed partial class PlayerAnimationController
 
 	private int GetLocomotionStateHash()
 	{
-		if (IsMoving) return m_RunHash;
-		return m_BallCarrier != null && m_BallCarrier.HasBall ? m_IdleBallHash : m_IdleHash;
+		bool hasBall = m_BallCarrier != null && m_BallCarrier.HasBall;
+		if (IsMoving) return hasBall ? m_RunBallHash : m_RunHash;
+		return hasBall ? m_IdleBallHash : m_IdleHash;
 	}
 
 	private Animator GetActivePlayerAnimator()
