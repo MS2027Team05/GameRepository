@@ -69,6 +69,12 @@ public class SpectatorOverlayUIController : MonoBehaviour
 			return;
 		}
 
+		if (OpeningCutscenePlayer.IsCutsceneActive)
+		{
+			m_PossessionText.text = "<color=#88DDFF>STAGE INTRO</color>";
+			return;
+		}
+
 		if (m_CachedBall == null)
 		{
 			m_CachedBall = FindFirstObjectByType<BallController>();

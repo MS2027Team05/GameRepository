@@ -34,6 +34,15 @@ public class PlayerChargeProgress : MonoBehaviour
 	// Owner判定用
 	private bool m_OwnerChecked;
 
+	private void Awake()
+	{
+		// Spawn確定でOwnerと判明するまでセグメント表示を隠しておきます。
+		if (m_SegmentsRoot != null)
+		{
+			m_SegmentsRoot.gameObject.SetActive(false);
+		}
+	}
+
 	private void Start()
 	{
 		// 棒を生成
@@ -87,6 +96,11 @@ public class PlayerChargeProgress : MonoBehaviour
 		m_OwnerChecked = true;
 
 		gameObject.SetActive(true);
+
+		if (m_SegmentsRoot != null)
+		{
+			m_SegmentsRoot.gameObject.SetActive(true);
+		}
 
 		// 接続時はチャージ表示を初期化
 		ResetProgress();

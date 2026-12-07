@@ -199,5 +199,22 @@ public class SpectatorDisplayManager : MonoBehaviour
 				}
 			}
 		}
+
+		EnsureCommentaryComponents(isServer);
+	}
+
+	private void EnsureCommentaryComponents(bool isServer)
+	{
+		if (isServer && GetComponent<SpectatorCommentaryRelay>() == null &&
+			FindFirstObjectByType<SpectatorCommentaryRelay>(FindObjectsInactive.Include) == null)
+		{
+			gameObject.AddComponent<SpectatorCommentaryRelay>();
+		}
+
+		if (GetComponent<SpectatorCommentaryController>() == null &&
+			FindFirstObjectByType<SpectatorCommentaryController>(FindObjectsInactive.Include) == null)
+		{
+			gameObject.AddComponent<SpectatorCommentaryController>();
+		}
 	}
 }

@@ -43,6 +43,7 @@ public class StaffInspectionMenuController : MonoBehaviour
 	[SerializeField] private Toggle m_InfiniteEnergyToggle;
 	[SerializeField] private Toggle m_InfiniteTimeToggle;
 	[SerializeField] private Button m_RespawnPlayerButton;
+	[SerializeField] private Button m_SkipOpeningCutsceneButton;
 	[SerializeField] private TMP_Dropdown m_SceneTransitionDropdown;
 	[SerializeField] private Button m_LoadSelectedSceneButton;
 
@@ -186,6 +187,16 @@ public class StaffInspectionMenuController : MonoBehaviour
 				: MatchManager.IsInfiniteTimeDebugEnabled;
 			m_InfiniteTimeToggle.SetIsOnWithoutNotify(isInfiniteTime);
 		}
+
+		if (m_SkipOpeningCutsceneButton != null)
+		{
+			bool isServer = NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
+			bool canSkip = !isLobby &&
+				isServer &&
+				MatchManager.Instance != null &&
+				MatchManager.Instance.MatchState == MatchManager.EMatchState.OpeningCutscene;
+			m_SkipOpeningCutsceneButton.interactable = canSkip;
+		}
 	}
 
 	private void SetupButtonListeners()
@@ -293,6 +304,17 @@ public class StaffInspectionMenuController : MonoBehaviour
 		if (m_RespawnPlayerButton != null)
 		{
 			m_RespawnPlayerButton.onClick.AddListener(RespawnLocalPlayer);
+		}
+
+		if (m_SkipOpeningCutsceneButton != null)
+		{
+			m_SkipOpeningCutsceneButton.onClick.AddListener(() =>
+			{
+				if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
+				{
+					MatchManager.Instance?.SkipOpeningCutscene();
+				}
+			});
 		}
 
 		if (m_LoadSelectedSceneButton != null)
