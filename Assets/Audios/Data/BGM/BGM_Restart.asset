@@ -22,7 +22,7 @@ MonoBehaviour:
     m_Id: 9269b68373804349ae8b6af6331ebe15
   m_Clips: []
   m_OutputMixerGroup: {fileID: 0}
-  m_Volume: 0.43
+  m_Volume: 0.2
   m_PitchRange: {x: 1, y: 1}
   m_FadeInDuration: 3
   m_FadeOutDuration: 4

@@ -17,12 +17,12 @@ MonoBehaviour:
   m_Loop: 1
   m_Lifetime: 0
   m_Entries:
-  - m_Clip: {fileID: 8300000, guid: 8bbe5f4b9ab5c18408994cd1a883e204, type: 3}
+  - m_Clip: {fileID: 8300000, guid: ddbd617d6dc92ff4ba9f4b18a9aba477, type: 3}
     m_Gain: 1
     m_Id: a83cc0d4bfd7450f919fb2a3a3fdc707
   m_Clips: []
   m_OutputMixerGroup: {fileID: 0}
-  m_Volume: 0.263
+  m_Volume: 0.2
   m_PitchRange: {x: 1, y: 1}
   m_FadeInDuration: 3
   m_FadeOutDuration: 4

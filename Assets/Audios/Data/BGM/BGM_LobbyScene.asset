@@ -17,7 +17,7 @@ MonoBehaviour:
   m_Loop: 1
   m_Lifetime: 0
   m_Entries:
-  - m_Clip: {fileID: 8300000, guid: 892921a259739454d98c626aafce145f, type: 3}
+  - m_Clip: {fileID: 8300000, guid: 44bb72adeeb448a4db7af2fd75d86c89, type: 3}
     m_Gain: 1
     m_Id: 9269b68373804349ae8b6af6331ebe15
   m_Clips: []

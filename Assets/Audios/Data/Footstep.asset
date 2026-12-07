@@ -17,12 +17,9 @@ MonoBehaviour:
   m_Loop: 0
   m_Lifetime: 0
   m_Entries:
-  - m_Clip: {fileID: 8300000, guid: 188ab0f980e552e40b51a59995e56485, type: 3}
-    m_Gain: 4
+  - m_Clip: {fileID: 8300000, guid: 3d3a3165c4711e34dbd056cdb72fd8df, type: 3}
+    m_Gain: 1
     m_Id: cdee9e64264d4780915ea92e19d5687d
-  - m_Clip: {fileID: 8300000, guid: d2b63cde3f5d10a47a7cae8258d4c2d1, type: 3}
-    m_Gain: 0.48
-    m_Id: 9ecd68f6bc64426a9d98a84c0a42feeb
   m_Clips: []
   m_OutputMixerGroup: {fileID: 0}
   m_Volume: 1
