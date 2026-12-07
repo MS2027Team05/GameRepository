@@ -16,7 +16,10 @@ MonoBehaviour:
   m_Position: 2
   m_Loop: 1
   m_Lifetime: 1
-  m_Entries: []
+  m_Entries:
+  - m_Clip: {fileID: 8300000, guid: f8545bcf870427947a36d5701a5191bb, type: 3}
+    m_Gain: 1
+    m_Id: 33d6dd56579c4237a719b62140bc2443
   m_Clips: []
   m_OutputMixerGroup: {fileID: 0}
   m_Volume: 0.12
