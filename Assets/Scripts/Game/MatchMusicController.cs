@@ -1,7 +1,7 @@
 ﻿using SoundSystem;
 using UnityEngine;
 
-/// <summary>同期済みの時計から試合の曲を選び、曲が変わったときだけ再生を依頼します。</summary>
+/// <summary>試合時計と得点後の経過時間に応じて試合曲を選びます。</summary>
 internal sealed class MatchMusicController
 {
 	private readonly BgmPlayback m_Playback = new BgmPlayback();

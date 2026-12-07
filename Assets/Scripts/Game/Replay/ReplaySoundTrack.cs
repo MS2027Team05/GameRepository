@@ -20,7 +20,8 @@ public static class ReplaySoundTrack
 		public bool m_Is2D;
 	}
 
-	private static readonly Queue<Entry> m_Recent = new Queue<Entry>(512);
+	private const int m_RecordLimit = 512;
+	private static readonly Queue<Entry> m_Recent = new Queue<Entry>(m_RecordLimit);
 	private static readonly Dictionary<SoundHandle, float> m_LoopEnds = new Dictionary<SoundHandle, float>();
 
 	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -45,7 +46,7 @@ public static class ReplaySoundTrack
 
 	internal static void Record(EGameSound cue, SoundHandle handle, SoundData data, Vector3 position, AudioClip clip, float pitch, float clipGain, float volumeScale)
 	{
-		if (m_Recent.Count == 512)
+		if (m_Recent.Count == m_RecordLimit)
 		{
 			var oldest = m_Recent.Dequeue();
 			if (oldest.m_LoopHandle.IsValid) m_LoopEnds.Remove(oldest.m_LoopHandle);

@@ -25,13 +25,6 @@
 - **箱表面の電撃**: `CubeSurfaceLightningBolt` がローカル座標で定義した箱の表面を這う線を描画し、`CubeSurfaceLightningPath` が面上の移動と辺での方向変換を担当します。面の境界を描画頂点に追加し、各線分を同一面上に収めます。
 - **自プレイヤーの回復演出**: `PlayerResourceController` が回復状態と表示設定を通知し、`PlayerRecoveryEffectController` が直接登録された急速回復用・パス回復用の `ALightningBolt` コンポーネントを有効・無効に切り替えます。未指定の側はデバッグ稲妻を表示し、パス回復の表示時間は回復演出側で管理します。同じ電流を両方に登録した場合は、どちらかの表示条件が成立している間だけ有効にします。
 
-### 5. サウンド制御
-- **エントリーポイント**: `Sound/Core/SoundManager` がBGM・SEの再生・停止・個別操作を統括します。`SoundData` が音源・個別音量・再生形式・空間音響の設定を保持し、再生側は音源プールを利用します。
-- **ゲーム連携**: `Game/GameSoundBank` がゲームイベントと音声設定・再生対象の対応を保持し、ゲーム側の通知処理と `GameSoundAudience` が各端末での再生対象を判定します。
-- **試合音声・BGM**: `Game/MatchSoundController` が同期済みの試合状態・カウントダウン・得点通知に応じた音声再生を制御し、`MatchMusicController` が試合進行率と得点後の再開時刻に応じてBGMを切り替えます。`SceneMusicController` が試合シーン以外のBGMを管理します。
-- **リプレイ・音量設定**: `Game/Replay/ReplaySoundTrack` と `ReplayPlayer` がリプレイ音声の記録・再生および専用BGMとの連携を担当し、`UI/SettingsPanelController` が端末別のMaster・SE・BGM音量設定と連携します。
-- シーン・試合・リプレイの各選曲処理は、`Game/BgmPlayback` に再生要求を渡します。選曲中はゲーム内時計に依存せず音源の回収を検知し、停止要求で再試行を解除します。
-
 ---
 
 ## ディレクトリ構成
@@ -86,7 +79,6 @@ GameRepository/
 │   │   │   ├── GoalArea.cs                  # ゴール判定コライダー検知・GoalControllerへの通知
 │   │   │   ├── GameSoundBank.cs             # ゲームイベントと音声設定の対応管理
 │   │   │   ├── MatchSoundController.cs      # [EntryPoint] 試合音声制御
-│   │   │   ├── MatchMusicController.cs      # 試合進行に応じたBGM制御
 │   │   │   ├── SceneMusicController.cs      # [EntryPoint] シーン別BGM制御
 │   │   │   ├── Replay/                      # ゴールリプレイ記録・評価・表示専用再生
 │   │   │   │   ├── GoalHighlightEvaluation.cs # ハイライト評価コンテキスト・IGoalHighlightEvaluator定義

@@ -40,9 +40,6 @@ public sealed class ReplayPlayer : MonoBehaviour
 	/// </summary>
 	public static bool IsReplayActive { get; private set; }
 
-	/// <summary>
-	/// このコンポーネントが現在再生中かどうかを取得します。
-	/// </summary>
 	private int m_SoundCursor;
 	private SoundSystem.SoundHandle m_ReplayLoop;
 	private readonly List<(SoundSystem.SoundHandle handle, float end)> m_TimedLoops = new List<(SoundSystem.SoundHandle, float)>();

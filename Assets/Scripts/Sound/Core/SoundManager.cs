@@ -5,11 +5,7 @@ using UnityEngine.SceneManagement;
 namespace SoundSystem
 {
 	/// <summary>2D音、ワールド座標の音、対象を追う音の再生と停止を受け付ける窓口です。</summary>
-	/// <remarks>
-	/// 1. ルートのGameObjectに配置し、SoundSettingsを割り当てて音源を準備します。
-	/// 2. 再生依頼を受けたら素材を検証し、プールから音源を借りて再生します。
-	/// 3. 呼び出し元に識別子を返し、明示停止または自然終了した音源を回収します。
-	/// </remarks>
+	/// <remarks>ルートのGameObjectに配置し、有効なSoundSettingsを割り当ててください。</remarks>
 	[DisallowMultipleComponent]
 	public sealed class SoundManager : MonoBehaviour
 	{

@@ -61,18 +61,7 @@ internal static class GameSoundAudience
 		if (audience == ESoundAudience.None) return false;
 		if (network.LocalClientId == actorId) return (audience & ESoundAudience.Self) != 0;
 		if (audience == ESoundAudience.Everyone) return true;
-		var player = network.LocalClient?.PlayerObject;
-		if (player != m_LocalObject)
-		{
-			m_LocalObject = player;
-			m_LocalProfile = player != null ? player.GetComponent<PlayerNetworkProfile>() : null;
-		}
-		var team = m_LocalProfile != null ? m_LocalProfile.Team : ETeamType.None;
-		if (team != ETeamType.Red && team != ETeamType.Blue && SpectatorDisplayManager.IsLocalSpectator)
-		{
-			team = ETeamType.Spectator;
-		}
-		return Includes(audience, false, actorTeam, team);
+		return Includes(audience, false, actorTeam, GetListenerTeam(network));
 	}
 
 	/// <summary>発生者のいない試合共通音を、プレイヤーと観戦者に分けて判定します。</summary>
@@ -87,17 +76,24 @@ internal static class GameSoundAudience
 		{
 			return true;
 		}
+		ESoundAudience target = GetListenerTeam(network) == ETeamType.Spectator ? ESoundAudience.Spectators :
+			ESoundAudience.Self | ESoundAudience.Teammates | ESoundAudience.Opponents;
+		return (audience & target) != 0;
+	}
+
+	private static ETeamType GetListenerTeam(NetworkManager network)
+	{
 		var player = network.LocalClient?.PlayerObject;
 		if (player != m_LocalObject)
 		{
 			m_LocalObject = player;
 			m_LocalProfile = player != null ? player.GetComponent<PlayerNetworkProfile>() : null;
 		}
-		ETeamType team = m_LocalProfile != null ? m_LocalProfile.Team : ETeamType.None;
-		bool spectator = team == ETeamType.Spectator ||
-			(team != ETeamType.Red && team != ETeamType.Blue && SpectatorDisplayManager.IsLocalSpectator);
-		ESoundAudience target = spectator ? ESoundAudience.Spectators :
-			ESoundAudience.Self | ESoundAudience.Teammates | ESoundAudience.Opponents;
-		return (audience & target) != 0;
+		var team = m_LocalProfile != null ? m_LocalProfile.Team : ETeamType.None;
+		if (team != ETeamType.Red && team != ETeamType.Blue && team != ETeamType.Spectator && SpectatorDisplayManager.IsLocalSpectator)
+		{
+			return ETeamType.Spectator;
+		}
+		return team;
 	}
 }

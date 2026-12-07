@@ -4,14 +4,7 @@ using SoundSystem;
 using UnityEditor;
 using UnityEngine;
 
-/// <summary>
-/// Resourcesに追加した音声素材を、対応するSoundDataの先頭の空き欄に割り当てます。
-/// </summary>
-/// <remarks>
-/// 1. 素材の読み込みと移動を受け取り、対応表にあるパスだけを集めます。
-/// 2. Unityのインポートが終わってから、SEとBGMそれぞれの設定アセットを開きます。
-/// 3. 先頭が設定済みなら手動の選択を維持します。追加クリップや個別音量も保持します。
-/// </remarks>
+/// <summary>対応するSoundDataの先頭のクリップが未設定のときだけ、インポートした素材を割り当てます。</summary>
 internal sealed class MatchSoundClipImporter : AssetPostprocessor
 {
 	private const string m_AudioRoot = "Assets/Audios/Resources/";

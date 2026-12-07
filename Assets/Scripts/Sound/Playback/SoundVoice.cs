@@ -5,10 +5,6 @@ using UnityEngine.SceneManagement;
 namespace SoundSystem
 {
 	/// <summary>1台のAudioSourceに設定を適用し、現在貸し出している1音を再生します。</summary>
-	/// <remarks>
-	/// 再生開始ごとに世代番号を更新します。終了時は今回使った設定を解除し、
-	/// 次に同じ音源で異なる素材を鳴らせる状態に戻します。
-	/// </remarks>
 	internal sealed class SoundVoice
 	{
 		private readonly AudioSource m_Source;
@@ -350,7 +346,6 @@ namespace SoundSystem
 					{
 						return true;
 					}
-					// 寿命が残る音は最後に聞こえた位置で鳴り続けます。
 					m_IsAttached = false;
 					m_Target = null;
 				}
@@ -388,7 +383,6 @@ namespace SoundSystem
 			return !m_Paused && !AudioListener.pause && !m_Source.isPlaying;
 		}
 
-		/// <summary>再生を止め、素材とMixerへの参照および再生設定を解放します。</summary>
 		internal void Reset()
 		{
 			m_Source.Stop();

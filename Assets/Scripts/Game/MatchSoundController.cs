@@ -36,11 +36,7 @@ public sealed class MatchSoundController : MonoBehaviour
 
 	private void Awake()
 	{
-		m_Manager = SoundManager.Instance;
-		if (m_Manager == null && m_ManagerPrefab != null)
-		{
-			m_Manager = Instantiate(m_ManagerPrefab);
-		}
+		m_Manager = GameSoundBank.GetOrCreateManager(m_ManagerPrefab);
 	}
 
 	/// <summary>ネットワーク参加後に現在の試合へ接続します。途中参加時はループ音だけを復元します。</summary>
@@ -178,11 +174,7 @@ public sealed class MatchSoundController : MonoBehaviour
 	}
 
 	/// <summary>飛行中のボールを追跡し、試合とリプレイに同じ風音を適用します。</summary>
-	/// <remarks>
-	/// 1. 追跡対象が変わったら前の音源を返します。
-	/// 2. 音源が満杯なら少し待って借り直します。未割り当てや再生対象外の音は次の飛行まで待ちます。
-	/// 3. 借りた音源の音量を、移動速度に合わせて滑らかに変えます。
-	/// </remarks>
+	/// <remarks>音源が満杯なら再試行し、未割り当てや再生対象外の音は次の飛行まで待ちます。</remarks>
 	internal void SetWindTarget(Transform actor, float speed = 0f)
 	{
 		if (!ReferenceEquals(m_WindTarget, actor))

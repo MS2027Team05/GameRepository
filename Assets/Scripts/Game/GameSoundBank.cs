@@ -1,7 +1,7 @@
 ﻿using SoundSystem;
 using UnityEngine;
 
-/// <summary>ゲームの合図と音声設定の対応表です。音声素材は後から差し替えられます。</summary>
+/// <summary>値を音声設定配列の添字とリプレイ消音マスクのビット位置に使うため、既存項目の順序を維持します。</summary>
 public enum EGameSound
 {
 	ActionHold,
@@ -37,7 +37,7 @@ public sealed class GameSoundBank : ScriptableObject
 	[SerializeField] private ESoundAudience[] m_AudienceMasks;
 	[SerializeField, Min(0f), Tooltip("特殊移動の入力を何秒間保持したら長押し音を開始するかを指定します。")]
 	private float m_SpecialMoveHoldSeconds;
-	[SerializeField, Min(0f), Tooltip("投球位置からこの距離だけ離れたら飛翔音を1回再生します。")]
+	[SerializeField, Min(0f), Tooltip("投球後、最初の衝突までの累積移動距離がこの値に達すると飛翔音が1回鳴ります。0で無効です。")]
 	private float m_FlightSoundDistance;
 	[SerializeField, Tooltip("リプレイで消音するSEを用途ごとに保存します。")] private int m_ReplayMuted;
 	[SerializeField, Min(0.01f), Tooltip("風音が設定音量に達する速度(ユニット/秒)です。速度が半分なら音量も半分になります。")]
@@ -93,13 +93,15 @@ public sealed class GameSoundBank : ScriptableObject
 
 	internal static SoundManager GetOrCreateManager()
 	{
-		var manager = SoundManager.Instance;
 		var bank = Bank;
-		if (manager == null && bank != null && bank.m_ManagerPrefab != null)
-		{
-			Instantiate(bank.m_ManagerPrefab);
-			manager = SoundManager.Instance;
-		}
+		GetOrCreateManager(bank != null ? bank.m_ManagerPrefab : null);
+		return SoundManager.Instance;
+	}
+
+	internal static SoundManager GetOrCreateManager(SoundManager prefab)
+	{
+		var manager = SoundManager.Instance;
+		if (manager == null && prefab != null) manager = Instantiate(prefab);
 		return manager;
 	}
 
@@ -117,7 +119,6 @@ public sealed class GameSoundBank : ScriptableObject
 		retry = false;
 		var bank = Bank;
 		if (bank == null || bank.m_Sounds == null || origin == null || (uint)cue >= bank.m_Sounds.Length) return default;
-		// カウントダウンは発生者を持たない試合共通音として再生対象を判定します。
 		if (ReplayPlayer.IsReplayActive && !AllowsReplay(cue)) return default;
 		if (UsesGlobalAudience(cue) && !GameSoundAudience.CanHearGlobal(bank.GetAudience(cue)))
 		{

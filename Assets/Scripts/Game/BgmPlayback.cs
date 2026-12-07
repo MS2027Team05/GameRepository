@@ -1,7 +1,7 @@
 ﻿using SoundSystem;
 using UnityEngine;
 
-/// <summary>選曲中だけ音源の貸し出し状態を確認し、失われたループ曲の再生を再試行します。</summary>
+/// <summary>選曲中は初回再生を再試行し、途切れたループ曲の再生も再試行します。</summary>
 internal sealed class BgmPlayback
 {
 	private const double m_RetrySeconds = 0.5;

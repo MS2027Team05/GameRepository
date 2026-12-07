@@ -3,11 +3,7 @@ using UnityEngine;
 
 namespace SoundSystem
 {
-	/// <summary>音源を上限まで用意し、空いている音源を貸し出して返却時に回収します。</summary>
-	/// <remarks>
-	/// 各音源の番号は生成順に固定します。空き番号だけを別に保管するため、
-	/// 返却のたびに番号が変わることはありません。
-	/// </remarks>
+	/// <summary>音源を再利用し、上限に達した場合は優先度に応じて単発音を入れ替えます。</summary>
 	internal sealed class AudioSourcePool
 	{
 		internal static event System.Action<SoundHandle> VoiceReturned;
@@ -37,7 +33,7 @@ namespace SoundSystem
 			m_Available.Push(slot);
 		}
 
-		/// <summary>空いている音源とその識別子を貸し出します。上限まで使用中ならfalseを返します。</summary>
+		/// <summary>終了済みの音源を回収しても上限に達している場合は、指定した優先度より低い単発音を入れ替えられるときだけ貸し出します。</summary>
 		internal bool TryRent(out SoundVoice voice, out SoundHandle handle, int priority = -1)
 		{
 			if (m_Available.Count == 0)

@@ -21,7 +21,6 @@ namespace SoundSystem
 	/// 音声素材と再生設定を保持する共有データです。
 	/// 再生中の状態は保持しません。
 	/// </summary>
-	/// <remarks>ゲーム側は同じ設定を複数回指定できます。再生位置や終了状態は再生ごとのSoundVoiceが管理します。</remarks>
 	[CreateAssetMenu(fileName = "SoundData", menuName = "Sound/Sound Data")]
 	public sealed class SoundData : ScriptableObject, ISerializationCallbackReceiver
 	{
@@ -45,7 +44,7 @@ namespace SoundSystem
 		internal sealed class ClipEntry
 		{
 			[SerializeField, Tooltip("この行で再生する音声素材です。")] private AudioClip m_Clip;
-			[SerializeField, Range(0f, 4f), Tooltip("この素材だけの音量倍率です。1は原音、0は無音です。大きくすると出力が音割れする場合があります。")] private float m_Gain = 1f;
+			[SerializeField, Range(0f, 4f), Tooltip("この素材だけの音量倍率です。1は原音、0は無音です。大きくすると出力が音割れする場合があります。")] private float m_Gain;
 			[SerializeField, HideInInspector] private string m_Id;
 
 			internal AudioClip Clip => m_Clip;
@@ -56,6 +55,7 @@ namespace SoundSystem
 			internal ClipEntry(AudioClip clip)
 			{
 				m_Clip = clip;
+				m_Gain = 1f;
 				AssignId();
 			}
 		}
@@ -143,9 +143,6 @@ namespace SoundSystem
 		internal bool CooldownPerEmitter => m_CooldownPerEmitter;
 		public SoundSpatialSettings SpatialSettings => m_SpatialSettings;
 
-		/// <summary>
-		/// 指定したインデックスの音声素材を取得します。
-		/// </summary>
 		public AudioClip GetClip(int index)
 		{
 			return GetEntry(index)?.Clip;
