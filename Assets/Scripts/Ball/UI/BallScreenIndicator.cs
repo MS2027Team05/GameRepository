@@ -71,6 +71,10 @@ public class BallScreenIndicator : MonoBehaviour
 	[Tooltip("Blue Teamがボールを所持しているときにIndicatorへ適用する色です。")]
 	[SerializeField] private Color m_BlueTeamColor = Color.blue;
 
+	[Header("観戦専用設定")]
+	[Tooltip("ONにすると観戦カメラと観戦カラーを強制使用します(SpectatorCanvas配下に配置する場合に設定)。")]
+	[SerializeField] private bool m_UseSpectatorCamera;
+
 	private Camera m_TargetCamera;
 	private Canvas m_Canvas;
 	private RectTransform m_CanvasRectTransform;
@@ -82,6 +86,11 @@ public class BallScreenIndicator : MonoBehaviour
 	private PlayerNetworkProfile m_LocalPlayerProfile;
 	private PlayerNetworkProfile m_HolderPlayerProfile;
 	private ulong m_CachedHolderClientId = ulong.MaxValue;
+
+	private readonly System.Collections.Generic.Dictionary<RectTransform, Graphic[]> m_IndicatorGraphicsCache =
+		new System.Collections.Generic.Dictionary<RectTransform, Graphic[]>(6);
+	private RectTransform m_LastColoredIndicator;
+	private ETeamType m_LastAppliedTeam = ETeamType.None;
 
 	/// <summary>
 	/// Canvasの参照を取得します。
@@ -96,6 +105,23 @@ public class BallScreenIndicator : MonoBehaviour
 			m_CanvasRectTransform =
 				m_Canvas.transform as RectTransform;
 		}
+
+		CacheIndicatorGraphics(m_OnScreenFreeIndicator);
+		CacheIndicatorGraphics(m_OnScreenHeldByOtherIndicator);
+		CacheIndicatorGraphics(m_OnScreenHeldBySelfIndicator);
+		CacheIndicatorGraphics(m_OffscreenFreeIndicator);
+		CacheIndicatorGraphics(m_OffscreenHeldByOtherIndicator);
+		CacheIndicatorGraphics(m_OffscreenHeldBySelfIndicator);
+	}
+
+	private void CacheIndicatorGraphics(RectTransform indicatorTransform)
+	{
+		if (indicatorTransform == null || m_IndicatorGraphicsCache.ContainsKey(indicatorTransform))
+		{
+			return;
+		}
+
+		m_IndicatorGraphicsCache.Add(indicatorTransform, indicatorTransform.GetComponentsInChildren<Graphic>(true));
 	}
 
 	/// <summary>
@@ -186,7 +212,7 @@ public class BallScreenIndicator : MonoBehaviour
 	/// </summary>
 	private void TrySetTargetCamera()
 	{
-		if (SpectatorDisplayManager.IsLocalSpectator && SpectatorDisplayManager.ActiveSpectatorCamera != null)
+		if (m_UseSpectatorCamera || SpectatorDisplayManager.IsLocalSpectator)
 		{
 			m_TargetCamera = SpectatorDisplayManager.ActiveSpectatorCamera;
 			return;
@@ -241,7 +267,7 @@ public class BallScreenIndicator : MonoBehaviour
 		ulong holderClientId =
 			m_BallController.CurrentHolderId;
 
-		if (SpectatorDisplayManager.IsLocalSpectator)
+		if (m_UseSpectatorCamera || SpectatorDisplayManager.IsLocalSpectator)
 		{
 			// 観戦者視点では保持者のチーム色をそのまま表示
 			return EIndicatorState.HeldByOther;
@@ -494,6 +520,11 @@ public class BallScreenIndicator : MonoBehaviour
 		ETeamType holderTeam =
 			GetHolderTeamForIndicator();
 
+		if (m_LastColoredIndicator == indicatorTransform && m_LastAppliedTeam == holderTeam)
+		{
+			return;
+		}
+
 		Color teamColor;
 
 		switch (holderTeam)
@@ -512,9 +543,14 @@ public class BallScreenIndicator : MonoBehaviour
 				return;
 		}
 
-		Graphic[] graphics =
-			indicatorTransform.GetComponentsInChildren<Graphic>(
-				true);
+		m_LastColoredIndicator = indicatorTransform;
+		m_LastAppliedTeam = holderTeam;
+
+		if (!m_IndicatorGraphicsCache.TryGetValue(indicatorTransform, out Graphic[] graphics))
+		{
+			graphics = indicatorTransform.GetComponentsInChildren<Graphic>(true);
+			m_IndicatorGraphicsCache[indicatorTransform] = graphics;
+		}
 
 		for (int graphicIndex = 0;
 			graphicIndex < graphics.Length;

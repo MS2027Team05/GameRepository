@@ -72,6 +72,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	// プレイヤーの各状態(直交する軸ごとに管理し、同時成立時の上書きを防止する)
 	public bool IsFalling => m_GravityMover != null && m_GravityMover.IsFalling;
 	public bool IsChargingSubAction => m_IsSubActionHeld && !m_IsPassModeTapHeld;
+	public bool IsAimHolding => CanPerformActions && !IsStunned && (m_IsSubActionHeld || m_IsMoveActionHeld);
 	public bool IsStunned => m_IsStunned;
 	public bool IsIdle => !IsFalling && !IsChargingSubAction && !IsStunned;
 	public bool IsMatchActionEnabled => m_IsMatchActionEnabled;

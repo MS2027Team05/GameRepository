@@ -75,6 +75,9 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	private bool m_IsInitialized;
 
 	private BallController m_BallController;
+	private GoalController[] m_CachedGoals;
+	private ulong m_CachedBallHolderClientId = ulong.MaxValue;
+	private PlayerNetworkProfile m_CachedBallHolderProfile;
 
 	private float m_NextRefreshTime;
 
@@ -85,6 +88,11 @@ public class PlayerWorldTargetUI : MonoBehaviour
 
 	private readonly Dictionary<ulong, PlayerMarker> m_PlayerMarkers =
 		new Dictionary<ulong, PlayerMarker>();
+
+	private readonly HashSet<int> m_FoundGoalIds = new HashSet<int>();
+	private readonly List<int> m_RemovedGoalIds = new List<int>();
+	private readonly HashSet<ulong> m_FoundPlayerIds = new HashSet<ulong>();
+	private readonly List<ulong> m_RemovedPlayerIds = new List<ulong>();
 
 	/// <summary>
 	/// ゴールUIと対象ゴールの組み合わせです。
@@ -155,6 +163,9 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		ClearGeneratedMarkers();
 
 		m_BallController = null;
+		m_CachedGoals = null;
+		m_CachedBallHolderClientId = ulong.MaxValue;
+		m_CachedBallHolderProfile = null;
 		m_NextRefreshTime = 0f;
 
 		if (m_RootRect == null ||
@@ -252,22 +263,21 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	/// </summary>
 	private void RefreshTargets()
 	{
-		// ボールを検索します。
-		BallController[] balls =
-			FindObjectsByType<BallController>(
-				FindObjectsSortMode.None);
+		// ボールは未取得時のみ検索
+		if (m_BallController == null)
+		{
+			m_BallController = FindFirstObjectByType<BallController>();
+		}
 
-		m_BallController =
-			balls.Length > 0 ? balls[0] : null;
+		// ゴールを検索(初回のみシーンから取得して再利用)
+		if (m_CachedGoals == null || m_CachedGoals.Length == 0)
+		{
+			m_CachedGoals = FindObjectsByType<GoalController>(FindObjectsSortMode.None);
+		}
 
-		// ゴールを検索します。
-		HashSet<int> foundGoals = new HashSet<int>();
+		m_FoundGoalIds.Clear();
 
-		GoalController[] goals =
-			FindObjectsByType<GoalController>(
-				FindObjectsSortMode.None);
-
-		foreach (GoalController goal in goals)
+		foreach (GoalController goal in m_CachedGoals)
 		{
 			if (goal == null)
 			{
@@ -275,7 +285,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			}
 
 			int instanceId = goal.GetInstanceID();
-			foundGoals.Add(instanceId);
+			m_FoundGoalIds.Add(instanceId);
 
 			if (!m_GoalMarkers.ContainsKey(instanceId))
 			{
@@ -297,31 +307,34 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			}
 		}
 
-		// 既に消滅したゴールのUIを削除します。
-		List<int> removedGoals = new List<int>();
+		// 既に消滅したゴールのUIを削除
+		m_RemovedGoalIds.Clear();
 
 		foreach (var pair in m_GoalMarkers)
 		{
-			if (!foundGoals.Contains(pair.Key))
+			if (!m_FoundGoalIds.Contains(pair.Key))
 			{
-				Destroy(pair.Value.m_View.m_Root);
-				removedGoals.Add(pair.Key);
+				if (pair.Value.m_View != null && pair.Value.m_View.m_Root != null)
+				{
+					Destroy(pair.Value.m_View.m_Root);
+				}
+				m_RemovedGoalIds.Add(pair.Key);
 			}
 		}
 
-		foreach (int id in removedGoals)
+		for (int i = 0; i < m_RemovedGoalIds.Count; i++)
 		{
-			m_GoalMarkers.Remove(id);
+			m_GoalMarkers.Remove(m_RemovedGoalIds[i]);
 		}
 
-		// NetworkObjectからプレイヤーを検索します。
+		// NetworkObjectからプレイヤーを検索
 		if (NetworkManager.Singleton == null ||
 			NetworkManager.Singleton.SpawnManager == null)
 		{
 			return;
 		}
 
-		HashSet<ulong> foundPlayers = new HashSet<ulong>();
+		m_FoundPlayerIds.Clear();
 
 		foreach (NetworkObject networkObject in
 			NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
@@ -331,10 +344,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				continue;
 			}
 
-			PlayerNetworkProfile profile =
-				networkObject.GetComponent<PlayerNetworkProfile>();
-
-			if (profile == null || profile == m_LocalProfile)
+			if (!networkObject.TryGetComponent(out PlayerNetworkProfile profile) || profile == m_LocalProfile)
 			{
 				continue;
 			}
@@ -342,7 +352,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			ulong networkObjectId =
 				networkObject.NetworkObjectId;
 
-			foundPlayers.Add(networkObjectId);
+			m_FoundPlayerIds.Add(networkObjectId);
 
 			if (!m_PlayerMarkers.ContainsKey(networkObjectId))
 			{
@@ -364,21 +374,24 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			}
 		}
 
-		// DespawnされたプレイヤーのUIを削除します。
-		List<ulong> removedPlayers = new List<ulong>();
+		// DespawnされたプレイヤーのUIを削除
+		m_RemovedPlayerIds.Clear();
 
 		foreach (var pair in m_PlayerMarkers)
 		{
-			if (!foundPlayers.Contains(pair.Key))
+			if (!m_FoundPlayerIds.Contains(pair.Key))
 			{
-				Destroy(pair.Value.m_View.m_Root);
-				removedPlayers.Add(pair.Key);
+				if (pair.Value.m_View != null && pair.Value.m_View.m_Root != null)
+				{
+					Destroy(pair.Value.m_View.m_Root);
+				}
+				m_RemovedPlayerIds.Add(pair.Key);
 			}
 		}
 
-		foreach (ulong id in removedPlayers)
+		for (int i = 0; i < m_RemovedPlayerIds.Count; i++)
 		{
-			m_PlayerMarkers.Remove(id);
+			m_PlayerMarkers.Remove(m_RemovedPlayerIds[i]);
 		}
 	}
 
@@ -451,7 +464,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		if (m_BallController == null ||
 			!m_BallController.IsSpawned)
 		{
-			m_BallRoot.SetActive(false);
+			SetObjectActiveIfChanged(m_BallRoot, false);
 			return;
 		}
 
@@ -493,8 +506,28 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	private PlayerNetworkProfile FindHolderProfile(
 		ulong holderClientId)
 	{
-		if (NetworkManager.Singleton == null ||
-			NetworkManager.Singleton.SpawnManager == null)
+		if (m_CachedBallHolderClientId == holderClientId && m_CachedBallHolderProfile != null)
+		{
+			return m_CachedBallHolderProfile;
+		}
+
+		m_CachedBallHolderClientId = holderClientId;
+		m_CachedBallHolderProfile = null;
+
+		if (NetworkManager.Singleton == null)
+		{
+			return null;
+		}
+
+		if (NetworkManager.Singleton.ConnectedClients.TryGetValue(holderClientId, out NetworkClient client) &&
+			client.PlayerObject != null &&
+			client.PlayerObject.TryGetComponent(out PlayerNetworkProfile connectedProfile))
+		{
+			m_CachedBallHolderProfile = connectedProfile;
+			return m_CachedBallHolderProfile;
+		}
+
+		if (NetworkManager.Singleton.SpawnManager == null)
 		{
 			return null;
 		}
@@ -508,11 +541,9 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				continue;
 			}
 
-			PlayerNetworkProfile profile =
-				networkObject.GetComponent<PlayerNetworkProfile>();
-
-			if (profile != null)
+			if (networkObject.TryGetComponent(out PlayerNetworkProfile profile))
 			{
+				m_CachedBallHolderProfile = profile;
 				return profile;
 			}
 		}
@@ -525,20 +556,9 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	/// </summary>
 	private void SetBallImage(GameObject selectedImage)
 	{
-		if (m_BallBlue != null)
-		{
-			m_BallBlue.SetActive(selectedImage == m_BallBlue);
-		}
-
-		if (m_BallRed != null)
-		{
-			m_BallRed.SetActive(selectedImage == m_BallRed);
-		}
-
-		if (m_BallNormal != null)
-		{
-			m_BallNormal.SetActive(selectedImage == m_BallNormal);
-		}
+		SetObjectActiveIfChanged(m_BallBlue, selectedImage == m_BallBlue);
+		SetObjectActiveIfChanged(m_BallRed, selectedImage == m_BallRed);
+		SetObjectActiveIfChanged(m_BallNormal, selectedImage == m_BallNormal);
 	}
 
 	/// <summary>
@@ -573,7 +593,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			}
 			else
 			{
-				marker.m_View.m_Root.SetActive(false);
+				SetObjectActiveIfChanged(marker.m_View.m_Root, false);
 				continue;
 			}
 
@@ -609,7 +629,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			// 自分と違うチームのプレイヤーUIは表示しない
 			if (team != m_LocalProfile.Team)
 			{
-				marker.m_View.m_Root.SetActive(false);
+				SetObjectActiveIfChanged(marker.m_View.m_Root, false);
 				continue;
 			}
 
@@ -623,7 +643,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			}
 			else
 			{
-				marker.m_View.m_Root.SetActive(false);
+				SetObjectActiveIfChanged(marker.m_View.m_Root, false);
 				continue;
 			}
 
@@ -645,8 +665,8 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		MarkerView view,
 		bool isRed)
 	{
-		view.m_Blue.SetActive(!isRed);
-		view.m_Red.SetActive(isRed);
+		SetObjectActiveIfChanged(view.m_Blue, !isRed);
+		SetObjectActiveIfChanged(view.m_Red, isRed);
 	}
 
 	/// <summary>
@@ -682,11 +702,11 @@ public class PlayerWorldTargetUI : MonoBehaviour
 
 		if (isOffScreen && m_HideWhenOffScreen)
 		{
-			markerTransform.gameObject.SetActive(false);
+			SetObjectActiveIfChanged(markerTransform.gameObject, false);
 			return;
 		}
 
-		markerTransform.gameObject.SetActive(true);
+		SetObjectActiveIfChanged(markerTransform.gameObject, true);
 
 		float scaleMultiplier = 1f;
 
@@ -732,14 +752,25 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			RectTransform markerRect =
 				markerTransform as RectTransform;
 
-			if (markerRect != null)
+			if (markerRect != null && (markerRect.anchoredPosition - localPoint).sqrMagnitude > 0.001f)
 			{
 				markerRect.anchoredPosition = localPoint;
 			}
 		}
 
-		markerTransform.localScale =
-			originalScale * scaleMultiplier;
+		Vector3 targetScale = originalScale * scaleMultiplier;
+		if ((markerTransform.localScale - targetScale).sqrMagnitude > 0.000001f)
+		{
+			markerTransform.localScale = targetScale;
+		}
+	}
+
+	private static void SetObjectActiveIfChanged(GameObject target, bool active)
+	{
+		if (target != null && target.activeSelf != active)
+		{
+			target.SetActive(active);
+		}
 	}
 
 	/// <summary>
@@ -747,16 +778,13 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	/// </summary>
 	private void HideAllMarkers()
 	{
-		if (m_BallRoot != null)
-		{
-			m_BallRoot.SetActive(false);
-		}
+		SetObjectActiveIfChanged(m_BallRoot, false);
 
 		foreach (var pair in m_GoalMarkers)
 		{
 			if (pair.Value.m_View != null)
 			{
-				pair.Value.m_View.m_Root.SetActive(false);
+				SetObjectActiveIfChanged(pair.Value.m_View.m_Root, false);
 			}
 		}
 
@@ -764,7 +792,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		{
 			if (pair.Value.m_View != null)
 			{
-				pair.Value.m_View.m_Root.SetActive(false);
+				SetObjectActiveIfChanged(pair.Value.m_View.m_Root, false);
 			}
 		}
 	}

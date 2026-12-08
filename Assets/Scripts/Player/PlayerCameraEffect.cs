@@ -97,6 +97,9 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 	// 直前まで落下(飛行)移動中だったかどうか
 	private bool m_WasFalling;
 
+	// 直前まで構え(トリガー/クリック長押し)中だったかどうか
+	private bool m_WasAimHolding;
+
 	// 視点リセット中かどうか
 	private bool m_IsResettingView;
 
@@ -369,6 +372,10 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 			{
 				UpdateNormalAlignmentForMovement();
 			}
+			else
+			{
+				m_WasAimHolding = false;
+			}
 
 			// マウス・スティック操作によるYaw(水平旋回)・Pitch(垂直仰角)の更新
 			UpdateLookRotation(isMatchActionEnabled);
@@ -416,11 +423,22 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 	{
 		bool isFalling = m_GravityMover != null && m_GravityMover.IsFalling;
 		bool isGrounded = m_GroundDetector == null || m_GroundDetector.IsGrounded;
+		bool isAimHolding = m_PlayerController != null && m_PlayerController.IsAimHolding;
 
 		if (isFalling)
 		{
 			// 飛行移動中はカメラの法線追従を行わず視界を安定化
 			m_WasFalling = true;
+			m_WasAimHolding = false;
+			m_IsLandingAlignPending = false;
+			m_IsLandingAlignStarted = false;
+			return;
+		}
+
+		if (isAimHolding)
+		{
+			// 構え(長押し)中はカメラを法線へ自動追従させず、モデル側のみを回転させる
+			m_WasAimHolding = true;
 			m_IsLandingAlignPending = false;
 			m_IsLandingAlignStarted = false;
 			return;
@@ -428,13 +446,18 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 
 		if (isGrounded)
 		{
-			// 空中ブレーキ後などOnLandedを経由せず接地した場合のフォールバック検知
-			if (m_WasFalling)
+			// 空中ブレーキ後などOnLandedを経由せず接地した場合、および構え解除直後は着地補正と同じ流れで追従を開始
+			if (m_WasFalling || m_WasAimHolding)
 			{
+				m_WasAimHolding = false;
 				BeginLandingAlign(GetCurrentGroundOrTransformUp());
 			}
 
 			UpdateCameraNormalAlignment();
+		}
+		else
+		{
+			m_WasAimHolding = false;
 		}
 	}
 
@@ -564,8 +587,9 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		}
 
 		Vector3 normal = groundNormal.normalized;
+		bool isAimHolding = m_PlayerController != null && m_PlayerController.IsAimHolding;
 
-		if (!m_IsLandingAlignPending)
+		if (!m_IsLandingAlignPending && !isAimHolding)
 		{
 			// 通常地上・エッジ歩行フェーズ: Pitchを含まない水平前方ベクトル(m_PlanarForward)を現在の接地法線へ回転投影
 			Quaternion upRotation = CreateNormalAlignmentRotation(m_CurrentUp, normal);
@@ -879,6 +903,7 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		SetPlayerTransparency(false);
 		m_PositionVelocity = Vector3.zero;
 		m_WasFalling = false;
+		m_WasAimHolding = false;
 		m_IsLandingAlignPending = false;
 		m_IsLandingAlignStarted = false;
 		m_IsResettingView = false;

@@ -627,7 +627,7 @@ public class OpeningCutscenePlayer : MonoBehaviour
 		{
 			for (int i = 0; i < m_HiddenHudCanvases.Length; i++)
 			{
-				TryHideCanvas(m_HiddenHudCanvases[i]);
+				TryHideCanvasHierarchy(m_HiddenHudCanvases[i]);
 			}
 		}
 
@@ -638,12 +638,14 @@ public class OpeningCutscenePlayer : MonoBehaviour
 			Canvas hudCanvas = matchHud.GetComponentInParent<Canvas>();
 			if (hudCanvas != null && IsSafeHudCanvas(hudCanvas))
 			{
-				TryHideCanvas(hudCanvas);
+				TryHideCanvasHierarchy(hudCanvas);
 			}
 		}
 
 		if (!m_KeepLocalPlayerHudCanvases)
 		{
+			GameSceneUIManager.SetHudHidden(GameSceneUIManager.EPlayerHudHideReason.OpeningCutscene, true);
+
 			PlayerController[] players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
 			for (int i = 0; i < players.Length; i++)
 			{
@@ -691,6 +693,24 @@ public class OpeningCutscenePlayer : MonoBehaviour
 		}
 	}
 
+	private void TryHideCanvasHierarchy(Canvas rootCanvas)
+	{
+		if (rootCanvas == null)
+		{
+			return;
+		}
+
+		Canvas[] canvases = rootCanvas.GetComponentsInChildren<Canvas>(true);
+		for (int i = 0; i < canvases.Length; i++)
+		{
+			Canvas canvas = canvases[i];
+			if (IsSafeHudCanvas(canvas))
+			{
+				TryHideCanvas(canvas);
+			}
+		}
+	}
+
 	private void TryHideCanvas(Canvas canvas)
 	{
 		if (canvas == null || !canvas.enabled || m_HiddenCanvases.Contains(canvas))
@@ -716,6 +736,8 @@ public class OpeningCutscenePlayer : MonoBehaviour
 
 	private void RestoreHudCanvases()
 	{
+		GameSceneUIManager.SetHudHidden(GameSceneUIManager.EPlayerHudHideReason.OpeningCutscene, false);
+
 		for (int i = 0; i < m_HiddenCanvases.Count; i++)
 		{
 			if (m_HiddenCanvases[i] != null)
@@ -724,6 +746,9 @@ public class OpeningCutscenePlayer : MonoBehaviour
 			}
 		}
 		m_HiddenCanvases.Clear();
+
+		// 観戦モードやリプレイ中など別の非表示理由が残っている場合はプレイヤーHUDの再表示を抑止
+		GameSceneUIManager.RefreshVisibility();
 	}
 
 	private void BeginFinishSequence()

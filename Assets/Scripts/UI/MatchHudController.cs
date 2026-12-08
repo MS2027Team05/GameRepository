@@ -21,6 +21,7 @@ public class MatchHudController : MonoBehaviour
 	[SerializeField] private string m_ReplayMessage;
 	private string m_LastGoalMessage;
 	private int m_LastCountdownSeconds = -1;
+	private bool m_HasShownReplayMessage;
 
 	private void OnEnable()
 	{
@@ -47,6 +48,7 @@ public class MatchHudController : MonoBehaviour
 	{
 		if (m_GoalMessageText != null) m_GoalMessageText.enabled = false;
 		if (m_ReplayMessageText != null) m_ReplayMessageText.enabled = false;
+		m_HasShownReplayMessage = false;
 		if (m_MatchManager == null)
 		{
 			return;
@@ -96,9 +98,20 @@ public class MatchHudController : MonoBehaviour
 		if (m_ReplayMessageText == null) return;
 		bool visible = m_MatchManager != null && m_MatchManager.IsSpawned &&
 			m_MatchManager.MatchState == MatchManager.EMatchState.GoalReplay;
-		m_ReplayMessageText.enabled = visible;
-		if (visible && !string.IsNullOrWhiteSpace(m_ReplayMessage))
+		if (m_ReplayMessageText.enabled != visible)
 		{
+			m_ReplayMessageText.enabled = visible;
+		}
+
+		if (!visible)
+		{
+			m_HasShownReplayMessage = false;
+			return;
+		}
+
+		if (!m_HasShownReplayMessage && !string.IsNullOrWhiteSpace(m_ReplayMessage))
+		{
+			m_HasShownReplayMessage = true;
 			m_ReplayMessageText.SetText(m_ReplayMessage);
 		}
 	}

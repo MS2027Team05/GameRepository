@@ -15,6 +15,9 @@ public class PlayerResourceGaugeUI : MonoBehaviour
 	[Tooltip("現在値と最大値を表示するTextMeshProUGUIです。")]
 	[SerializeField] private TextMeshProUGUI m_ResourceText;
 
+	private float m_LastDisplayedCurrent = -1.0f;
+	private float m_LastDisplayedMaximum = -1.0f;
+
 	/// <summary>
 	/// リソース残量をゲージと数値表示に反映します。
 	/// </summary>
@@ -24,6 +27,15 @@ public class PlayerResourceGaugeUI : MonoBehaviour
 	{
 		float safeMaximum = Mathf.Max(0.0f, maximum);
 		float safeCurrent = Mathf.Clamp(current, 0.0f, safeMaximum);
+
+		if (Mathf.Abs(safeCurrent - m_LastDisplayedCurrent) < 0.0001f &&
+			Mathf.Abs(safeMaximum - m_LastDisplayedMaximum) < 0.0001f)
+		{
+			return;
+		}
+
+		m_LastDisplayedCurrent = safeCurrent;
+		m_LastDisplayedMaximum = safeMaximum;
 
 		if (m_FillImage != null)
 		{

@@ -41,6 +41,10 @@ public sealed class ReplayPlayer : MonoBehaviour
 	[Tooltip("リプレイ終了時の短いワイプ片道時間(秒、0以下でMatchLoadingOverlayControllerの設定値を使用)。")]
 	[SerializeField] private float m_EndWipeDuration;
 
+	[Header("UI非表示設定")]
+	[Tooltip("リプレイ再生中に追加で非表示にするCanvas(任意: プレイヤーUIはGameSceneUIManager側で自動連動)。")]
+	[SerializeField] private Canvas[] m_AdditionalHiddenCanvases;
+
 	/// <summary>
 	/// シーン内でリプレイ再生中かどうかを取得します。
 	/// </summary>
@@ -150,6 +154,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 		m_IsPostMatchReplay = isPostMatchReplay;
 		m_HasTriggeredGoalEffect = false;
 		IsReplayActive = true;
+		GameSceneUIManager.SetHudHidden(GameSceneUIManager.EPlayerHudHideReason.Replay, true);
 
 		HideRealWorldVisuals();
 		SetupActorsForClip(clip);
@@ -229,6 +234,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 		RestoreCameras();
 		DeactivateActors();
 		RestoreRealWorldVisuals();
+		GameSceneUIManager.SetHudHidden(GameSceneUIManager.EPlayerHudHideReason.Replay, false);
 
 		if (clearPendingOverlay)
 		{
@@ -720,6 +726,33 @@ public sealed class ReplayPlayer : MonoBehaviour
 			if (visualTransform != null && !visualTransform.IsChildOf(m_CachedRealBall.transform))
 			{
 				HideHierarchyVisuals(visualTransform);
+			}
+		}
+
+		if (m_AdditionalHiddenCanvases != null)
+		{
+			for (int i = 0; i < m_AdditionalHiddenCanvases.Length; i++)
+			{
+				HideCanvasHierarchy(m_AdditionalHiddenCanvases[i]);
+			}
+		}
+	}
+
+	private void HideCanvasHierarchy(Canvas rootCanvas)
+	{
+		if (rootCanvas == null)
+		{
+			return;
+		}
+
+		Canvas[] canvases = rootCanvas.GetComponentsInChildren<Canvas>(true);
+		for (int i = 0; i < canvases.Length; i++)
+		{
+			Canvas canvas = canvases[i];
+			if (canvas != null && canvas.enabled && !m_HiddenCanvases.Contains(canvas))
+			{
+				canvas.enabled = false;
+				m_HiddenCanvases.Add(canvas);
 			}
 		}
 	}

@@ -167,6 +167,7 @@ GameRepository/
 │   │   │   ├── PlayerOutOfBoundsRespawner.cs# [EntryPoint] 範囲外検知・復帰要求
 │   │   │   └── PlayerEdgeDiagnostics.cs     # 接地境界脱落時の診断HUD描画
 │   │   └── UI/                      # 汎用・画面別UI制御
+│   │       ├── GameSceneUIManager.cs        # [EntryPoint] ローカルPlayerへのHUD接続および観戦/リプレイ/カットシーン別表示制御
 │   │       ├── UIInputReceiver.cs           # UI系統入力検知・InputAction分離
 │   │       ├── UIFocusGlowOutline.cs        # 汎用UIフォーカス発光枠線制御
 │   │       ├── PlayerResourceGaugeUI.cs     # リソースゲージ表示更新
