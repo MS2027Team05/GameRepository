@@ -56,7 +56,7 @@ internal sealed class BgmPlayback
 				EndLoadWait("ロード待ち対象・状態変更");
 				m_LoadWaitClip = blockingClip;
 				m_LoadWaitState = state;
-				SoundManager.ReportBgmDebug(blockingClip, $"BGM再生待ち開始 ({state})", SoundManager.EBgmDebugCategory.Waiting);
+				SoundManager.ReportBgmDebug(blockingClip, state == AudioDataLoadState.Failed ? "BGMロード失敗のため再生保留" : $"BGM再生待ち開始 ({state})", SoundManager.EBgmDebugCategory.Waiting);
 			}
 #endif
 			return;

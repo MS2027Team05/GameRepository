@@ -34,6 +34,24 @@ internal sealed class MatchMusicController
 		if (settings.FinalTrack != settings.OpeningTrack) PrepareTrack(settings.FinalTrack);
 	}
 
+	// 読み込み失敗は試合の開始条件にせず、読み込み中の素材だけを待ちます。
+	internal static bool HasPendingPreload(MatchMusicSettings settings, SoundData fallback)
+	{
+		return settings == null ? IsLoading(fallback) :
+			IsLoading(settings.OpeningTrack) || IsLoading(settings.FinalTrack);
+	}
+
+	private static bool IsLoading(SoundData track)
+	{
+		if (track == null) return false;
+		for (int i = 0; i < track.ClipCount; i++)
+		{
+			AudioClip clip = track.GetClip(i);
+			if (clip != null && clip.loadState == AudioDataLoadState.Loading) return true;
+		}
+		return false;
+	}
+
 	private static void PrepareTrack(SoundData track)
 	{
 		if (track == null) return;
@@ -82,14 +100,9 @@ internal sealed class MatchMusicController
 			case MatchManager.EMatchState.Waiting:
 				Stop(manager, false);
 				m_State = state;
-				Prepare(settings, fallback);
 				break;
 			case MatchManager.EMatchState.PreparingRestart:
 				StopForRestart(manager);
-				if (m_HasPlayed)
-				{
-					PrepareTrack(m_RestartTrack != null ? m_RestartTrack : SelectMatchTrack(match, settings, fallback));
-				}
 				break;
 			case MatchManager.EMatchState.OpeningCutscene:
 				m_ReplayEnded = false;
@@ -100,7 +113,6 @@ internal sealed class MatchMusicController
 				if (m_HasPlayed)
 				{
 					StopForRestart(manager);
-					PrepareTrack(m_RestartTrack != null ? m_RestartTrack : SelectMatchTrack(match, settings, fallback));
 				}
 				else
 				{

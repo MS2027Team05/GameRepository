@@ -89,7 +89,6 @@ public class LobbyUIController : MonoBehaviour
 	private void Start()
 	{
 		SetupPanelVisibility();
-		NetworkSceneTimeoutController.AudioPreparationChanged += HandleAudioPreparationChanged;
 
 		if (m_LobbyManager != null)
 		{
@@ -121,7 +120,6 @@ public class LobbyUIController : MonoBehaviour
 
 	private void OnDestroy()
 	{
-		NetworkSceneTimeoutController.AudioPreparationChanged -= HandleAudioPreparationChanged;
 		if (m_LobbyManager != null)
 		{
 			m_LobbyManager.OnLobbyDataChanged -= RefreshAllUI;
@@ -354,16 +352,6 @@ public class LobbyUIController : MonoBehaviour
 		{
 			m_TitleOverlay.ShowTitle();
 			SetInitialSelectedButton(m_TitleStartButton);
-		}
-	}
-
-	private void HandleAudioPreparationChanged(bool preparing)
-	{
-		if (preparing) ShowLoadingPanel();
-		else
-		{
-			SetupPanelVisibility();
-			RefreshAllUI();
 		}
 	}
 

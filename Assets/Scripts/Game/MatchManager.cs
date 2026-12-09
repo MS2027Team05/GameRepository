@@ -616,6 +616,26 @@ public partial class MatchManager : NetworkBehaviour
 		yield return null;
 		yield return null;
 
+		// 既存の準備完了通知に各端末の試合BGMの読み込み待ちを含めます。
+		if (TryGetComponent(out MatchSoundController sound) && sound.HasPendingMusicPreload)
+		{
+			double deadline = Time.realtimeSinceStartupAsDouble + m_SceneReadyTimeoutSeconds;
+			SoundSystem.SoundManager.ReportBgmDebug(null, "試合BGM準備待ち開始", SoundSystem.SoundManager.EBgmDebugCategory.Waiting);
+			while (IsSpawned && sound != null && sound.HasPendingMusicPreload && Time.realtimeSinceStartupAsDouble < deadline)
+			{
+				yield return null;
+			}
+			if (sound != null && sound.HasPendingMusicPreload)
+			{
+				Debug.LogWarning("[MatchManager] 試合BGMの準備待ちがタイムアウトしました。");
+				SoundSystem.SoundManager.ReportBgmDebug(null, "試合BGM準備待ちタイムアウト", SoundSystem.SoundManager.EBgmDebugCategory.Waiting);
+			}
+			else
+			{
+				SoundSystem.SoundManager.ReportBgmDebug(null, "試合BGM準備待ち終了", SoundSystem.SoundManager.EBgmDebugCategory.Waiting);
+			}
+		}
+
 		if (IsSpawned)
 		{
 			NotifySceneReadyServerRpc();
@@ -1190,7 +1210,7 @@ public partial class MatchManager : NetworkBehaviour
 
 		if (NetworkManager != null && NetworkManager.SceneManager != null)
 		{
-			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, UnityEngine.SceneManagement.LoadSceneMode.Single, showLoading: false);
+			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, UnityEngine.SceneManagement.LoadSceneMode.Single);
 		}
 		else
 		{

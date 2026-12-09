@@ -46,12 +46,11 @@ public sealed class MatchSoundController : MonoBehaviour
 		m_Ball = ball;
 		m_Match.MatchStateChanged += HandleState;
 		m_Match.GoalScored += HandleGoal;
-		if (m_Match.MatchState != MatchManager.EMatchState.Waiting)
-		{
-			m_Music.Prepare(m_MusicSettings, m_MatchMusic);
-		}
+		m_Music.Prepare(m_MusicSettings, m_MatchMusic);
 		ApplyState(m_Match.MatchState, false);
 	}
+
+	internal bool HasPendingMusicPreload => MatchMusicController.HasPendingPreload(m_MusicSettings, m_MatchMusic);
 
 	private void HandleState(MatchManager.EMatchState state) => ApplyState(state, true);
 

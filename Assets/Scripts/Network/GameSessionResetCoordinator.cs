@@ -110,10 +110,9 @@ public class GameSessionResetCoordinator : NetworkBehaviour
 	{
 		FindFirstObjectByType<ReplayPlayer>()?.Stop(true);
 		FindFirstObjectByType<OpeningCutscenePlayer>()?.Stop(true);
-		if (!MenuButtonSound.IsMusicTransitionPending) MatchLoadingOverlayController.Instance?.HideImmediate();
+		MatchLoadingOverlayController.Instance?.HideImmediate();
 		MatchManager.ResetDebugModeFlags();
 		PlayerInputReceiver.SetAllPaused(false);
 		PlayerInputReceiver.SetCursorLocked(false);
 	}
 }
-

@@ -111,7 +111,9 @@ namespace SoundSystem
 
 		internal void ResumeSceneAudio() => m_SuppressedScene = default;
 
-		internal void FadeOutSeForTransition() => m_Pool?.FadeOutForTransition(SceneExitSeSeconds);
+		internal bool HasActiveTransitionAudio => HasActiveMusic || (m_Pool != null && m_Pool.HasActiveVoices);
+
+		internal double FadeOutSeForTransition() => m_Pool != null ? m_Pool.FadeOutForTransition(SceneExitSeSeconds) : 0d;
 
 		internal void StopSeForTransition() => m_Pool?.StopAll();
 

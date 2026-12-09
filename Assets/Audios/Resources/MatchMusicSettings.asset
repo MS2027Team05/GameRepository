@@ -15,5 +15,5 @@ MonoBehaviour:
   m_Opening: {fileID: 11400000, guid: f335dc66367f4230ae386db17fd4142f, type: 2}
   m_Final: {fileID: 11400000, guid: 713d46a1960e4cb899d6f13b12d1a0da, type: 2}
   m_FinalPercent: 70
-  m_CountdownVolumeScale: 0
-  m_CountdownRestoreSeconds: 0
+  m_CountdownVolumeScale: 0.2
+  m_CountdownRestoreSeconds: 1

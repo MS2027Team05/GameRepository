@@ -133,7 +133,7 @@ internal static class MenuButtonSound
 		transition();
 	}
 
-	internal static void PrepareSharedTransition()
+	internal static double PrepareSharedTransition()
 	{
 		Scene scene = SceneManager.GetActiveScene();
 		m_RemoteScene = scene;
@@ -144,9 +144,9 @@ internal static class MenuButtonSound
 		if (manager != null)
 		{
 			manager.SuppressSceneAudio();
-			manager.FadeOutMusicForTransition();
-			manager.FadeOutSeForTransition();
+			return Math.Max(manager.FadeOutMusicForTransition(), manager.FadeOutSeForTransition());
 		}
+		return 0d;
 	}
 
 	internal static void FinishSharedTransition()

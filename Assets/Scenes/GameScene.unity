@@ -16665,7 +16665,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MatchManager
   ShowTopMostFoldoutHeaderGroup: 1
-  m_MatchDurationSeconds: 30
+  m_MatchDurationSeconds: 300
   m_StartAutomatically: 1
   m_CountdownDurationSeconds: 5
   m_PlayerSpawner: {fileID: 2066604226}
