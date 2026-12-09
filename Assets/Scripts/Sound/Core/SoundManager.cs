@@ -45,7 +45,8 @@ namespace SoundSystem
 			}
 
 			m_Pool = new AudioSourcePool(transform, m_Settings.InitialPoolSize, m_Settings.MaxPoolSize);
-			m_MusicPool = new AudioSourcePool(transform, 0, 2);
+			// 初回再生と曲の切り替えに音源の生成を重ねないようにします。
+			m_MusicPool = new AudioSourcePool(transform, 2, 2);
 			m_SePlayer = new SePlayer(m_Pool);
 			m_BgmPlayer = new BgmPlayer(m_MusicPool);
 			Instance = this;
@@ -110,7 +111,12 @@ namespace SoundSystem
 		/// <summary>曲を切り替えます。前の曲のフェードアウトと新しい曲のフェードインを同時に進めます。</summary>
 		public SoundHandle PlayBgm(SoundData data, Transform origin)
 		{
-			return PlayConfigured(data, origin, true);
+			return PlayBgm(data, origin, 1f);
+		}
+
+		internal SoundHandle PlayBgm(SoundData data, Transform origin, float volumeScale)
+		{
+			return PlayConfigured(data, origin, true, volumeScale: volumeScale);
 		}
 
 		/// <summary>現在の曲を、その曲の終了時間設定に従って停止します。</summary>
