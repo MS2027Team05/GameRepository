@@ -6,12 +6,15 @@ using UnityEngine;
 internal sealed class BgmPlayback
 {
 	private const double m_RetrySeconds = 0.5;
+	private const int m_MaxLoadRetries = 2;
 	private static readonly ProfilerMarker m_PlayMarker = new ProfilerMarker("Sound.Bgm.Play");
 	private SoundData m_Requested;
 	private SoundData m_Started;
 	private SoundHandle m_Current;
 	private SoundHandle m_Previous;
 	private double m_NextCheck;
+	private int m_LoadRetryCount;
+	private bool m_LoadAbandoned;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 	private AudioClip m_LoadWaitClip;
 	private AudioDataLoadState m_LoadWaitState;
@@ -33,6 +36,7 @@ internal sealed class BgmPlayback
 		}
 		m_Requested = track;
 		m_NextCheck = 0d;
+		ResetLoadRetry();
 	}
 
 	internal void Ensure(ref SoundManager manager, Transform origin, float volumeScale = 1f, bool waitForLoad = false)
@@ -46,24 +50,7 @@ internal sealed class BgmPlayback
 		if (m_Started == m_Requested && (manager.IsActive(m_Current) || !m_Requested.Loop)) return;
 		if (!m_Requested.TryValidate(out _) ||
 			(m_Requested.Position != ESoundPosition.TwoDimensional && !m_Requested.TryValidateSpatial(out _))) return;
-		AudioClip blockingClip = waitForLoad ? FindBlockingClip(m_Requested) : null;
-		if (blockingClip != null)
-		{
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-			AudioDataLoadState state = blockingClip.loadState;
-			if (m_LoadWaitClip != blockingClip || m_LoadWaitState != state)
-			{
-				EndLoadWait("ロード待ち対象・状態変更");
-				m_LoadWaitClip = blockingClip;
-				m_LoadWaitState = state;
-				SoundManager.ReportBgmDebug(blockingClip, state == AudioDataLoadState.Failed ? "BGMロード失敗のため再生保留" : $"BGM再生待ち開始 ({state})", SoundManager.EBgmDebugCategory.Waiting);
-			}
-#endif
-			return;
-		}
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-		EndLoadWait("BGM再生待ち解除");
-#endif
+		if (waitForLoad && !CanPlayLoadedTrack()) return;
 		SoundManager.ReportBgmDebug(m_Requested.GetClip(0), "再生要求(候補)");
 		SoundHandle handle;
 		using (m_PlayMarker.Auto())
@@ -80,12 +67,69 @@ internal sealed class BgmPlayback
 		m_Started = m_Requested;
 	}
 
+	// 事前ロードが失敗した場合だけ、再生要求単位で有限回の再試行を行います。
+	private bool CanPlayLoadedTrack()
+	{
+		if (m_LoadAbandoned) return false;
+
+		AudioClip blockingClip = FindBlockingClip(m_Requested);
+		if (blockingClip == null)
+		{
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+			EndLoadWait("BGM再生待ち解除");
+#endif
+			m_LoadRetryCount = 0;
+			return true;
+		}
+
+		AudioDataLoadState state = blockingClip.loadState;
+		if (state == AudioDataLoadState.Loading)
+		{
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+			if (m_LoadWaitClip != blockingClip || m_LoadWaitState != state)
+			{
+				EndLoadWait("ロード待ち対象・状態変更");
+				m_LoadWaitClip = blockingClip;
+				m_LoadWaitState = state;
+				SoundManager.ReportBgmDebug(blockingClip, "BGM再生待ち開始 (Loading)", SoundManager.EBgmDebugCategory.Waiting);
+			}
+#endif
+			return false;
+		}
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+		EndLoadWait("BGMロード再試行または中止");
+#endif
+		if (m_LoadRetryCount >= m_MaxLoadRetries)
+		{
+			m_LoadAbandoned = true;
+			Debug.LogWarning($"[BgmPlayback] BGMのロードに失敗したため再生を中止します: {blockingClip.name}", blockingClip);
+			SoundManager.ReportBgmDebug(blockingClip, "BGMロード再試行上限・再生中止", SoundManager.EBgmDebugCategory.Waiting);
+			return false;
+		}
+
+		++m_LoadRetryCount;
+		SoundManager.ReportBgmDebug(blockingClip, $"BGMロード再試行 ({m_LoadRetryCount}/{m_MaxLoadRetries})", SoundManager.EBgmDebugCategory.Waiting);
+		// 受付の成否にかかわらず、次回の再生確認でロード状態を判定します。
+		if (!blockingClip.LoadAudioData())
+		{
+			SoundManager.ReportBgmDebug(blockingClip, "BGMロード再試行の受付失敗", SoundManager.EBgmDebugCategory.Waiting);
+		}
+		return false;
+	}
+
+	private void ResetLoadRetry()
+	{
+		m_LoadRetryCount = 0;
+		m_LoadAbandoned = false;
+	}
+
 	private static AudioClip FindBlockingClip(SoundData track)
 	{
 		for (int i = 0; i < track.ClipCount; i++)
 		{
 			AudioClip clip = track.GetClip(i);
-			if (clip != null && (clip.loadState == AudioDataLoadState.Loading || clip.loadState == AudioDataLoadState.Failed)) return clip;
+			if (clip != null && clip.loadState != AudioDataLoadState.Loaded) return clip;
 		}
 		return null;
 	}
@@ -114,6 +158,7 @@ internal sealed class BgmPlayback
 		if (fade && m_Requested == null) return;
 		m_Requested = null;
 		m_Started = null;
+		ResetLoadRetry();
 		if (manager != null)
 		{
 			manager.Stop(m_Previous);

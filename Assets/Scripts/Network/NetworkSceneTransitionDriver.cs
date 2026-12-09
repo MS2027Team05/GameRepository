@@ -9,6 +9,8 @@ using UnityEngine.SceneManagement;
 internal sealed class NetworkSceneTransitionDriver : MonoBehaviour
 {
 	private const string m_PreparationMessage = "MS.SceneAudioPreparation.v7";
+	private const double m_RemotePreparationTimeoutSeconds = 15d;
+	private const double m_RemoteLoadRecoveryMinimumSeconds = 125d;
 	private static NetworkSceneTransitionDriver m_Instance;
 	private CustomMessagingManager m_Messaging;
 	private NetworkSceneManager m_SceneManager;
@@ -16,6 +18,7 @@ internal sealed class NetworkSceneTransitionDriver : MonoBehaviour
 	private Scene m_LocalScene;
 	private bool m_AudioFinished;
 	private double m_LocalDeadline;
+	private double m_RemoteRecoveryDeadline;
 	private uint m_Sequence;
 	private uint m_LastRemoteSequence;
 	private uint m_SourceHash;
@@ -82,6 +85,7 @@ internal sealed class NetworkSceneTransitionDriver : MonoBehaviour
 		if (m_LocalScene.IsValid() && m_LocalScene != SceneManager.GetActiveScene())
 		{
 			m_LocalScene = default;
+			m_RemoteRecoveryDeadline = 0d;
 		}
 		if (m_PendingLoad != null && (m_PendingNetwork != NetworkManager.Singleton || m_PendingNetwork == null || !m_PendingNetwork.IsListening || !m_PendingNetwork.IsServer ||
 			!m_LocalScene.IsValid()))
@@ -92,6 +96,15 @@ internal sealed class NetworkSceneTransitionDriver : MonoBehaviour
 		if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening)
 		{
 			CancelLocal();
+			return;
+		}
+		// クライアントの音声抑制だけを解除します。シーン同期やホストのロード開始条件には影響させません。
+		if (!NetworkManager.Singleton.IsServer && m_RemoteRecoveryDeadline > 0d &&
+			Time.realtimeSinceStartupAsDouble >= m_RemoteRecoveryDeadline)
+		{
+			CancelLocal();
+			Debug.LogWarning("[NetworkSceneTransitionDriver] 遷移音声の抑制をタイムアウトで解除しました。");
+			SoundManager.ReportBgmDebug(null, "遷移音声抑制タイムアウト解除", SoundManager.EBgmDebugCategory.Waiting);
 			return;
 		}
 		if (m_LocalScene.IsValid() && !m_AudioFinished && Time.realtimeSinceStartupAsDouble >= m_LocalDeadline)
@@ -152,6 +165,11 @@ internal sealed class NetworkSceneTransitionDriver : MonoBehaviour
 		var sceneManager = network != null && network.IsListening ? network.SceneManager : null;
 		if (m_Network != network || m_Messaging != messaging)
 		{
+			// 接続先が変わった場合に旧接続の音声抑制を持ち越しません。
+			if (m_RemoteRecoveryDeadline > 0d)
+			{
+				CancelLocal();
+			}
 			m_Messaging?.UnregisterNamedMessageHandler(m_PreparationMessage);
 			m_Network = network;
 			m_Messaging = messaging;
@@ -219,6 +237,7 @@ internal sealed class NetworkSceneTransitionDriver : MonoBehaviour
 		{
 			m_LastRemoteSequence = sequence;
 			BeginLocal();
+			m_RemoteRecoveryDeadline = Math.Max(m_RemoteRecoveryDeadline, m_LocalDeadline + m_RemotePreparationTimeoutSeconds);
 		}
 		else if (command == 0 && sequence == m_LastRemoteSequence)
 		{
@@ -237,6 +256,9 @@ internal sealed class NetworkSceneTransitionDriver : MonoBehaviour
 		// 通知が遅れた場合でも、NGOのロードを待たせずに旧音源を停止します。
 		BeginLocal();
 		FinishLocal();
+		// 正常な重量シーンのロード中には音声を復帰させないよう、ロード開始後は期限を延長します。
+		double recoverySeconds = Math.Max(m_RemoteLoadRecoveryMinimumSeconds, m_Network.NetworkConfig.LoadSceneTimeOut + 5d);
+		m_RemoteRecoveryDeadline = Time.realtimeSinceStartupAsDouble + recoverySeconds;
 		SoundManager.ReportBgmDebug(null, "クライアント シーンロード開始", SoundManager.EBgmDebugCategory.Waiting);
 	}
 
@@ -279,6 +301,7 @@ internal sealed class NetworkSceneTransitionDriver : MonoBehaviour
 
 	private void CancelLocal()
 	{
+		m_RemoteRecoveryDeadline = 0d;
 		if (!m_LocalScene.IsValid()) return;
 		if (m_LocalScene == SceneManager.GetActiveScene())
 		{
@@ -306,6 +329,10 @@ internal sealed class NetworkSceneTransitionDriver : MonoBehaviour
 
 	private void OnDestroy()
 	{
+		if (m_RemoteRecoveryDeadline > 0d)
+		{
+			CancelLocal();
+		}
 		m_Messaging?.UnregisterNamedMessageHandler(m_PreparationMessage);
 		if (m_SceneManager != null) m_SceneManager.OnSceneEvent -= HandleSceneEvent;
 		if (m_Instance == this) m_Instance = null;

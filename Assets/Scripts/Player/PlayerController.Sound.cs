@@ -35,6 +35,13 @@ public partial class PlayerController
 		{
 			target = null;
 		}
+		// 追尾パスは実際に発射できる条件を満たしてから完了音を鳴らします。
+		if (target != null && m_HasStartedPassCharge &&
+			(m_BallCarrier == null || !m_BallCarrier.HasBall || !m_BallCarrier.IsPassChargeFull ||
+				m_LockOnProvider.CurrentTargetType != ELockOnTargetType.AllyPlayer))
+		{
+			target = null;
+		}
 		if (target != null && target != m_AudioLockTarget) EmitMovementSound(EGameSound.LockComplete);
 		m_AudioLockTarget = target;
 	}
