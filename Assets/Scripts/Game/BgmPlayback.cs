@@ -12,6 +12,10 @@ internal sealed class BgmPlayback
 	private SoundHandle m_Current;
 	private SoundHandle m_Previous;
 	private double m_NextCheck;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+	private AudioClip m_LoadWaitClip;
+	private AudioDataLoadState m_LoadWaitState;
+#endif
 
 	internal SoundHandle Current => m_Current;
 	internal SoundData StartedTrack => m_Started;
@@ -19,6 +23,9 @@ internal sealed class BgmPlayback
 	internal void Select(SoundData track, SoundManager manager)
 	{
 		if (track == m_Requested) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+		EndLoadWait("選曲変更によりロード待ち終了");
+#endif
 		if (track == null)
 		{
 			Stop(manager, true);
@@ -30,6 +37,7 @@ internal sealed class BgmPlayback
 
 	internal void Ensure(ref SoundManager manager, Transform origin, float volumeScale = 1f, bool waitForLoad = false)
 	{
+		if (MenuButtonSound.IsMusicTransitionPending) return;
 		if (m_Requested == null || AudioListener.pause || Time.unscaledTimeAsDouble < m_NextCheck) return;
 		m_NextCheck = Time.unscaledTimeAsDouble + m_RetrySeconds;
 		if (manager == null) manager = GameSoundBank.GetOrCreateManager();
@@ -38,27 +46,58 @@ internal sealed class BgmPlayback
 		if (m_Started == m_Requested && (manager.IsActive(m_Current) || !m_Requested.Loop)) return;
 		if (!m_Requested.TryValidate(out _) ||
 			(m_Requested.Position != ESoundPosition.TwoDimensional && !m_Requested.TryValidateSpatial(out _))) return;
-		if (waitForLoad && IsWaitingForLoad(m_Requested)) return;
+		AudioClip blockingClip = waitForLoad ? FindBlockingClip(m_Requested) : null;
+		if (blockingClip != null)
+		{
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+			AudioDataLoadState state = blockingClip.loadState;
+			if (m_LoadWaitClip != blockingClip || m_LoadWaitState != state)
+			{
+				EndLoadWait("ロード待ち対象・状態変更");
+				m_LoadWaitClip = blockingClip;
+				m_LoadWaitState = state;
+				SoundManager.ReportBgmDebug(blockingClip, $"BGM再生待ち開始 ({state})", SoundManager.EBgmDebugCategory.Waiting);
+			}
+#endif
+			return;
+		}
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+		EndLoadWait("BGM再生待ち解除");
+#endif
+		SoundManager.ReportBgmDebug(m_Requested.GetClip(0), "再生要求(候補)");
 		SoundHandle handle;
 		using (m_PlayMarker.Auto())
 		{
 			handle = manager.PlayBgm(m_Requested, origin != null ? origin : manager.transform, volumeScale);
 		}
 		if (!handle.IsValid) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+		if (manager.TryReadPlayback(handle, out AudioClip actualClip, out _, out _))
+			SoundManager.ReportBgmDebug(actualClip, "再生開始");
+#endif
 		m_Previous = m_Current;
 		m_Current = handle;
 		m_Started = m_Requested;
 	}
 
-	private static bool IsWaitingForLoad(SoundData track)
+	private static AudioClip FindBlockingClip(SoundData track)
 	{
 		for (int i = 0; i < track.ClipCount; i++)
 		{
 			AudioClip clip = track.GetClip(i);
-			if (clip != null && (clip.loadState == AudioDataLoadState.Loading || clip.loadState == AudioDataLoadState.Failed)) return true;
+			if (clip != null && (clip.loadState == AudioDataLoadState.Loading || clip.loadState == AudioDataLoadState.Failed)) return clip;
 		}
-		return false;
+		return null;
 	}
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+	private void EndLoadWait(string reason)
+	{
+		if (m_LoadWaitClip != null)
+			SoundManager.ReportBgmDebug(m_LoadWaitClip, reason, SoundManager.EBgmDebugCategory.Waiting);
+		m_LoadWaitClip = null;
+	}
+#endif
 
 	internal void SetVolume(SoundManager manager, float scale)
 	{
@@ -69,6 +108,9 @@ internal sealed class BgmPlayback
 
 	internal void Stop(SoundManager manager, bool fade)
 	{
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+		EndLoadWait("停止によりロード待ち終了");
+#endif
 		if (fade && m_Requested == null) return;
 		m_Requested = null;
 		m_Started = null;

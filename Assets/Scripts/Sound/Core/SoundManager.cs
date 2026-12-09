@@ -16,6 +16,7 @@ namespace SoundSystem
 		private AudioSourcePool m_MusicPool;
 		private SePlayer m_SePlayer;
 		private BgmPlayer m_BgmPlayer;
+		private Scene m_SuppressedScene;
 		/// <summary>開発端末で再生を開始したすべての音を、デバッガーの短音履歴に渡します。</summary>
 		internal static event System.Action<SoundData, AudioClip, float> VoiceStarted;
 
@@ -81,6 +82,57 @@ namespace SoundSystem
 			return clip != null;
 		}
 
+		/// <summary>無音やループ音を除き、単発音の再生完了待ちに使う目安の秒数を取得します。</summary>
+		internal bool TryGetOneShotDuration(SoundHandle handle, out float duration)
+		{
+			duration = 0f;
+			SoundVoice voice = Resolve(handle);
+			if (voice == null || voice.Source.clip == null || voice.Source.loop || voice.Source.mute ||
+				AudioListener.pause || AudioListener.volume <= 0f || SoundMixerController.GetGain(false) <= 0f ||
+				voice.Data.Volume <= 0f || voice.ClipGain <= 0f ||
+				(voice.Data.Category != null && voice.Data.Category.Gain <= 0f)) return false;
+
+			float pitch = Mathf.Abs(voice.Source.pitch);
+			if (pitch <= 0f || !float.IsFinite(pitch)) return false;
+			duration = voice.Source.clip.length / pitch;
+			return float.IsFinite(duration) && duration > 0f;
+		}
+
+		internal bool HasActiveMusic => m_MusicPool != null && m_MusicPool.HasActiveVoices;
+
+		internal float SceneExitSeSeconds => m_Settings.SceneExitSeSeconds;
+		internal float SceneExitBgmSeconds => m_Settings.SceneExitBgmSeconds;
+
+		internal double FadeOutMusicForTransition() => m_MusicPool != null ? m_MusicPool.FadeOutForTransition(SceneExitBgmSeconds) : 0d;
+
+		internal void StopMusicForTransition() => m_MusicPool?.StopAll();
+
+		internal void SuppressSceneAudio() => m_SuppressedScene = SceneManager.GetActiveScene();
+
+		internal void ResumeSceneAudio() => m_SuppressedScene = default;
+
+		internal void FadeOutSeForTransition() => m_Pool?.FadeOutForTransition(SceneExitSeSeconds);
+
+		internal void StopSeForTransition() => m_Pool?.StopAll();
+
+		/// <summary>音楽のロードと遷移の計測をデバッグ表示へ通知します。</summary>
+		public enum EBgmDebugCategory
+		{
+			Playback,
+			Preload,
+			Waiting
+		}
+
+		public static event System.Action<AudioClip, string, double, EBgmDebugCategory> BgmDebugReported;
+
+		[System.Diagnostics.Conditional("UNITY_EDITOR")]
+		[System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+		internal static void ReportBgmDebug(AudioClip clip, string message, EBgmDebugCategory category = EBgmDebugCategory.Playback)
+		{
+			try { BgmDebugReported?.Invoke(clip, message, Time.realtimeSinceStartupAsDouble, category); }
+			catch (System.Exception exception) { Debug.LogException(exception); }
+		}
+
 		internal SoundHandle ReplayShot(SoundData data, Vector3? position, AudioClip clip, float pitch, float clipGain = 1f, float volumeScale = 1f)
 		{
 			return StartVoice(data, position, null, false, ESoundLifetime.Persistent, default, clip: clip, pitch: pitch, clipGain: clipGain, volumeScale: volumeScale);
@@ -140,7 +192,8 @@ namespace SoundSystem
 
 		private SoundHandle StartVoice(SoundData data, Vector3? position, Transform target, bool follow, ESoundLifetime lifetime, Scene scene, bool music = false, bool configured = false, AudioClip clip = null, float? pitch = null, float clipGain = 1f, float volumeScale = 1f)
 		{
-			if (!isActiveAndEnabled || m_Pool == null || data == null)
+			if (!isActiveAndEnabled || m_Pool == null || data == null ||
+				(m_SuppressedScene.IsValid() && m_SuppressedScene == SceneManager.GetActiveScene()))
 			{
 				return default;
 			}
@@ -237,6 +290,7 @@ namespace SoundSystem
 			{
 				return Stop(handle);
 			}
+			if (voice.IsMusic) ReportBgmDebug(voice.Source.clip, "フェードアウト開始");
 			voice.BeginFadeOut(seconds);
 			return true;
 		}

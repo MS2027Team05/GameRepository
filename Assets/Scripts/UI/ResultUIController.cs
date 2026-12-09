@@ -50,7 +50,15 @@ public class ResultUIController : MonoBehaviour
 	{
 		if (m_ReturnToTitleButton != null)
 		{
-			m_ReturnToTitleButton.onClick.AddListener(OnReturnToTitleClicked);
+			m_ReturnToTitleButton.onClick.AddListener(() =>
+			{
+				var network = NetworkManager.Singleton;
+				if (network != null && network.IsListening && network.IsServer &&
+					ShouldPreserveConnectionForReturn(GetTargetReturnSceneName()))
+					MenuButtonSound.RunSharedClick(this, m_ReturnToTitleButton.transform, OnReturnToTitleClicked);
+				else
+					MenuButtonSound.RunAfterClick(this, m_ReturnToTitleButton, OnReturnToTitleClicked);
+			});
 		}
 	}
 
@@ -407,7 +415,10 @@ public class ResultUIController : MonoBehaviour
 			SessionPlayerDataStore.Instance?.ResetAllReadyStates();
 			PlayerInputReceiver.SetAllPaused(false);
 			PlayerInputReceiver.SetCursorLocked(false);
-			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, LoadSceneMode.Single);
+			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, LoadSceneMode.Single, status =>
+			{
+				if (this != null && status != SceneEventProgressStatus.Started) m_IsTransitioning = false;
+			});
 			return;
 		}
 

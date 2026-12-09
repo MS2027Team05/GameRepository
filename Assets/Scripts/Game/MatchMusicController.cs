@@ -42,9 +42,27 @@ internal sealed class MatchMusicController
 			for (int i = 0; i < track.ClipCount; i++)
 			{
 				AudioClip clip = track.GetClip(i);
-				if (clip != null && clip.loadState == AudioDataLoadState.Unloaded && !clip.LoadAudioData())
+				if (clip == null) continue;
+				if (clip.loadState == AudioDataLoadState.Unloaded)
 				{
-					Debug.LogWarning($"BGMの事前ロードに失敗しました: {clip.name}", clip);
+					SoundManager.ReportBgmDebug(clip, "事前ロード要求", SoundManager.EBgmDebugCategory.Preload);
+					if (clip.LoadAudioData())
+					{
+						SoundManager.ReportBgmDebug(clip, "ロード受付", SoundManager.EBgmDebugCategory.Preload);
+					}
+					else
+					{
+						SoundManager.ReportBgmDebug(clip, "ロード失敗", SoundManager.EBgmDebugCategory.Preload);
+						Debug.LogWarning($"BGMの事前ロードに失敗しました: {clip.name}", clip);
+					}
+				}
+				else if (clip.loadState == AudioDataLoadState.Loaded)
+				{
+					SoundManager.ReportBgmDebug(clip, "既にロード済み", SoundManager.EBgmDebugCategory.Preload);
+				}
+				else
+				{
+					SoundManager.ReportBgmDebug(clip, "ロード状態確認", SoundManager.EBgmDebugCategory.Preload);
 				}
 			}
 		}

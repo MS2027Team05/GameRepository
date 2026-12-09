@@ -89,6 +89,7 @@ public class LobbyUIController : MonoBehaviour
 	private void Start()
 	{
 		SetupPanelVisibility();
+		NetworkSceneTimeoutController.AudioPreparationChanged += HandleAudioPreparationChanged;
 
 		if (m_LobbyManager != null)
 		{
@@ -120,6 +121,7 @@ public class LobbyUIController : MonoBehaviour
 
 	private void OnDestroy()
 	{
+		NetworkSceneTimeoutController.AudioPreparationChanged -= HandleAudioPreparationChanged;
 		if (m_LobbyManager != null)
 		{
 			m_LobbyManager.OnLobbyDataChanged -= RefreshAllUI;
@@ -355,6 +357,16 @@ public class LobbyUIController : MonoBehaviour
 		}
 	}
 
+	private void HandleAudioPreparationChanged(bool preparing)
+	{
+		if (preparing) ShowLoadingPanel();
+		else
+		{
+			SetupPanelVisibility();
+			RefreshAllUI();
+		}
+	}
+
 	private void ShowLoadingPanel()
 	{
 		m_TeamSelectPanel?.ClosePanel();
@@ -487,12 +499,12 @@ public class LobbyUIController : MonoBehaviour
 		// ホスト操作
 		if (m_StartGameButton != null)
 		{
-			m_StartGameButton.onClick.AddListener(() => m_LobbyManager?.StartGame());
+			m_StartGameButton.onClick.AddListener(() => m_LobbyManager?.StartGameFromButton(m_StartGameButton.transform, false));
 		}
 
 		if (m_LeaveLobbyButton != null)
 		{
-			m_LeaveLobbyButton.onClick.AddListener(() => m_LobbyManager?.LeaveLobby());
+			m_LeaveLobbyButton.onClick.AddListener(() => MenuButtonSound.RunAfterClick(this, m_LeaveLobbyButton, () => m_LobbyManager?.LeaveLobby()));
 		}
 
 		if (m_SkipTutorialToggle != null)
@@ -541,7 +553,7 @@ public class LobbyUIController : MonoBehaviour
 
 		if (m_DebugForceStartButton != null)
 		{
-			m_DebugForceStartButton.onClick.AddListener(() => m_LobbyManager?.ForceStartGameDebug());
+			m_DebugForceStartButton.onClick.AddListener(() => m_LobbyManager?.StartGameFromButton(m_DebugForceStartButton.transform, true));
 		}
 
 		if (m_DebugModeToggle != null)

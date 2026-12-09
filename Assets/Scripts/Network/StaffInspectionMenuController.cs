@@ -255,9 +255,7 @@ public class StaffInspectionMenuController : MonoBehaviour
 		if (m_ForceStartButton != null)
 		{
 			m_ForceStartButton.onClick.AddListener(() =>
-			{
-				FindLobbyManager()?.ForceStartGameDebug();
-			});
+				FindLobbyManager()?.StartGameFromButton(m_ForceStartButton.transform, true));
 		}
 
 		if (m_SkipTutorialToggle != null)
@@ -319,7 +317,7 @@ public class StaffInspectionMenuController : MonoBehaviour
 
 		if (m_LoadSelectedSceneButton != null)
 		{
-			m_LoadSelectedSceneButton.onClick.AddListener(TransitionToSelectedScene);
+			m_LoadSelectedSceneButton.onClick.AddListener(() => MenuButtonSound.RunAfterClick(this, m_LoadSelectedSceneButton, TransitionToSelectedScene));
 		}
 
 		if (m_ResetExhibitionStatsButton != null)

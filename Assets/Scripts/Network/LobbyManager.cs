@@ -272,6 +272,7 @@ public class LobbyManager : NetworkBehaviour
 			NetworkManager.Singleton != null &&
 			(clientId == NetworkManager.Singleton.LocalClientId || clientId == NetworkManager.ServerClientId))
 		{
+			MenuButtonSound.CancelRemoteTransition();
 			m_IsHandlingDisconnect = true;
 
 			if (OnDisconnectedFromHost != null)
@@ -342,8 +343,10 @@ public class LobbyManager : NetworkBehaviour
 		if (sceneEvent.SceneEventType == SceneEventType.Load)
 		{
 			string sceneName = sceneEvent.SceneName;
-			if (sceneName == m_GameSceneName || sceneName == m_LevelDesignSceneName)
+			if (sceneName == m_GameSceneName || sceneName == m_LevelDesignSceneName ||
+				(!string.IsNullOrEmpty(m_TutorialSceneName) && sceneName == m_TutorialSceneName))
 			{
+				MenuButtonSound.NotifySceneExit();
 				NotifyGameSceneLoadStarted();
 			}
 		}
@@ -503,25 +506,29 @@ public class LobbyManager : NetworkBehaviour
 		NotifyDataChanged();
 	}
 
-	public void ForceStartGameDebug()
-	{
-		if (!IsServer)
-		{
-			return;
-		}
+	public void ForceStartGameDebug() => StartGameFromButton(transform, true);
 
-		AutoAssignUnseatedPlayers();
-		StartGameTransition();
+	public void StartGame() => StartGameFromButton(transform, false);
+
+	internal void StartGameFromButton(Transform origin, bool force)
+	{
+		if (!IsServer || !IsSpawned || m_IsGameStarting) return;
+		MenuButtonSound.RunSharedClick(this, origin, () =>
+		{
+			if (!IsServer || !IsSpawned)
+			{
+				CancelGameAudioTransition();
+				return;
+			}
+			m_IsGameStarting = true;
+			if (force) AutoAssignUnseatedPlayers();
+			StartGameTransition();
+		});
 	}
 
-	public void StartGame()
+	private void CancelGameAudioTransition()
 	{
-		if (!IsServer)
-		{
-			return;
-		}
-
-		StartGameTransition();
+		m_IsGameStarting = false;
 	}
 
 	public void LeaveLobby()
@@ -929,12 +936,6 @@ public class LobbyManager : NetworkBehaviour
 
 	private void StartGameTransition()
 	{
-		if (m_IsGameStarting)
-		{
-			return;
-		}
-		m_IsGameStarting = true;
-
 		if (SessionPlayerDataStore.Instance != null)
 		{
 			for (int i = 0; i < m_LobbyPlayers.Count; i++)
@@ -962,13 +963,23 @@ public class LobbyManager : NetworkBehaviour
 			}
 			ExhibitionStatsStore.RecordLobbySelections(m_SelectionStatsBuffer);
 
-			// 全端末(ホストおよび全クライアント)へ即座にロード中UIの表示を通知
-			NotifyGameSceneLoadStartedRpc();
-			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, LoadSceneMode.Single);
+			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, LoadSceneMode.Single, status =>
+			{
+				if (this == null) return;
+				if (status == SceneEventProgressStatus.Started)
+				{
+					if (IsSpawned) NotifyGameSceneLoadStartedRpc();
+				}
+				else
+				{
+					CancelGameAudioTransition();
+					Debug.LogWarning($"[LobbyManager] シーン遷移に失敗しました: {status}");
+				}
+			});
 		}
 		else
 		{
-			m_IsGameStarting = false;
+			CancelGameAudioTransition();
 			Debug.LogWarning("[LobbyManager] 遷移先シーン名が設定されていません。");
 		}
 	}

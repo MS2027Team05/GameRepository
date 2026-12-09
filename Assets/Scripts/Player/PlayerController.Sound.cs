@@ -79,6 +79,15 @@ public partial class PlayerController
 		MovementSoundRpc(cue, position, AudioTeam, audience);
 	}
 
+	// 自端末の決定音はUI側で再生し、ここでは他端末への通知だけを行います。
+	internal void EmitSharedMenuClick(ESoundAudience audience)
+	{
+		if (!IsSpawned || !IsOwner || ReplayPlayer.IsReplayActive) return;
+
+		var others = audience & ~ESoundAudience.Self;
+		if (others != ESoundAudience.None) MovementSoundRpc(EGameSound.MenuClick, transform.position, AudioTeam, others);
+	}
+
 	/// <summary>通知に入れた発生時の座標を使い、対象に含まれる端末で一度だけ再生します。</summary>
 	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Owner)]
 	private void MovementSoundRpc(EGameSound cue, Vector3 point, ETeamType team, ESoundAudience audience)

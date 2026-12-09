@@ -1190,7 +1190,7 @@ public partial class MatchManager : NetworkBehaviour
 
 		if (NetworkManager != null && NetworkManager.SceneManager != null)
 		{
-			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, UnityEngine.SceneManagement.LoadSceneMode.Single);
+			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, UnityEngine.SceneManagement.LoadSceneMode.Single, showLoading: false);
 		}
 		else
 		{
