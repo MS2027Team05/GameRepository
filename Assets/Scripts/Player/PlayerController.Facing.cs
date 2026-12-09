@@ -1,7 +1,7 @@
 ﻿using UnityEngine;
 
 /// <summary>
-/// 投球・特殊移動の構えで、移動方向とは独立した体の向きを提供します。
+/// 投球・特殊移動・ボール奪取の構えで、移動方向とは独立した体の向きを提供します。
 /// </summary>
 public partial class PlayerController
 {
@@ -21,6 +21,11 @@ public partial class PlayerController
 		if (m_AnimationController.IsThrowPlaying && m_ThrowFacingRotation.HasValue)
 		{
 			rotation = m_ThrowFacingRotation.Value;
+			return true;
+		}
+		if (m_AnimationController.IsAcquisitionAiming && m_IsSubActionHeld && m_IsChargingElectric)
+		{
+			rotation = GetAimRotation();
 			return true;
 		}
 		if (m_AnimationController.IsSpecialMoveAiming && (m_IsMoveActionHeld || m_IsMoveActionPending))
