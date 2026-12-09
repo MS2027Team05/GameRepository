@@ -1,6 +1,5 @@
 ﻿
 using System;
-using System.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
@@ -86,14 +85,11 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	/// </summary>
 	public static event Action<PlayerController> OnAnyPlayerNetworkSpawned;
 
-	private Coroutine m_StunCoroutine;
 
 	// 今回の移動中に空中再移動(旧: 移動中エイム)を使用したか
 	private bool m_UsedAimMove;
 	// 飛行開始から着地完了までのセッション中か(GravityMoverの停止後も着地後処理の1回保証に使用)
 	private bool m_IsFlightActive;
-	// スタン状態中か
-	private bool m_IsStunned;
 
 	// 試合進行によるアクション許可フラグ(カウントダウン中・演出中はfalse)
 	private bool m_IsMatchActionEnabled = true;
@@ -126,9 +122,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	// 最後にログを出したロックオン対象
 	private GameObject m_LastLoggedPassTarget;
 
-	//飛んでるときにスタン食らったか
-	private bool m_IsStunnedOnFlying = false;
-	private float m_StunDuration = 0.0f;
 
 	private void Awake()
 	{
@@ -246,7 +239,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			CancelActiveSubAction();
 			EmitMovementSound(EGameSound.Landing, point);
 			m_AnimationController?.PlaySpecialMoveLanding();
-			if (CanUpdateMovementPhysics && !IsStunned && !m_IsStunnedOnFlying)
+			if (CanUpdateMovementPhysics && !IsStunned && !HasPendingAirStun)
 				m_SurfaceMover?.BeginLandingMomentum(transform.forward);
 			DeactivateMovingEffect();
 		}
@@ -301,12 +294,8 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			return;
 		}
 
-		// 受け身による入力制限中も、着地待ちだったスタンを開始します。
-		if (!IsFalling && !m_IsFlightActive && !IsStunned && m_IsStunnedOnFlying)
-		{
-			m_StunCoroutine = StartCoroutine(StunRoutine(m_StunDuration));
-			m_IsStunnedOnFlying = false;
-		}
+		// 受け身による行動制限中も、空中で減った残り時間だけスタンを開始します。
+		UpdatePendingStun();
 
 		if (!CanPerformActions)
 		{
@@ -1314,17 +1303,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	// --- 外部モジュール・通信連携用メソッド ---
 
 	/// <summary>
-	/// Host側から対象プレイヤーのOwnerへスタン適用を指示するRPC。
-	/// </summary>
-	/// <param name="duration">スタン持続時間(秒)</param>
-	[Rpc(SendTo.Owner)]
-	public void ApplyStunOwnerRpc(float duration)
-	{
-		EmitMovementSound(EGameSound.Stunned);
-		ApplyStun(duration);
-	}
-
-	/// <summary>
 	/// Host側から対象プレイヤーのOwnerへ指定座標への復帰・再配置を指示するRPC。
 	/// </summary>
 	/// <param name="position">復帰先のワールド座標</param>
@@ -1419,8 +1397,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			m_StunCoroutine = null;
 		}
 
-		m_IsStunnedOnFlying = false;
-		m_StunDuration = 0.0f;
+		ClearPendingStun();
 
 		CancelAllActiveActionsAndEffects();
 		(m_BallCarrier as PlayerBallCarrier)?.ResetActionState();
@@ -1473,51 +1450,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		float speedMultiplier = hasBall ? 0.7f : 1.0f;
 		m_GravityMover?.SetSpeedMultiplier(speedMultiplier);
 		m_SurfaceMover?.SetSpeedMultiplier(speedMultiplier);
-	}
-
-	/// <summary>
-	/// 被タックル・電撃被弾等によるスタン処理を開始します。
-	/// </summary>
-	/// <param name="duration">スタン持続時間(秒)</param>
-	public void ApplyStun(float duration)
-	{
-		if (m_StunCoroutine != null)
-		{
-			StopCoroutine(m_StunCoroutine);
-		}
-
-		if (IsFalling || m_IsFlightActive)
-		{
-			m_IsStunnedOnFlying = true;
-			m_StunDuration = duration;
-		}
-		else
-		{
-			m_StunCoroutine = StartCoroutine(StunRoutine(duration));
-		}
-	}
-
-	private IEnumerator StunRoutine(float duration)
-	{
-		CancelAllActiveActionsAndEffects();
-
-		m_IsStunned = true;
-
-		// スタン中は常時レティクルを非表示
-		m_AimGuide?.SetConstantReticleActive(false);
-
-		m_GravityMover?.StopFalling();
-
-		yield return new WaitForSeconds(duration);
-
-		m_IsStunned = false;
-		m_StunCoroutine = null;
-
-		// 試合中であればレティクルを再表示
-		if (CanPerformActions)
-		{
-			m_AimGuide?.SetConstantReticleActive(true);
-		}
 	}
 
 	public override void OnNetworkDespawn()
