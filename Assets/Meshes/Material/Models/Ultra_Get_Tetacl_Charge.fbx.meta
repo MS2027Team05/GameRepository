@@ -35,8 +35,8 @@ ModelImporter:
       name: Take 001
       takeName: Take 001
       internalID: 1827226128182048838
-      firstFrame: 20
-      lastFrame: 110
+      firstFrame: 90
+      lastFrame: 149
       wrapMode: 0
       orientationOffsetY: 0
       level: 0

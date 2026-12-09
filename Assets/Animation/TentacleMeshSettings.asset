@@ -34,36 +34,42 @@ MonoBehaviour:
   - m_StatePath: Catch Layer.Ultra_Get_Set
     m_Mesh: {fileID: -6893521411519031687, guid: 30decc82679f8f04fac46b65a22873a2, type: 3}
     m_LocalBounds:
-      m_Center: {x: 0.9645988, y: 1.2875469, z: 0.1797107}
-      m_Extent: {x: 0.69424844, y: 0.43117237, z: 0.55503464}
+      m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
+      m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
   - m_StatePath: Catch Layer.Ultra_Get_Charge
     m_Mesh: {fileID: -6893521411519031687, guid: 664b63e17c838534dad3ed5334612772, type: 3}
     m_LocalBounds:
-      m_Center: {x: 0.9645988, y: 1.2875469, z: 0.1797107}
-      m_Extent: {x: 0.69424844, y: 0.43117237, z: 0.55503464}
+      m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
+      m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
   - m_StatePath: Catch Layer.Ultra_Get_Lock
     m_Mesh: {fileID: -6893521411519031687, guid: c04871ccb8ec5ae4baee4245127da058, type: 3}
     m_LocalBounds:
-      m_Center: {x: 0.9645988, y: 1.2875469, z: 0.1797107}
-      m_Extent: {x: 0.69424844, y: 0.43117237, z: 0.55503464}
+      m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
+      m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
   - m_StatePath: Catch Layer.Ultra_Get_Shot
     m_Mesh: {fileID: -6893521411519031687, guid: ed7aed6a06098a142b9f1b81a8a58e2a, type: 3}
     m_LocalBounds:
-      m_Center: {x: 0.9645988, y: 1.2875469, z: 0.1797107}
-      m_Extent: {x: 0.69424844, y: 0.43117237, z: 0.55503464}
+      m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
+      m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
   - m_StatePath: Catch Layer.Ultra_Get_Running
     m_Mesh: {fileID: -6893521411519031687, guid: 8fd3cdabe5f91744c98bb979ad73e42f, type: 3}
     m_LocalBounds:
-      m_Center: {x: 0.9645988, y: 1.2875469, z: 0.1797107}
-      m_Extent: {x: 0.69424844, y: 0.43117237, z: 0.55503464}
+      m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
+      m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
   - m_StatePath: Catch Layer.Ultra_Get_Contain
     m_Mesh: {fileID: -6893521411519031687, guid: 79c4df5a9765e0b4ca6e3f44984fd6a2, type: 3}
     m_LocalBounds:
-      m_Center: {x: 0.9645988, y: 1.2875469, z: 0.1797107}
-      m_Extent: {x: 0.69424844, y: 0.43117237, z: 0.55503464}
+      m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
+      m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
+    m_NormalizeBlendShapeWeights: 0
+  - m_StatePath: Catch Layer.Ultra_Get_Aim
+    m_Mesh: {fileID: -6893521411519031687, guid: 3f4b54125fe6fcc40b9a028f94f302a8, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
+      m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0

@@ -6,7 +6,9 @@ public enum EPlayerAnimation : byte
 {
 	None, Idle, IdleBall, Run, RunBall, SpecialMoveAim, SpecialMoveStandby, SpecialMoveJump,
 	SpecialMoveFall, SpecialMovePassive, SpecialMoveLanding, ThrowSet, ThrowPlay,
-	LiftUp, Catch, UltraSet, UltraCharge, UltraLock, UltraShot, UltraRunning, UltraContain, Respawn, Stun
+	LiftUp, Catch, UltraSet, UltraCharge, UltraLock, UltraShot, UltraRunning, UltraContain, Respawn, Stun,
+	// 既存の同期IDとカタログの数値を維持するため、追加動作は末尾へ置きます。
+	UltraAim
 }
 
 public enum EPlayerAnimationCompletion : byte { Hold, Return, Next }
@@ -64,6 +66,10 @@ public sealed class PlayerAnimationCatalog : ScriptableObject
 	}
 	public PlayerAnimationDefinition Get(EPlayerAnimation animation) => m_Index.TryGetValue(animation, out PlayerAnimationDefinition definition) ? definition : null;
 	public float GetDuration(EPlayerAnimation animation) => Get(animation)?.Duration ?? 0f;
-	public static EPlayerAnimation GetAcquisitionAnimation(EBallAcquisitionPhase phase) => phase == EBallAcquisitionPhase.None
-		? EPlayerAnimation.None : (EPlayerAnimation)((int)EPlayerAnimation.LiftUp + (int)phase - 1);
+	public static EPlayerAnimation GetAcquisitionAnimation(EBallAcquisitionPhase phase) => phase switch
+	{
+		EBallAcquisitionPhase.Aim => EPlayerAnimation.UltraAim,
+		EBallAcquisitionPhase.None => EPlayerAnimation.None,
+		_ => (EPlayerAnimation)((int)EPlayerAnimation.LiftUp + (int)phase - 1)
+	};
 }

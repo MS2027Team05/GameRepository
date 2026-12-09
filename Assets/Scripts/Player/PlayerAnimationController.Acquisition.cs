@@ -8,13 +8,14 @@ public sealed partial class PlayerAnimationController
 		get
 		{
 			EPlayerAnimation animation = Current(EPlayerAnimationChannel.Acquisition);
+			if (animation == EPlayerAnimation.UltraAim) return EBallAcquisitionPhase.Aim;
 			return animation >= EPlayerAnimation.LiftUp && animation <= EPlayerAnimation.UltraContain
 				? (EBallAcquisitionPhase)((int)animation - (int)EPlayerAnimation.LiftUp + 1) : EBallAcquisitionPhase.None;
 		}
 	}
 	public bool IsAcquisitionActive => AcquisitionPhase != EBallAcquisitionPhase.None;
 	public bool IsAcquisitionBusy => AcquisitionPhase == EBallAcquisitionPhase.LiftUp || AcquisitionPhase == EBallAcquisitionPhase.Catch ||
-		(byte)AcquisitionPhase >= (byte)EBallAcquisitionPhase.Shot;
+		AcquisitionPhase == EBallAcquisitionPhase.Shot || AcquisitionPhase == EBallAcquisitionPhase.Running || AcquisitionPhase == EBallAcquisitionPhase.Contain;
 	public bool BeginUltraSet()
 	{
 		m_UltraChargeFull = false;
@@ -29,7 +30,8 @@ public sealed partial class PlayerAnimationController
 	}
 	public void CancelAcquisitionCharge()
 	{
-		if (AcquisitionPhase >= EBallAcquisitionPhase.Set && AcquisitionPhase <= EBallAcquisitionPhase.Lock) CancelAcquisitionAnimation();
+		if ((AcquisitionPhase >= EBallAcquisitionPhase.Set && AcquisitionPhase <= EBallAcquisitionPhase.Lock) ||
+			AcquisitionPhase == EBallAcquisitionPhase.Aim) CancelAcquisitionAnimation();
 	}
 	public void EndUltraShotWithoutPull()
 	{

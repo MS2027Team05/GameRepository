@@ -180,10 +180,10 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: c1446723ba1ef894d98524ccb931c701, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Lock
     m_TentacleClip: {fileID: 1827226128182048838, guid: c04871ccb8ec5ae4baee4245127da058, type: 3}
-    m_Loop: 1
+    m_Loop: 0
     m_BlendDuration: 0
-    m_Completion: 0
-    m_NextAnimation: 0
+    m_Completion: 2
+    m_NextAnimation: 23
     m_NotifyFrame: 0
   - m_Animation: 18
     m_BodyState: Catch Layer.Ultra_Get_Shot
@@ -230,6 +230,16 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 7826884b929ecb94d9b0fb3bf6e044fe, type: 3}
     m_TentacleState: 
     m_TentacleClip: {fileID: 0}
+    m_Loop: 1
+    m_BlendDuration: 0
+    m_Completion: 0
+    m_NextAnimation: 0
+    m_NotifyFrame: 0
+  - m_Animation: 23
+    m_BodyState: Catch Layer.Ultra_Get_Aim
+    m_BodyClip: {fileID: 1827226128182048838, guid: 4395d4a857a921c48b0d3e55cd9f49cf, type: 3}
+    m_TentacleState: Catch Layer.Ultra_Get_Aim
+    m_TentacleClip: {fileID: 1827226128182048838, guid: 3f4b54125fe6fcc40b9a028f94f302a8, type: 3}
     m_Loop: 1
     m_BlendDuration: 0
     m_Completion: 0

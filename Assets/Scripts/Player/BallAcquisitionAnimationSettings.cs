@@ -13,7 +13,8 @@ public enum EBallAcquisitionPhase : byte
 	Lock,
 	Shot,
 	Running,
-	Contain
+	Contain,
+	Aim
 }
 
 /// <summary>
@@ -34,7 +35,8 @@ public sealed class BallAcquisitionAnimationSettings : ScriptableObject
 		GetDuration(EBallAcquisitionPhase.LiftUp) > 0f && GetDuration(EBallAcquisitionPhase.Catch) > 0f &&
 		GetDuration(EBallAcquisitionPhase.Set) > 0f && GetDuration(EBallAcquisitionPhase.Charge) > 0f &&
 		GetDuration(EBallAcquisitionPhase.Lock) > 0f && GetDuration(EBallAcquisitionPhase.Shot) > 0f &&
-		GetDuration(EBallAcquisitionPhase.Running) > 0f && GetDuration(EBallAcquisitionPhase.Contain) > 0f;
+		GetDuration(EBallAcquisitionPhase.Running) > 0f && GetDuration(EBallAcquisitionPhase.Contain) > 0f &&
+		GetDuration(EBallAcquisitionPhase.Aim) > 0f;
 
 	public float GetDuration(EBallAcquisitionPhase phase)
 	{
