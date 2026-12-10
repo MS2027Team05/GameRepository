@@ -51,6 +51,22 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 	[Header("カメラ法線追従の最大角速度(度/秒: 初速スパイク防止)")]
 	[SerializeField] private float m_MaxNormalDegreesPerSecond;
 
+	[Header("構え中の移動基底再同期設定")]
+	[Tooltip("構え中にスティック入力方向がこの角度(度)以上変化したとき、移動基準を画面基準へ再同期します。0以下ではコード側の代替値(45度)を使用します。")]
+	[SerializeField] private float m_MoveBasisRelockAngle;
+
+	[Header("追い越し後のロール正立設定")]
+	[Tooltip("頭上・足元追い越し後の地上移動時に適用するロール正立の基本角速度(度/秒)です。0以下ではコード側の代替値(75度/秒)を使用します。")]
+	[SerializeField] private float m_RollAlignBaseSpeed;
+	[Tooltip("追い越し後のロール正立速度へ加算する視点入力角速度の倍率です。0以下ではコード側の代替値(1.0)を使用します。")]
+	[SerializeField] private float m_RollAlignLookSpeedMultiplier;
+	[Tooltip("追い越し後のロール正立における最大角速度(度/秒)です。0以下ではコード側の代替値(240度/秒)を使用します。")]
+	[SerializeField] private float m_RollAlignMaxSpeed;
+	[Tooltip("追い越し後にロール正立を開始する真上・真下からの最小離れ角(度)です。0以下ではコード側の代替値(25度)を使用します。")]
+	[SerializeField] private float m_RollAlignStartClearanceAngle;
+	[Tooltip("追い越し後のロール正立が最大強度に達する真上・真下からの離れ角(度)です。0以下ではコード側の代替値(55度)を使用します。")]
+	[SerializeField] private float m_RollAlignFullClearanceAngle;
+
 	[Header("カメラピボット位置スムース時間(衝撃緩和SmoothDamp)")]
 	[SerializeField] private float m_PositionSmoothTime;
 
@@ -90,9 +106,11 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 	private Vector3 m_MoveBasisUp = Vector3.up;
 	private Vector3 m_MoveBasisForward = Vector3.forward;
 	private Vector3 m_MoveBasisRight = Vector3.right;
+	private Vector2 m_LockedMoveInputDir;
 	private Vector3 m_LandedSurfaceNormal = Vector3.up;
 	private bool m_IsInitialized;
 	private bool m_IsMoveBasisDecoupled;
+	private bool m_HasLockedMoveInputDir;
 
 	// 着地後の視線維持法線補正フェーズ中かどうか
 	private bool m_IsLandingAlignPending;
@@ -449,21 +467,16 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 
 			if (isGrounded)
 			{
-				Vector3 targetUp = GetCurrentGroundOrTransformUp();
-				bool isMoving = m_InputReceiver != null && m_InputReceiver.MoveInput.sqrMagnitude > 0.001f;
-				if (!isMoving)
-				{
-					// 停止中は常に現在の画面見え方に合わせて移動基底を更新する
-					UpdateMoveBasisFromCurrentCamera(targetUp);
-				}
-				else
-				{
-					// 移動入力継続中はエッジ跨ぎでの反転を防ぐため面沿いに平行追従させる
-					AdvanceMoveBasis(targetUp);
-				}
+				UpdateMoveBasisDuringAim(GetCurrentGroundOrTransformUp());
+			}
+			else
+			{
+				m_HasLockedMoveInputDir = false;
 			}
 			return;
 		}
+
+		m_HasLockedMoveInputDir = false;
 
 		if (isGrounded)
 		{
@@ -765,8 +778,11 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 				desiredEffectiveRot = Quaternion.Slerp(blendedUpright, followEffectiveRot, followWeight);
 			}
 
-			float maxStepDeg = Mathf.Max(maxDegPerSec, 180.0f) * Time.deltaTime;
-			Quaternion nextEffectiveRot = Quaternion.RotateTowards(effectiveRot, desiredEffectiveRot, maxStepDeg);
+			float lookSpeed = GetLookAngularSpeedDegreesPerSecond();
+			float landingMaxDegPerSec = Mathf.Min(maxDegPerSec + lookSpeed, 240.0f);
+			float lerpRate = Mathf.Clamp01(alignSpeed * Time.deltaTime);
+			Quaternion smoothedTarget = Quaternion.Slerp(effectiveRot, desiredEffectiveRot, lerpRate);
+			Quaternion nextEffectiveRot = Quaternion.RotateTowards(effectiveRot, smoothedTarget, landingMaxDegPerSec * Time.deltaTime);
 			m_CameraRotation = (nextEffectiveRot * Quaternion.Inverse(m_InitialCameraLocalRotation)).normalized;
 			m_CurrentUp = newUp;
 
@@ -790,13 +806,22 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 				return;
 			}
 
-			float rollWeight = ComputeRollAlignmentWeight(camForward, newUp);
+			float rollWeight = ComputePostFlipRollAlignmentWeight(camForward, newUp);
 			if (rollWeight > 0.001f)
 			{
 				Quaternion uprightEffectiveRot = Quaternion.LookRotation(camForward, newUp);
 				Quaternion targetEffectiveRot = Quaternion.Slerp(effectiveRot, uprightEffectiveRot, rollWeight);
-				float maxStepDeg = Mathf.Max(maxDegPerSec, 180.0f) * Time.deltaTime;
-				Quaternion nextEffectiveRot = Quaternion.RotateTowards(effectiveRot, targetEffectiveRot, maxStepDeg);
+
+				float baseRollSpeed = m_RollAlignBaseSpeed > 0f ? m_RollAlignBaseSpeed : 75.0f;
+				float lookMultiplier = m_RollAlignLookSpeedMultiplier > 0f ? m_RollAlignLookSpeedMultiplier : 1.0f;
+				float maxRollSpeed = m_RollAlignMaxSpeed > 0f ? m_RollAlignMaxSpeed : 240.0f;
+				float rollAngularSpeed = Mathf.Min(
+					baseRollSpeed + GetLookAngularSpeedDegreesPerSecond() * lookMultiplier,
+					maxRollSpeed);
+
+				float lerpRate = Mathf.Clamp01(alignSpeed * Time.deltaTime);
+				Quaternion smoothedTarget = Quaternion.Slerp(effectiveRot, targetEffectiveRot, lerpRate);
+				Quaternion nextEffectiveRot = Quaternion.RotateTowards(effectiveRot, smoothedTarget, rollAngularSpeed * Time.deltaTime);
 				m_CameraRotation = (nextEffectiveRot * Quaternion.Inverse(m_InitialCameraLocalRotation)).normalized;
 			}
 			m_CurrentUp = newUp;
@@ -870,6 +895,58 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		return 1.0f - Mathf.SmoothStep(0.0f, 1.0f, Mathf.InverseLerp(m_SteepBlendStartDot, m_SteepBlendEndDot, absDot));
 	}
 
+	private float ComputePostFlipRollAlignmentWeight(Vector3 lookForward, Vector3 targetUp)
+	{
+		float startClearance = m_RollAlignStartClearanceAngle > 0f ? m_RollAlignStartClearanceAngle : 25.0f;
+		float fullClearance = m_RollAlignFullClearanceAngle > 0f ? m_RollAlignFullClearanceAngle : 55.0f;
+		if (fullClearance <= startClearance + 1.0f)
+		{
+			fullClearance = startClearance + 1.0f;
+		}
+
+		float absDot = Mathf.Clamp(Mathf.Abs(Vector3.Dot(lookForward, targetUp)), 0.0f, 1.0f);
+		float clearanceAngle = Mathf.Acos(absDot) * Mathf.Rad2Deg;
+		return Mathf.SmoothStep(0.0f, 1.0f, Mathf.InverseLerp(startClearance, fullClearance, clearanceAngle));
+	}
+
+	private float GetLookAngularSpeedDegreesPerSecond()
+	{
+		if (m_InputReceiver == null || Cursor.lockState != CursorLockMode.Locked || Time.deltaTime <= 0.0001f)
+		{
+			return 0.0f;
+		}
+
+		float lookMagnitude = m_InputReceiver.LookInput.magnitude;
+		return (lookMagnitude * m_MouseSensitivity) / Time.deltaTime;
+	}
+
+	private void UpdateMoveBasisDuringAim(Vector3 targetUp)
+	{
+		Vector2 moveInput = m_InputReceiver != null ? m_InputReceiver.MoveInput : Vector2.zero;
+		if (moveInput.sqrMagnitude <= 0.001f)
+		{
+			// 停止中は入力アンカーをリセットし、常に現在の画面見え方に合わせて移動基底を更新する
+			m_HasLockedMoveInputDir = false;
+			UpdateMoveBasisFromCurrentCamera(targetUp);
+			return;
+		}
+
+		Vector2 inputDir = moveInput.normalized;
+		float relockAngle = m_MoveBasisRelockAngle > 0f ? m_MoveBasisRelockAngle : 45.0f;
+
+		if (!m_HasLockedMoveInputDir || Vector2.Angle(m_LockedMoveInputDir, inputDir) >= relockAngle)
+		{
+			// 新規入力または一定角度以上のスティック方向変更時は、現在の画面基準へ即座に再同期する
+			UpdateMoveBasisFromCurrentCamera(targetUp);
+			m_LockedMoveInputDir = inputDir;
+			m_HasLockedMoveInputDir = true;
+			return;
+		}
+
+		// 同一方向への入力継続中はエッジ跨ぎでの反転を防ぐため面沿いに平行追従させる
+		AdvanceMoveBasis(targetUp);
+	}
+
 	private static bool TryBuildCameraProjectedBasis(
 		Quaternion effectiveCameraRotation,
 		Vector3 groundNormal,
@@ -924,6 +1001,7 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		Vector3 targetUp = m_CurrentUp.sqrMagnitude > 0.0001f ? m_CurrentUp.normalized : GetCurrentGroundOrTransformUp();
 		UpdateMoveBasisFromCurrentCamera(targetUp);
 		m_IsMoveBasisDecoupled = false;
+		m_HasLockedMoveInputDir = false;
 	}
 
 	private void UpdateMoveBasisFromCurrentCamera(Vector3 targetUp)

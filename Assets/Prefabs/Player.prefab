@@ -1444,6 +1444,12 @@ MonoBehaviour:
   m_LandingSafePitchAngle: 45
   m_NormalAlignSpeed: 5
   m_MaxNormalDegreesPerSecond: 120
+  m_MoveBasisRelockAngle: 0
+  m_RollAlignBaseSpeed: 0
+  m_RollAlignLookSpeedMultiplier: 0
+  m_RollAlignMaxSpeed: 0
+  m_RollAlignStartClearanceAngle: 0
+  m_RollAlignFullClearanceAngle: 0
   m_PositionSmoothTime: 0.08
   m_CameraObstacleLayers:
     serializedVersion: 2
