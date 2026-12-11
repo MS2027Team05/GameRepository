@@ -133,6 +133,7 @@ public partial class MatchManager : NetworkBehaviour
 
 	private double m_MatchEndTime;
 	private bool m_HasScoredGoal;
+	private bool m_IsTransitioningToResult;
 
 	/// <summary>
 	/// シーン内でネットワーク生成されている試合管理インスタンス。
@@ -305,6 +306,7 @@ public partial class MatchManager : NetworkBehaviour
 		m_OpeningCutscenePlayer?.Stop();
 		m_IsLocalGoalEffectPending = false;
 		m_LocalGoalEffectCount = 0;
+		m_IsTransitioningToResult = false;
 		m_SceneReadyClients.Clear();
 		m_PendingGoalEffectClients.Clear();
 		m_PendingReplayClients.Clear();
@@ -512,6 +514,7 @@ public partial class MatchManager : NetworkBehaviour
 
 		m_HasScoredGoal = false;
 		m_IsStartRequested = false;
+		m_IsTransitioningToResult = false;
 		m_IsInitialKickoffPending = true;
 		m_GoalScoringTeam.Value = ETeamType.None;
 		m_IsGoalProcessing = false;
@@ -1103,18 +1106,78 @@ public partial class MatchManager : NetworkBehaviour
 		FinalizeMatchAndTransition();
 	}
 
-	private void FinalizeMatchAndTransition()
+	/// <summary>
+	/// 指定されたシーン名がリザルトシーンに該当するかを判定します。
+	/// </summary>
+	public bool IsResultSceneName(string sceneName)
 	{
+		if (string.IsNullOrEmpty(sceneName))
+		{
+			return false;
+		}
+
+		string configuredScene = !string.IsNullOrEmpty(m_ResultSceneName) ? m_ResultSceneName : "ResultScene";
+		return string.Equals(sceneName, configuredScene, StringComparison.OrdinalIgnoreCase) ||
+			string.Equals(sceneName, "ResultScene", StringComparison.OrdinalIgnoreCase);
+	}
+
+	/// <summary>
+	/// デバッグ操作等から試合を即時終了し、統計・個人表彰の確定と同期を行った上でリザルトシーンへ遷移します。
+	/// </summary>
+	public void ForceFinishMatchToResult(string resultSceneNameOverride = null)
+	{
+		if (!IsServer || !IsSpawned)
+		{
+			Debug.LogWarning("[MatchManager] 強制リザルト遷移はサーバーのみ実行できます。");
+			return;
+		}
+
+		if (m_IsTransitioningToResult)
+		{
+			return;
+		}
+
+		m_IsPostMatchReplay = false;
+		m_RemainingTimeSeconds.Value = 0;
+		m_PendingGoalEffectClients.Clear();
+		m_PendingReplayClients.Clear();
+		m_PendingOpeningCutsceneClients.Clear();
+		m_IsLocalGoalEffectPending = false;
+		m_IsStartRequested = false;
+
+		m_ReplayPlayer?.Stop(true);
+		m_OpeningCutscenePlayer?.Stop(true);
+		m_PlayerSpawner?.SetMatchActionsEnabled(false);
+		m_Ball?.SetMatchPaused(true);
+
+		if (SessionPlayerDataStore.Instance != null)
+		{
+			SessionPlayerDataStore.Instance.SetMatchResult(m_RedScore.Value, m_BlueScore.Value, WinnerTeam);
+		}
+
+		FinalizeMatchAndTransition(0.25f, resultSceneNameOverride);
+	}
+
+	private void FinalizeMatchAndTransition(float? transitionDelayOverride = null, string resultSceneNameOverride = null)
+	{
+		if (m_IsTransitioningToResult)
+		{
+			return;
+		}
+
+		m_IsTransitioningToResult = true;
 		m_MatchState.Value = EMatchState.Finished;
-		StartCoroutine(TransitionToResultSceneCoroutine());
+		StartCoroutine(TransitionToResultSceneCoroutine(transitionDelayOverride, resultSceneNameOverride));
 	}
 
 	/// <summary>
 	/// 演出待機・統計確定・クライアント同期後、全クライアントを同期してリザルトシーンへ遷移させます。
 	/// </summary>
-	private IEnumerator TransitionToResultSceneCoroutine()
+	private IEnumerator TransitionToResultSceneCoroutine(float? transitionDelayOverride = null, string resultSceneNameOverride = null)
 	{
-		float delay = Mathf.Max(0.25f, m_FinishMatchTransitionDelay);
+		float delay = transitionDelayOverride.HasValue
+			? Mathf.Max(0.1f, transitionDelayOverride.Value)
+			: Mathf.Max(0.25f, m_FinishMatchTransitionDelay);
 		yield return new WaitForSeconds(delay);
 
 		EnsureStatsTracker();
@@ -1186,7 +1249,9 @@ public partial class MatchManager : NetworkBehaviour
 			spawner.DespawnAllPlayers();
 		}
 
-		string targetScene = !string.IsNullOrEmpty(m_ResultSceneName) ? m_ResultSceneName : "ResultScene";
+		string targetScene = !string.IsNullOrEmpty(resultSceneNameOverride)
+			? resultSceneNameOverride
+			: (!string.IsNullOrEmpty(m_ResultSceneName) ? m_ResultSceneName : "ResultScene");
 
 		if (NetworkManager != null && NetworkManager.SceneManager != null)
 		{

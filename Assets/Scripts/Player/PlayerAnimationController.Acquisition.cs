@@ -38,9 +38,24 @@ public sealed partial class PlayerAnimationController
 	public void CancelAcquisitionAnimation() => Request(EPlayerAnimationChannel.Acquisition, EPlayerAnimation.None);
 	public bool PlayAcquisitionStage(EBallAcquisitionPhase phase, double startedAt)
 	{
-		if (phase != EBallAcquisitionPhase.None && (IsRespawning || IsStunPlaying ||
-			m_AcquisitionSettings == null || !m_AcquisitionSettings.IsConfigured ||
-			m_PlayerController != null && (!m_PlayerController.CanPerformActions || m_PlayerController.IsStunned))) return false;
+		if (phase != EBallAcquisitionPhase.None)
+		{
+			// 発射・引き寄せ進行中の段階は着地受け身中でも継続させ、新規チャージ開始のみ行動許可を要求する
+			bool isInProgressPhase = phase == EBallAcquisitionPhase.LiftUp ||
+				phase == EBallAcquisitionPhase.Catch ||
+				(byte)phase >= (byte)EBallAcquisitionPhase.Shot;
+			bool canPerform = m_PlayerController == null ||
+				(isInProgressPhase
+					? (m_PlayerController.IsMatchActionEnabled && !m_PlayerController.IsStunned)
+					: (m_PlayerController.CanPerformActions && !m_PlayerController.IsStunned));
+			if (IsRespawning || IsStunPlaying ||
+				m_AcquisitionSettings == null || !m_AcquisitionSettings.IsConfigured ||
+				!canPerform)
+			{
+				return false;
+			}
+		}
+
 		return Request(EPlayerAnimationChannel.Acquisition, PlayerAnimationCatalog.GetAcquisitionAnimation(phase), startedAt);
 	}
 	public void SampleAcquisitionPose(EBallAcquisitionPhase phase, double startedAt)

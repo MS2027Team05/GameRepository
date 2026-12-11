@@ -424,6 +424,19 @@ public class StaffInspectionMenuController : MonoBehaviour
 			// ホストであり、かつタイトルシーン以外へ同期遷移する場合
 			if (NetworkManager.Singleton.IsServer && NetworkManager.Singleton.SceneManager != null && sceneName != "TitleScene")
 			{
+				if (MatchManager.Instance != null &&
+					MatchManager.Instance.IsSpawned &&
+					MatchManager.Instance.IsResultSceneName(sceneName))
+				{
+					if (m_MenuRoot != null && m_MenuRoot.activeSelf)
+					{
+						m_MenuRoot.SetActive(false);
+					}
+
+					MatchManager.Instance.ForceFinishMatchToResult(sceneName);
+					return;
+				}
+
 				BallController ball = FindFirstObjectByType<BallController>();
 				if (ball != null && ball.IsSpawned)
 				{

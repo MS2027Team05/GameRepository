@@ -242,7 +242,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			m_IsFlightActive = false;
 			m_IsMoveActionHeld = false;
 			m_IsMoveActionPending = false;
-			CancelBallAcquisition();
 			CancelPendingBallThrow();
 			CancelActiveSubAction();
 			EmitMovementSound(EGameSound.Landing, point);
