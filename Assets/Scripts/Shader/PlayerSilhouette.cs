@@ -186,8 +186,9 @@ public class PlayerSilhouette : MonoBehaviour
 				continue;
 			}
 
-			// LineRendererやTrailRenderer等の特殊ライン演出は除外
-			if (r is LineRenderer || r is TrailRenderer || r is ParticleSystemRenderer)
+			// VFXや特殊ライン演出は、それぞれの描画処理でマテリアルを管理するため除外します。
+			if (r is LineRenderer || r is TrailRenderer || r is ParticleSystemRenderer ||
+				r.GetComponent<UnityEngine.VFX.VisualEffect>() != null)
 			{
 				continue;
 			}

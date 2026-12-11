@@ -6,6 +6,26 @@ using UnityEngine;
 /// </summary>
 public partial class PlayerBallCarrier
 {
+	[Tooltip("ボール引き寄せ中に表示するUltra_Get_Chainです。特殊移動用とは別のインスタンスを指定します。")]
+	[SerializeField] private BezierChainEffect m_PullChainEffect;
+	private BallController m_PullEffectBall;
+
+	/// <summary>同期済みの引き寄せ状態に従い、ボールの描画位置へ電撃を接続します。</summary>
+	public void UpdatePullChainEffect(BallController ball)
+	{
+		if (ball == null) return;
+		m_PullEffectBall = ball;
+		m_PullChainEffect?.Show(transform, ball.VisualTransform.position);
+	}
+
+	/// <summary>対象の引き寄せが終了した場合だけ表示を解除します。</summary>
+	public void StopPullChainEffect(BallController ball)
+	{
+		if (m_PullEffectBall != ball) return;
+		m_PullEffectBall = null;
+		m_PullChainEffect?.Hide();
+	}
+
 	private PlayerAnimationController m_AcquisitionAnimation;
 	private ElectricAction m_AcquisitionElectric;
 	private BallController m_ServerPullBall;

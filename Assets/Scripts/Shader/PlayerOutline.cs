@@ -60,15 +60,12 @@ public class PlayerOutline : MonoBehaviour
 	private Renderer[] CollectRenderers()
 	{
 		var all = GetComponentsInChildren<Renderer>();
-		if (m_ExcludeRenderers == null || m_ExcludeRenderers.Length == 0)
-		{
-			return all;
-		}
-
 		var list = new System.Collections.Generic.List<Renderer>(all.Length);
 		foreach (var r in all)
 		{
-			if (System.Array.IndexOf(m_ExcludeRenderers, r) < 0)
+			// VFXのマテリアルはGraphが管理するため、輪郭用マテリアルの追加対象から除外します。
+			if (r == null || r.GetComponent<UnityEngine.VFX.VisualEffect>() != null) continue;
+			if (m_ExcludeRenderers == null || System.Array.IndexOf(m_ExcludeRenderers, r) < 0)
 			{
 				list.Add(r);
 			}

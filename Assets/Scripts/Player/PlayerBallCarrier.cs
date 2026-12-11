@@ -121,6 +121,8 @@ public partial class PlayerBallCarrier :
 
 	public override void OnNetworkDespawn()
 	{
+		m_PullEffectBall = null;
+		m_PullChainEffect?.Hide();
 		ResetCarrierState();
 	}
 

@@ -36,6 +36,8 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	[SerializeField] private GameObject m_MovingEffect;
 	[SerializeField] private Transform m_StartPoint;
 	[SerializeField] private Transform m_EndPoint;
+	[Tooltip("Ultra_Get_Chainの4点制御です。設定時はこちらを移動時の電撃として使用します。")]
+	[SerializeField] private BezierChainEffect m_MovingChainEffect;
 
 	// 他端末・観戦視点へ移動時エフェクトの稼働状態と終点座標を同期するNetworkVariable
 	private readonly NetworkVariable<bool> m_NetIsMovingEffectActive = new NetworkVariable<bool>(
@@ -813,7 +815,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	private void ActivateMovingEffect(Vector3 targetPoint)
 	{
-		if (m_MovingEffect != null)
+		if (m_MovingChainEffect == null && m_MovingEffect != null)
 		{
 			m_MovingEffect.SetActive(true);
 		}
@@ -831,13 +833,14 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	private void UpdateMovingEffectPositions(Vector3 targetPoint)
 	{
-		if (m_StartPoint != null)
+		if (m_MovingChainEffect != null)
 		{
-			m_StartPoint.position = transform.position;
+			m_MovingChainEffect.Show(transform, targetPoint);
 		}
-		if (m_EndPoint != null)
+		else
 		{
-			m_EndPoint.position = targetPoint;
+			if (m_StartPoint != null) m_StartPoint.position = transform.position;
+			if (m_EndPoint != null) m_EndPoint.position = targetPoint;
 		}
 
 		if (IsSpawned && IsOwner && (m_NetMovingEffectEndPoint.Value - targetPoint).sqrMagnitude > 0.0001f)
@@ -848,6 +851,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	private void DeactivateMovingEffect()
 	{
+		m_MovingChainEffect?.Hide();
 		if (m_MovingEffect != null)
 		{
 			m_MovingEffect.SetActive(false);
@@ -882,7 +886,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	private void ApplyRemoteMovingEffectState()
 	{
 		bool isActive = m_NetIsMovingEffectActive.Value;
-		if (m_MovingEffect != null && m_MovingEffect.activeSelf != isActive)
+		if (m_MovingChainEffect == null && m_MovingEffect != null && m_MovingEffect.activeSelf != isActive)
 		{
 			m_MovingEffect.SetActive(isActive);
 		}
@@ -891,10 +895,19 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		{
 			UpdateRemoteMovingEffectPositions();
 		}
+		else
+		{
+			m_MovingChainEffect?.Hide();
+		}
 	}
 
 	private void UpdateRemoteMovingEffectPositions()
 	{
+		if (m_MovingChainEffect != null)
+		{
+			m_MovingChainEffect.Show(transform, m_NetMovingEffectEndPoint.Value);
+			return;
+		}
 		if (m_StartPoint != null)
 		{
 			m_StartPoint.position = transform.position;
@@ -1522,6 +1535,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	public override void OnNetworkDespawn()
 	{
+		m_MovingChainEffect?.Hide();
 		StopActionAudio();
 		m_IsMoveActionHeld = false;
 		m_IsMoveActionPending = false;

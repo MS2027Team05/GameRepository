@@ -34,7 +34,11 @@ public partial class BallController
 
 	private void HandlePullVisualChanged(PullVisualState previous, PullVisualState current)
 	{
-		if (previous.m_TargetId != current.m_TargetId) m_PullVisualTarget = null;
+		if (previous.m_TargetId != current.m_TargetId || current.m_Phase == 0)
+		{
+			if (m_PullVisualTarget != null) m_PullVisualTarget.StopPullChainEffect(this);
+			m_PullVisualTarget = null;
+		}
 		if (current.m_Phase == 0) RestorePullVisual();
 	}
 
@@ -65,12 +69,17 @@ public partial class BallController
 	{
 		PullVisualState state = m_PullVisualState.Value;
 		if (state.m_Phase == 0 || m_VisualRoot == null ||
-			HasHolder && m_CurrentHolderNetworkObjectId.Value == state.m_TargetId) return false;
+			HasHolder && m_CurrentHolderNetworkObjectId.Value == state.m_TargetId)
+		{
+			if (m_PullVisualTarget != null) m_PullVisualTarget.StopPullChainEffect(this);
+			return false;
+		}
 		if (m_PullVisualTarget == null && NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(state.m_TargetId, out NetworkObject target))
 			m_PullVisualTarget = target.GetComponent<PlayerBallCarrier>();
 		if (m_PullVisualTarget == null || m_PullVisualTarget.BallHoldPoint == null) return false;
 		m_HoldAttachment.Restore();
 		m_VisualRoot.position = EvaluatePullPosition(state, NetworkManager.ServerTime.Time, m_PullVisualTarget.BallHoldPoint.position);
+		m_PullVisualTarget.UpdatePullChainEffect(this);
 		return true;
 	}
 
@@ -156,6 +165,7 @@ public partial class BallController
 
 	private void CancelPullPresentation()
 	{
+		if (m_PullVisualTarget != null) m_PullVisualTarget.StopPullChainEffect(this);
 		if (m_ServerPullTarget != null) m_ServerPullTarget.NotifyPullCancelledServer(this);
 		m_ServerPullTarget = null;
 		if (IsServer && IsSpawned) m_PullVisualState.Value = default;
