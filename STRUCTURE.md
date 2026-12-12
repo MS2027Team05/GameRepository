@@ -123,7 +123,7 @@ GameRepository/
 │   │   │   ├── LobbyCharacterDisplayManager.cs # ロビー内3Dモデル表示・台座同期
 │   │   │   ├── LobbyPlayerDisplay.cs        # 表示特化キャラクター外見・頭上ネーム・リプレイアニメ制御
 │   │   │   ├── LobbyPlayerData.cs           # ロビー参加プレイヤー同期データ構造体
-│   │   │   ├── LocalPlayerProfilePreferences.cs # 端末別設定(キャラ・色・チーム・IP・感度)永続化
+│   │   │   ├── LocalPlayerProfilePreferences.cs # 端末別設定(キャラ・色・チーム・IP・感度・FPS上限)永続化
 │   │   │   ├── SessionPlayerDataStore.cs    # ロビー設定・試合結果/個人表彰のシーン間引継ぎ管理
 │   │   │   ├── PlayerSpawner.cs             # [EntryPoint] 陣営別プレイヤースポーン・リスタート統括
 │   │   │   ├── SpectatorDisplayManager.cs   # Display 1/2 観戦カメラ・UI出力統括
@@ -178,7 +178,8 @@ GameRepository/
 │   │       ├── MatchHudController.cs        # 試合時間・得点・状態メッセージ表示
 │   │       ├── ResultAwardItemUI.cs         # リザルト個人表彰1項目表示
 │   │       ├── ResultUIController.cs        # [EntryPoint] リザルト画面制御・外見/表彰表示・復帰制御
-│   │       ├── SettingsPanelController.cs   # 設定画面(感度・音量・描画設定)制御
+│   │       ├── SettingsPanelController.cs   # 設定画面(感度・音量・FPS上限・描画設定)制御
+│   │       ├── FrameRateLimitApplier.cs     # 起動時・設定変更時のFPS上限(60/144/無制限)適用
 │   │       ├── LoadingOverlayVisualController.cs # ローディング文字ウェーブ演出・文言切替・プログレスバー表示制御
 │   │       ├── MatchLoadingOverlayController.cs # Lobby->Game間の共通ロード待機幕・他プレイヤー待機切替・カット間ワイプ連携制御
 │   │       └── SceneTransitionEffect.cs     # 画面トランジション演出制御

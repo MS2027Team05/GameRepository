@@ -1,7 +1,8 @@
-﻿using System;
+using System;
 using TMPro;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
@@ -14,6 +15,9 @@ public class TitleOverlayController : MonoBehaviour
 	[SerializeField] private GameObject m_OverlayRoot;
 	[SerializeField] private SettingsPanelController m_SettingsPanel;
 
+	[Header("UI入力レシーバー参照(未設定時は同一オブジェクトから自動取得)")]
+	[SerializeField] private UIInputReceiver m_UIInputReceiver;
+
 	[Header("ボタン・テキストUI参照")]
 	[SerializeField] private Button m_StartButton;
 	[SerializeField] private Button m_SettingsButton;
@@ -23,13 +27,45 @@ public class TitleOverlayController : MonoBehaviour
 	public event Action OnTitleDismissed;
 	public event Action OnTitleShown;
 
+	private CanvasGroup m_OverlayCanvasGroup;
 	private bool m_IsTitleActive;
+	private bool m_IsSettingsOpen;
 
 	public bool IsTitleActive { get => m_IsTitleActive; }
 
 	private void Awake()
 	{
+		if (m_UIInputReceiver == null)
+		{
+			m_UIInputReceiver = GetComponent<UIInputReceiver>();
+		}
+
+		if (m_OverlayRoot != null)
+		{
+			m_OverlayCanvasGroup = m_OverlayRoot.GetComponent<CanvasGroup>();
+			if (m_OverlayCanvasGroup == null)
+			{
+				m_OverlayCanvasGroup = m_OverlayRoot.AddComponent<CanvasGroup>();
+			}
+		}
+
 		SetupButtonListeners();
+	}
+
+	private void OnEnable()
+	{
+		if (m_UIInputReceiver != null)
+		{
+			m_UIInputReceiver.OnCancelPressed += HandleCancelPressed;
+		}
+	}
+
+	private void OnDisable()
+	{
+		if (m_UIInputReceiver != null)
+		{
+			m_UIInputReceiver.OnCancelPressed -= HandleCancelPressed;
+		}
 	}
 
 	private void Start()
@@ -75,6 +111,8 @@ public class TitleOverlayController : MonoBehaviour
 	public void DismissTitle()
 	{
 		m_IsTitleActive = false;
+		m_IsSettingsOpen = false;
+		SetOverlayInteractable(true);
 		if (m_OverlayRoot != null)
 		{
 			m_OverlayRoot.SetActive(false);
@@ -89,6 +127,8 @@ public class TitleOverlayController : MonoBehaviour
 	public void ShowTitle()
 	{
 		m_IsTitleActive = true;
+		m_IsSettingsOpen = false;
+		SetOverlayInteractable(true);
 		if (m_OverlayRoot != null)
 		{
 			m_OverlayRoot.SetActive(true);
@@ -102,15 +142,59 @@ public class TitleOverlayController : MonoBehaviour
 	/// </summary>
 	public void OpenSettings()
 	{
-		if (m_SettingsPanel != null)
+		if (m_SettingsPanel == null)
 		{
-			m_SettingsPanel.Open();
+			return;
 		}
+
+		m_IsSettingsOpen = true;
+		SetOverlayInteractable(false);
+		m_SettingsPanel.Open();
 	}
 
 	private void HandleSettingsClosed()
 	{
-		// 設定パネルが閉じられた後は何もしない(タイトルアクティブ状態を維持)
+		m_IsSettingsOpen = false;
+		SetOverlayInteractable(true);
+
+		if (m_IsTitleActive && EventSystem.current != null && EventSystem.current.currentSelectedGameObject == null)
+		{
+			Button fallback = m_SettingsButton != null ? m_SettingsButton : m_StartButton;
+			if (fallback != null && fallback.gameObject.activeInHierarchy && fallback.IsInteractable())
+			{
+				EventSystem.current.SetSelectedGameObject(fallback.gameObject);
+			}
+		}
+	}
+
+	private void HandleCancelPressed()
+	{
+		if (!m_IsTitleActive || !m_IsSettingsOpen)
+		{
+			return;
+		}
+
+		if (m_SettingsPanel != null && m_SettingsPanel.gameObject.activeSelf)
+		{
+			m_SettingsPanel.Close();
+		}
+	}
+
+	private void SetOverlayInteractable(bool interactable)
+	{
+		if (m_OverlayCanvasGroup == null)
+		{
+			return;
+		}
+
+		// 設定パネルがオーバーレイ配下に置かれている場合は操作不能にしない
+		if (!interactable && m_SettingsPanel != null && m_OverlayRoot != null && m_SettingsPanel.transform.IsChildOf(m_OverlayRoot.transform))
+		{
+			return;
+		}
+
+		m_OverlayCanvasGroup.interactable = interactable;
+		m_OverlayCanvasGroup.blocksRaycasts = interactable;
 	}
 
 	/// <summary>

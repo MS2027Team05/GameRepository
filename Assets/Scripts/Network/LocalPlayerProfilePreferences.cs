@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 
 /// <summary>
@@ -13,14 +13,22 @@ public static class LocalPlayerProfilePreferences
 	private const string m_KeyAssignedTeam = "Exhibition_AssignedTeam";
 	private const string m_KeyTargetIp = "Exhibition_TargetIP";
 	private const string m_KeyLookSensitivity = "Exhibition_LookSensitivity";
+	private const string m_KeyFrameRateLimit = "Exhibition_FrameRateLimit";
 
 	private static bool m_HasCachedLookSensitivity;
 	private static float m_CachedLookSensitivity;
+	private static bool m_HasCachedFrameRateLimit;
+	private static EFrameRateLimit m_CachedFrameRateLimit;
 
 	/// <summary>
 	/// 視点感度倍率が変更された際に通知します。
 	/// </summary>
 	public static event Action<float> OnLookSensitivityChanged;
+
+	/// <summary>
+	/// フレームレート上限設定が変更された際に通知します。
+	/// </summary>
+	public static event Action<EFrameRateLimit> OnFrameRateLimitChanged;
 
 	/// <summary>
 	/// 保存されたキャラクターモデル種別を取得します。
@@ -131,6 +139,39 @@ public static class LocalPlayerProfilePreferences
 		PlayerPrefs.SetFloat(m_KeyLookSensitivity, clamped);
 		PlayerPrefs.Save();
 		OnLookSensitivityChanged?.Invoke(clamped);
+	}
+
+	/// <summary>
+	/// 保存されたフレームレート上限設定を取得します (未設定時は 60 FPS)。
+	/// </summary>
+	public static EFrameRateLimit GetFrameRateLimit()
+	{
+		if (m_HasCachedFrameRateLimit)
+		{
+			return m_CachedFrameRateLimit;
+		}
+
+		int saved = PlayerPrefs.GetInt(m_KeyFrameRateLimit, (int)EFrameRateLimit.Fps60);
+		m_CachedFrameRateLimit = Enum.IsDefined(typeof(EFrameRateLimit), saved)
+			? (EFrameRateLimit)saved
+			: EFrameRateLimit.Fps60;
+		m_HasCachedFrameRateLimit = true;
+		return m_CachedFrameRateLimit;
+	}
+
+	/// <summary>
+	/// フレームレート上限設定を保存し、変更を通知します。
+	/// </summary>
+	public static void SetFrameRateLimit(EFrameRateLimit frameRateLimit)
+	{
+		EFrameRateLimit sanitized = Enum.IsDefined(typeof(EFrameRateLimit), frameRateLimit)
+			? frameRateLimit
+			: EFrameRateLimit.Fps60;
+		m_CachedFrameRateLimit = sanitized;
+		m_HasCachedFrameRateLimit = true;
+		PlayerPrefs.SetInt(m_KeyFrameRateLimit, (int)sanitized);
+		PlayerPrefs.Save();
+		OnFrameRateLimitChanged?.Invoke(sanitized);
 	}
 
 	/// <summary>
