@@ -105,7 +105,7 @@ MonoBehaviour:
     - "\u6C7A\u307E\u308A\u307E\u3057\u305F\uFF01{team}\u304C\u5F97\u70B9\u3092\u91CD\u306D\u307E\u3059\uFF01({scoreRed}-{scoreBlue})"
     - "\u30CA\u30A4\u30B9\u30B7\u30E5\u30FC\u30C8\uFF01{team}\u306B\u5F97\u70B9\u304C\u5165\u308A\u307E\u3057\u305F\uFF01({scoreRed}-{scoreBlue})"
   - m_EventType: 16
-    m_Priority: 95
+    m_Priority: 150
     m_CooldownSeconds: 2
     m_DisplayDuration: 3.5
     m_Templates:
