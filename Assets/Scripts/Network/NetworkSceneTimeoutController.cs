@@ -67,20 +67,49 @@ public class NetworkSceneTimeoutController : MonoBehaviour
 	/// 遷移先シーンに応じたタイムアウト時間を設定した上でネットワークシーン遷移を実行します。
 	/// インスタンスが未配置の場合でもフォールバック値(通常45秒 / 重量シーン120秒)で安全に動作します。
 	/// </summary>
-	public static SceneEventProgressStatus LoadNetworkScene(string sceneName, LoadSceneMode loadSceneMode = LoadSceneMode.Single)
+	public static SceneEventProgressStatus LoadNetworkScene(string sceneName, LoadSceneMode loadSceneMode = LoadSceneMode.Single,
+		Action<SceneEventProgressStatus> completed = null, Action beforeLoad = null)
 	{
-		if (NetworkManager.Singleton == null || NetworkManager.Singleton.SceneManager == null)
+		var network = NetworkManager.Singleton;
+		if (network == null || network.SceneManager == null)
 		{
-			return SceneEventProgressStatus.SceneManagementNotEnabled;
+			return ReportLoadStatus(SceneEventProgressStatus.SceneManagementNotEnabled, completed);
+		}
+		if (!network.IsServer)
+		{
+			return ReportLoadStatus(SceneEventProgressStatus.ServerOnlyAction, completed);
 		}
 
-		if (!NetworkManager.Singleton.IsServer)
+		if (loadSceneMode == LoadSceneMode.Single)
 		{
-			return SceneEventProgressStatus.ServerOnlyAction;
+			if (string.IsNullOrEmpty(sceneName) || !Application.CanStreamedLevelBeLoaded(sceneName))
+			{
+				return ReportLoadStatus(SceneEventProgressStatus.InternalNetcodeError, completed);
+			}
+			return NetworkSceneTransitionDriver.Request(() =>
+			{
+				beforeLoad?.Invoke();
+				return LoadNetworkSceneNow(sceneName, loadSceneMode);
+			}, completed);
 		}
 
+		beforeLoad?.Invoke();
+		return ReportLoadStatus(LoadNetworkSceneNow(sceneName, loadSceneMode), completed);
+	}
+
+	private static SceneEventProgressStatus ReportLoadStatus(SceneEventProgressStatus status, Action<SceneEventProgressStatus> completed)
+	{
+		completed?.Invoke(status);
+		return status;
+	}
+
+	private static SceneEventProgressStatus LoadNetworkSceneNow(string sceneName, LoadSceneMode loadSceneMode)
+	{
 		var status = Instance != null ? Instance.LoadSceneInternal(sceneName, loadSceneMode) : LoadSceneWithFallback(sceneName, loadSceneMode);
-		if (status == SceneEventProgressStatus.Started && loadSceneMode == LoadSceneMode.Single) MenuButtonSound.NotifySceneExit();
+		if (status == SceneEventProgressStatus.Started && loadSceneMode == LoadSceneMode.Single)
+		{
+			MenuButtonSound.NotifySceneExit();
+		}
 		return status;
 	}
 

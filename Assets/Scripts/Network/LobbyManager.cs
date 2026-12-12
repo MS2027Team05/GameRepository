@@ -44,8 +44,9 @@ public class LobbyManager : NetworkBehaviour
 	// ロビーデータや開始条件が変化した際に発火するイベント
 	public event Action OnLobbyDataChanged;
 
-	// ゲームシーンの非同期ロードが開始された際に発火するイベント
+	// ゲームシーンへの遷移準備を開始・取り消した際に発火するイベント
 	public event Action OnGameSceneLoadStarted;
+	public event Action OnGameSceneLoadCancelled;
 
 	// ホストとの接続が切断された際に発火するイベント
 	public event Action OnDisconnectedFromHost;
@@ -54,6 +55,8 @@ public class LobbyManager : NetworkBehaviour
 	// 現在選択されている遷移先がレベルデザインシーンかどうか
 	private bool m_UseLevelDesignScene;
 	private bool m_IsGameStarting;
+	private bool m_IsLoadingPanelRequested;
+	private bool m_HasGameSceneLoadStarted;
 	private bool m_SkipTutorial;
 
 	public bool SkipTutorial
@@ -263,7 +266,7 @@ public class LobbyManager : NetworkBehaviour
 
 	private void HandleServerDisconnect(ulong clientId)
 	{
-		if (m_IsHandlingDisconnect || m_IsGameStarting)
+		if (m_IsHandlingDisconnect || m_HasGameSceneLoadStarted)
 		{
 			return;
 		}
@@ -272,6 +275,7 @@ public class LobbyManager : NetworkBehaviour
 			NetworkManager.Singleton != null &&
 			(clientId == NetworkManager.Singleton.LocalClientId || clientId == NetworkManager.ServerClientId))
 		{
+			MenuButtonSound.CancelRemoteTransition();
 			m_IsHandlingDisconnect = true;
 
 			if (OnDisconnectedFromHost != null)
@@ -342,8 +346,11 @@ public class LobbyManager : NetworkBehaviour
 		if (sceneEvent.SceneEventType == SceneEventType.Load)
 		{
 			string sceneName = sceneEvent.SceneName;
-			if (sceneName == m_GameSceneName || sceneName == m_LevelDesignSceneName)
+			if (sceneName == m_GameSceneName || sceneName == m_LevelDesignSceneName ||
+				(!string.IsNullOrEmpty(m_TutorialSceneName) && sceneName == m_TutorialSceneName))
 			{
+				m_HasGameSceneLoadStarted = true;
+				MenuButtonSound.NotifySceneExit();
 				NotifyGameSceneLoadStarted();
 			}
 		}
@@ -352,13 +359,25 @@ public class LobbyManager : NetworkBehaviour
 	private void NotifyGameSceneLoadStarted()
 	{
 		m_IsGameStarting = true;
+		if (m_IsLoadingPanelRequested)
+		{
+			return;
+		}
+		m_IsLoadingPanelRequested = true;
 		OnGameSceneLoadStarted?.Invoke();
 	}
 
 	[Rpc(SendTo.Everyone)]
-	private void NotifyGameSceneLoadStartedRpc()
+	private void NotifyGameSceneLoadStartedRpc(bool loading)
 	{
-		NotifyGameSceneLoadStarted();
+		if (loading)
+		{
+			NotifyGameSceneLoadStarted();
+		}
+		else
+		{
+			CancelGameAudioTransition();
+		}
 	}
 
 	/// <summary>
@@ -503,25 +522,35 @@ public class LobbyManager : NetworkBehaviour
 		NotifyDataChanged();
 	}
 
-	public void ForceStartGameDebug()
-	{
-		if (!IsServer)
-		{
-			return;
-		}
+	public void ForceStartGameDebug() => StartGameFromButton(transform, true);
 
-		AutoAssignUnseatedPlayers();
-		StartGameTransition();
+	public void StartGame() => StartGameFromButton(transform, false);
+
+	internal void StartGameFromButton(Transform origin, bool force)
+	{
+		if (!IsServer || !IsSpawned || m_IsGameStarting) return;
+		MenuButtonSound.RunSharedClick(this, origin, () =>
+		{
+			if (!IsServer || !IsSpawned)
+			{
+				CancelGameAudioTransition();
+				return;
+			}
+			m_IsGameStarting = true;
+			if (force) AutoAssignUnseatedPlayers();
+			StartGameTransition();
+		});
 	}
 
-	public void StartGame()
+	private void CancelGameAudioTransition()
 	{
-		if (!IsServer)
+		m_IsGameStarting = false;
+		m_HasGameSceneLoadStarted = false;
+		if (m_IsLoadingPanelRequested)
 		{
-			return;
+			m_IsLoadingPanelRequested = false;
+			OnGameSceneLoadCancelled?.Invoke();
 		}
-
-		StartGameTransition();
 	}
 
 	public void LeaveLobby()
@@ -929,12 +958,6 @@ public class LobbyManager : NetworkBehaviour
 
 	private void StartGameTransition()
 	{
-		if (m_IsGameStarting)
-		{
-			return;
-		}
-		m_IsGameStarting = true;
-
 		if (SessionPlayerDataStore.Instance != null)
 		{
 			for (int i = 0; i < m_LobbyPlayers.Count; i++)
@@ -962,15 +985,43 @@ public class LobbyManager : NetworkBehaviour
 			}
 			ExhibitionStatsStore.RecordLobbySelections(m_SelectionStatsBuffer);
 
-			// 全端末(ホストおよび全クライアント)へ即座にロード中UIの表示を通知
-			NotifyGameSceneLoadStartedRpc();
-			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, LoadSceneMode.Single);
+			// 既存のロード画面を音声終了処理とシーンロードより先に表示します。
+			NotifyGameSceneLoadStartedRpc(true);
+			StartCoroutine(LoadGameSceneAfterLoadingPanel(targetScene));
 		}
 		else
 		{
-			m_IsGameStarting = false;
+			CancelGameAudioTransition();
 			Debug.LogWarning("[LobbyManager] 遷移先シーン名が設定されていません。");
 		}
+	}
+
+	private IEnumerator LoadGameSceneAfterLoadingPanel(string targetScene)
+	{
+		// 音声の待機時間が0秒でも、ホストのロード画面を描画する機会を設けます。
+		yield return null;
+		if (!IsSpawned || !IsServer || NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening)
+		{
+			CancelGameAudioTransition();
+			yield break;
+		}
+
+		NetworkSceneTimeoutController.LoadNetworkScene(targetScene, LoadSceneMode.Single, status =>
+		{
+			if (this == null || status == SceneEventProgressStatus.Started)
+			{
+				return;
+			}
+			if (IsSpawned && IsServer && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+			{
+				NotifyGameSceneLoadStartedRpc(false);
+			}
+			else
+			{
+				CancelGameAudioTransition();
+			}
+			Debug.LogWarning($"[LobbyManager] シーン遷移に失敗しました: {status}");
+		});
 	}
 
 	private void ReturnToTitleScene()

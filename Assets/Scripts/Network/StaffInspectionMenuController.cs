@@ -255,9 +255,7 @@ public class StaffInspectionMenuController : MonoBehaviour
 		if (m_ForceStartButton != null)
 		{
 			m_ForceStartButton.onClick.AddListener(() =>
-			{
-				FindLobbyManager()?.ForceStartGameDebug();
-			});
+				FindLobbyManager()?.StartGameFromButton(m_ForceStartButton.transform, true));
 		}
 
 		if (m_SkipTutorialToggle != null)
@@ -319,7 +317,21 @@ public class StaffInspectionMenuController : MonoBehaviour
 
 		if (m_LoadSelectedSceneButton != null)
 		{
-			m_LoadSelectedSceneButton.onClick.AddListener(TransitionToSelectedScene);
+			m_LoadSelectedSceneButton.onClick.AddListener(() =>
+			{
+				if (m_SceneTransitionDropdown == null || m_SceneTransitionDropdown.options.Count == 0) return;
+				string targetScene = m_SceneTransitionDropdown.options[m_SceneTransitionDropdown.value].text;
+				var network = NetworkManager.Singleton;
+				if (network != null && network.IsListening && network.IsServer &&
+					network.SceneManager != null && targetScene != "TitleScene")
+				{
+					MenuButtonSound.RunSharedClick(this, m_LoadSelectedSceneButton.transform, TransitionToSelectedScene);
+				}
+				else
+				{
+					MenuButtonSound.RunAfterClick(this, m_LoadSelectedSceneButton, TransitionToSelectedScene);
+				}
+			});
 		}
 
 		if (m_ResetExhibitionStatsButton != null)
@@ -697,4 +709,3 @@ public class StaffInspectionMenuController : MonoBehaviour
 		PlayerSilhouette.RefreshAll();
 	}
 }
-
