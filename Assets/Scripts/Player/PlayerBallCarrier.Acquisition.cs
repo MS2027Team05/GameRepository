@@ -9,13 +9,14 @@ public partial class PlayerBallCarrier
 	[Tooltip("ボール引き寄せ中に表示するUltra_Get_Chainです。特殊移動用とは別のインスタンスを指定します。")]
 	[SerializeField] private BezierChainEffect m_PullChainEffect;
 	private BallController m_PullEffectBall;
+	private PlayerChainStartAnchors m_PullChainStartAnchors;
 
 	/// <summary>同期済みの引き寄せ状態に従い、ボールの描画位置へ電撃を接続します。</summary>
 	public void UpdatePullChainEffect(BallController ball)
 	{
 		if (ball == null) return;
 		m_PullEffectBall = ball;
-		m_PullChainEffect?.Show(transform, ball.VisualTransform.position);
+		m_PullChainEffect?.Show(m_PullChainStartAnchors != null ? m_PullChainStartAnchors.TentacleStartPoint : transform, ball.VisualTransform.position);
 	}
 
 	/// <summary>対象の引き寄せが終了した場合だけ表示を解除します。</summary>
@@ -39,6 +40,7 @@ public partial class PlayerBallCarrier
 
 	private void InitializeAcquisitionCarrier()
 	{
+		m_PullChainStartAnchors = GetComponent<PlayerChainStartAnchors>();
 		m_AcquisitionAnimation = GetComponent<PlayerAnimationController>();
 		m_AcquisitionElectric = GetComponent<ElectricAction>();
 	}

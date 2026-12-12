@@ -3,6 +3,9 @@
 /// </summary>
 public sealed partial class PlayerAnimationController
 {
+	public bool IsSpecialMoveJumping => State(EPlayerAnimationChannel.SpecialMove)
+		.Resolve(m_AnimationCatalog, AnimationTime).m_Animation == EPlayerAnimation.SpecialMoveJump;
+
 	public bool IsSpecialMoveAiming => Current(EPlayerAnimationChannel.SpecialMove) == EPlayerAnimation.SpecialMoveAim ||
 		Current(EPlayerAnimationChannel.SpecialMove) == EPlayerAnimation.SpecialMoveStandby;
 	public bool IsSpecialMoveAimComplete => IsSpecialMoveAiming &&

@@ -64,6 +64,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	private NetworkTransform m_NetworkTransform;
 	private uint m_RestartSequence;
 	private PlayerAnimationController m_AnimationController;
+	private PlayerChainStartAnchors m_ChainStartAnchors;
 	public bool IsReadyForRestart { get; private set; }
 
 	private PlayerChargeProgress m_ChargeProgressUI;
@@ -137,6 +138,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		m_MatchRigidbody = GetComponent<Rigidbody>();
 		m_NetworkTransform = GetComponent<NetworkTransform>();
 		m_AnimationController = GetComponent<PlayerAnimationController>();
+		m_ChainStartAnchors = GetComponent<PlayerChainStartAnchors>();
 		// 各インターフェースおよび演出コンポーネントの取得
 		m_GravityMover = GetComponent<IGravityMover>();
 		m_SurfaceMover = GetComponent<ISurfaceMover>();
@@ -335,8 +337,8 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			CompleteLanding(m_GroundDetector is PlayerGroundDetector ground ? ground.LastDetectedPoint : transform.position);
 		}
 
-		// 非飛行時は移動中エフェクトを非表示にする
-		if (!m_IsFlightActive && !IsFalling)
+		// 飛行中と離陸準備中を除き、移動中エフェクトを非表示にする。
+		if (!m_IsFlightActive && !IsFalling && (m_AimGuide == null || !m_AimGuide.IsTakingOff))
 		{
 			DeactivateMovingEffect();
 		}
@@ -648,6 +650,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 		RotatePlayerTowardAim(aimDirection);
 		m_AnimationController.PlaySpecialMoveJump();
+		ActivateMovingEffect(groundTargetPoint);
 
 		m_AimGuide.StartGroundTakeoff(() =>
 			CompleteGroundTakeoff(groundTargetPoint, groundTargetNormal, moveCost));
@@ -700,6 +703,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	private void CancelGroundMoveAction()
 	{
 		m_AimGuide?.CancelGroundTakeoff();
+		DeactivateMovingEffect();
 		CancelPendingMoveAction(false);
 	}
 
@@ -835,7 +839,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	{
 		if (m_MovingChainEffect != null)
 		{
-			m_MovingChainEffect.Show(transform, targetPoint);
+			m_MovingChainEffect.Show(m_ChainStartAnchors != null ? m_ChainStartAnchors.SpecialMoveStartPoint : transform, targetPoint);
 		}
 		else
 		{
@@ -905,7 +909,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	{
 		if (m_MovingChainEffect != null)
 		{
-			m_MovingChainEffect.Show(transform, m_NetMovingEffectEndPoint.Value);
+			m_MovingChainEffect.Show(m_ChainStartAnchors != null ? m_ChainStartAnchors.SpecialMoveStartPoint : transform, m_NetMovingEffectEndPoint.Value);
 			return;
 		}
 		if (m_StartPoint != null)

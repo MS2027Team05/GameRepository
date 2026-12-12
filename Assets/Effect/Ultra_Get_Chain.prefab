@@ -115,13 +115,13 @@ VisualEffect:
       - m_Value: 1
         m_Name: noise Speed
         m_Overridden: 1
-      - m_Value: 0.13
+      - m_Value: 0.3
         m_Name: noise Power
         m_Overridden: 1
       - m_Value: 1.5
         m_Name: noise Frequency
         m_Overridden: 1
-      - m_Value: 1.8
+      - m_Value: 0.06
         m_Name: size
         m_Overridden: 1
     m_Vector2f:
@@ -376,10 +376,10 @@ VisualEffect:
   m_PropertySheet:
     m_Float:
       m_Array:
-      - m_Value: 0.05
+      - m_Value: 0.3
         m_Name: noise Power
         m_Overridden: 1
-      - m_Value: 1.5
+      - m_Value: 0.05
         m_Name: size
         m_Overridden: 1
       - m_Value: 2.17
@@ -671,7 +671,7 @@ VisualEffect:
   m_PropertySheet:
     m_Float:
       m_Array:
-      - m_Value: 0.1
+      - m_Value: 0.3
         m_Name: noise Power
         m_Overridden: 1
       - m_Value: 1.3
@@ -680,7 +680,7 @@ VisualEffect:
       - m_Value: 2.71
         m_Name: noise Frequency
         m_Overridden: 1
-      - m_Value: -0.6
+      - m_Value: -0.02
         m_Name: size
         m_Overridden: 1
     m_Vector2f:

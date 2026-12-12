@@ -256,3 +256,8 @@ GameRepository/
 - PlayerAnimationCatalogSynchronizerがEditorでカタログのクリップ参照をAnimatorステートへ反映する。クリップを変更する入口はカタログとし、再生時間の参照と実際のMotionの食い違いを防ぐ。
 - PlayerLandingContactDetectorは両手首の接地だけを検出する。アニメーション側はその結果を受けてLandingへの遷移を要求し、Passiveの再生終了による移行は共通カタログの定義で行う。
 - BallAcquisitionAnimationSettingsには取得距離・置きボールの速度判定値とカタログ参照を保持する。サーバーの引き寄せ処理が使う再生時間も同じカタログから得る。SpecialMoveLandingSettingsには接地判定・移動慣性の値を保持し、クリップ参照は持たない。旧ThrowAnimationSettingsは共通カタログへ移行した。
+
+### プレイヤーの電撃始点
+
+- `Assets/Scripts/Player`では、使用モデルと特殊移動の段階に応じたボーン選択を`PlayerChainStartAnchors`に集約する。参照はPlayerプレハブに設定する。
+- 特殊移動の表示更新とボール引き寄せの表示更新が、それぞれ対応する始点を`BezierChainEffect.Show`へ渡す。アニメーション更新後の追従と途中点の再計算は既存の電撃表示側が担う。
