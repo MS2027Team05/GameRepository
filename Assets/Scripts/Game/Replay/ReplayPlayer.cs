@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -479,6 +479,23 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 	private static void StripNonVisualComponents(GameObject root)
 	{
+		// ALightningBoltが実行時に生成したコンテナを複製した場合は、孤立残存を防ぐため破棄します。
+		Transform[] childTransforms = root.GetComponentsInChildren<Transform>(true);
+		for (int i = 0; i < childTransforms.Length; i++)
+		{
+			Transform child = childTransforms[i];
+			if (child == null || child == root.transform)
+			{
+				continue;
+			}
+
+			if (child.name == "LightningBolt" || child.name == "LightningPrefabEffect")
+			{
+				child.gameObject.SetActive(false);
+				Destroy(child.gameObject);
+			}
+		}
+
 		MonoBehaviour[] scripts = root.GetComponentsInChildren<MonoBehaviour>(true);
 		for (int i = 0; i < scripts.Length; i++)
 		{
@@ -570,6 +587,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 		if (m_BallActorInstance != null)
 		{
+			SetBallTrailEnabled(false);
 			m_BallActorInstance.SetActive(false);
 		}
 	}
@@ -793,7 +811,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 			}
 
 			if (renderer.GetComponentInParent<PlayerRecoveryEffectController>(true) != null ||
-				renderer.GetComponentInParent<ALightningBolt>(true) != null)
+				IsLightningRuntimeRenderer(renderer))
 			{
 				continue;
 			}
@@ -812,6 +830,27 @@ public sealed class ReplayPlayer : MonoBehaviour
 				m_HiddenCanvases.Add(canvas);
 			}
 		}
+	}
+
+	private static bool IsLightningRuntimeRenderer(Renderer renderer)
+	{
+		if (renderer == null)
+		{
+			return false;
+		}
+
+		Transform current = renderer.transform;
+		while (current != null)
+		{
+			if (current.name == "LightningBolt" || current.name == "LightningPrefabEffect")
+			{
+				return true;
+			}
+
+			current = current.parent;
+		}
+
+		return false;
 	}
 
 	private void TriggerReplayGoalEffect(ETeamType scoringTeam)

@@ -1,4 +1,4 @@
-﻿// BallController.cs
+// BallController.cs
 using System;
 using System.Collections;
 using Unity.Netcode;
@@ -77,8 +77,10 @@ public partial class BallController : NetworkBehaviour
 
 	private const float m_RepickupClearDistance = 2.2f;
 	private const float m_MaxRepickupLockDuration = 1.0f;
+	private const float m_DefaultGoalPassThroughSpeed = 20.0f;
 
 	private bool m_HasRepickupLock;
+	private bool m_IsGoalPassThrough;
 	private ulong m_LastHolderClientId;
 	private Transform m_LastHolderTransform;
 	private float m_RepickupUnlockTime;
@@ -309,7 +311,7 @@ public partial class BallController : NetworkBehaviour
 	/// </summary>
 	private void UpdateShotInFlight()
 	{
-		if (!m_IsShotInFlight.Value)
+		if (!m_IsShotInFlight.Value || m_IsGoalPassThrough)
 		{
 			return;
 		}
@@ -1056,6 +1058,7 @@ public partial class BallController : NetworkBehaviour
 		IsMatchPaused = paused;
 		if (paused)
 		{
+			m_IsGoalPassThrough = false;
 			CancelPullPresentation();
 			m_IsShotInFlight.Value = false;
 		}
@@ -1065,6 +1068,123 @@ public partial class BallController : NetworkBehaviour
 			m_Rigidbody.angularVelocity = Vector3.zero;
 		}
 		m_Rigidbody.isKinematic = paused || HasHolder;
+	}
+
+	/// <summary>
+	/// ゴール確定時に再取得・減速・衝突判定を無効化しつつ、進入時の勢いでゴール奥へ突き抜けさせます。
+	/// </summary>
+	public void PauseForGoalPassThrough(Vector3 goalPosition)
+	{
+		if (!IsServer || !IsSpawned)
+		{
+			return;
+		}
+
+		Vector3 entryVelocity = m_Rigidbody != null ? m_Rigidbody.linearVelocity : Vector3.zero;
+		Transform fallbackDirectionSource = transform;
+
+		if (m_HasHolder.Value)
+		{
+			TryGetCurrentHolderInfo(out Transform holderTransform, out _);
+			if (holderTransform != null)
+			{
+				fallbackDirectionSource = holderTransform;
+				if (holderTransform.TryGetComponent(out Rigidbody holderRigidbody) &&
+					holderRigidbody.linearVelocity.sqrMagnitude > entryVelocity.sqrMagnitude)
+				{
+					entryVelocity = holderRigidbody.linearVelocity;
+				}
+			}
+
+			PlayerBallCarrier oldHolder = null;
+			if (NetworkManager != null &&
+				NetworkManager.SpawnManager != null &&
+				NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(
+					m_CurrentHolderNetworkObjectId.Value,
+					out NetworkObject oldHolderNetworkObject))
+			{
+				oldHolder = oldHolderNetworkObject.GetComponent<PlayerBallCarrier>();
+			}
+
+			if (oldHolder == null)
+			{
+				oldHolder = m_AppliedHolder;
+			}
+
+			if (DetachFromHolder())
+			{
+				m_HasHolder.Value = false;
+				m_CurrentHolderId.Value = 0;
+				m_CurrentHolderNetworkObjectId.Value = 0;
+				ClearHolderAttachment();
+				oldHolder?.SetBallState(false);
+			}
+		}
+
+		CancelPullPresentation();
+		if (m_ElectricStealCoroutine != null)
+		{
+			StopCoroutine(m_ElectricStealCoroutine);
+			m_ElectricStealCoroutine = null;
+		}
+
+		m_IsStealing = false;
+		m_IsPassInFlight = false;
+		m_IsGoalHomingInFlight = false;
+		IsMatchPaused = true;
+		m_IsGoalPassThrough = true;
+		ClearRepickupLock();
+		m_BallPhysics?.ResetMotionState();
+
+		if (m_PhysicsCollider != null)
+		{
+			m_PhysicsCollider.enabled = false;
+		}
+
+		float minSpeed = m_ShootPower > 0.1f ? m_ShootPower : m_DefaultGoalPassThroughSpeed;
+		Vector3 passThroughVelocity = ResolveGoalPassThroughVelocity(
+			entryVelocity,
+			goalPosition,
+			fallbackDirectionSource,
+			minSpeed);
+
+		if (m_Rigidbody != null)
+		{
+			m_Rigidbody.useGravity = false;
+			m_Rigidbody.isKinematic = false;
+			m_Rigidbody.angularVelocity = Vector3.zero;
+			m_Rigidbody.linearVelocity = passThroughVelocity;
+		}
+
+		// ゴールを突き抜ける間の軌跡表示を維持します。
+		m_IsShotInFlight.Value = true;
+	}
+
+	private Vector3 ResolveGoalPassThroughVelocity(
+		Vector3 entryVelocity,
+		Vector3 goalPosition,
+		Transform fallbackDirectionSource,
+		float minSpeed)
+	{
+		float speedSqr = entryVelocity.sqrMagnitude;
+		if (speedSqr >= minSpeed * minSpeed)
+		{
+			return entryVelocity;
+		}
+
+		if (speedSqr > 0.01f)
+		{
+			return entryVelocity.normalized * minSpeed;
+		}
+
+		Vector3 toGoal = goalPosition - transform.position;
+		if (toGoal.sqrMagnitude > 0.001f)
+		{
+			return toGoal.normalized * minSpeed;
+		}
+
+		Vector3 forward = fallbackDirectionSource != null ? fallbackDirectionSource.forward : Vector3.forward;
+		return forward.sqrMagnitude > 0.001f ? forward.normalized * minSpeed : Vector3.forward * minSpeed;
 	}
 
 	/// <summary>
@@ -1156,6 +1276,7 @@ public partial class BallController : NetworkBehaviour
 			m_ElectricStealCoroutine = null;
 		}
 		m_IsStealing = false;
+		m_IsGoalPassThrough = false;
 		if (m_PhysicsCollider != null)
 		{
 			m_PhysicsCollider.enabled = true;

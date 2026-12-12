@@ -35,7 +35,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: -25}
-  m_SizeDelta: {x: 600, y: 50}
+  m_SizeDelta: {x: 200, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &7013590051078021713
 CanvasRenderer:
@@ -65,7 +65,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u25CB\u25CB\u30C1\u30FC\u30E0\u304C\u5F97\u70B9\uFF01\n\u8A66\u5408\u518D\u958B\u307E\u3067\u304A\u5F85\u3061\u304F\u3060\u3055\u3044\u3002"
+  m_text: GOAL!!
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d47a798be9b7f2c4d843d19098a301e5, type: 2}
   m_sharedMaterial: {fileID: -2148514068327278969, guid: d47a798be9b7f2c4d843d19098a301e5, type: 2}
@@ -92,8 +92,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 36
-  m_fontSizeBase: 36
+  m_fontSize: 48
+  m_fontSizeBase: 48
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
@@ -818,8 +818,11 @@ MonoBehaviour:
   m_BlueScoreText: {fileID: 7381291919241718554}
   m_CountdownText: {fileID: 4365835241593593363}
   m_GoalMessageText: {fileID: 2079238379722477164}
-  m_RedGoalMessage: "\u8D64\u30C1\u30FC\u30E0\u306E\u5F97\u70B9\uFF01\n\u8A66\u5408\u518D\u958B\u307E\u3067\u304A\u5F85\u3061\u304F\u3060\u3055\u3044\u3002"
-  m_BlueGoalMessage: "\u9752\u30C1\u30FC\u30E0\u306E\u5F97\u70B9\uFF01\n\u8A66\u5408\u518D\u958B\u307E\u3067\u304A\u5F85\u3061\u304F\u3060\u3055\u3044\u3002"
+  m_GoalBannerMessage: GOAL!!
+  m_RedGoalColor: {r: 1, g: 0, b: 0, a: 1}
+  m_BlueGoalColor: {r: 0, g: 0, b: 1, a: 1}
+  m_GoalSlideDuration: 0.75
+  m_GoalSlideStartOffsetX: 1400
   m_ReplayMessageText: {fileID: 0}
   m_ReplayMessage: 
 --- !u!1 &7008261973466339884

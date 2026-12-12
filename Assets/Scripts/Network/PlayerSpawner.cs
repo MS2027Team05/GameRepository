@@ -132,7 +132,7 @@ public class PlayerSpawner : NetworkBehaviour
 					return;
 				}
 				m_RestartPlayers.Add((controller, playerData.Team, targetSlot));
-				controller.SetMatchActionEnabledOwnerRpc(false);
+				controller.SetMatchActionEnabledOwnerRpc(false, false);
 			}
 			else
 			{
@@ -178,14 +178,14 @@ public class PlayerSpawner : NetworkBehaviour
 	/// <summary>
 	/// 各Ownerへ試合進行に応じた操作の許可状態を通知します。
 	/// </summary>
-	public void SetMatchActionsEnabled(bool enabled)
+	public void SetMatchActionsEnabled(bool enabled, bool keepAerialMomentum = false)
 	{
 		if (!IsServer || !IsSpawned) return;
 		foreach (var player in m_RestartPlayers)
 		{
 			if (player.Controller != null && player.Controller.IsSpawned)
 			{
-				player.Controller.SetMatchActionEnabledOwnerRpc(enabled);
+				player.Controller.SetMatchActionEnabledOwnerRpc(enabled, keepAerialMomentum);
 			}
 		}
 	}

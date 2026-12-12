@@ -856,7 +856,7 @@ public partial class MatchManager : NetworkBehaviour
 			passChainCount,
 			shotDistance,
 			(float)m_PlayTimeRemaining));
-		BeginGoalCelebration(team, isNewBestGoal);
+		BeginGoalCelebration(team, isNewBestGoal, goalPosition);
 		m_IsGoalProcessing = false;
 		return true;
 	}
@@ -897,12 +897,12 @@ public partial class MatchManager : NetworkBehaviour
 		return false;
 	}
 
-	private void BeginGoalCelebration(ETeamType team, bool isNewBestGoal)
+	private void BeginGoalCelebration(ETeamType team, bool isNewBestGoal, Vector3 goalPosition)
 	{
 		m_GoalScoringTeam.Value = team;
 		m_MatchState.Value = EMatchState.GoalCelebration;
-		m_PlayerSpawner.SetMatchActionsEnabled(false);
-		m_Ball.SetMatchPaused(true);
+		m_PlayerSpawner.SetMatchActionsEnabled(false, keepAerialMomentum: true);
+		m_Ball.PauseForGoalPassThrough(goalPosition);
 		m_GoalEffectSequence++;
 		m_PendingGoalEffectClients.Clear();
 		CollectActiveDisplayClients(m_PendingGoalEffectClients);
@@ -967,6 +967,8 @@ public partial class MatchManager : NetworkBehaviour
 		float timeout = m_ReplayTimeoutSeconds > 1.0f ? m_ReplayTimeoutSeconds : 10.0f;
 		m_ReplayDeadlineTime = NetworkManager.ServerTime.Time + timeout;
 		m_MatchState.Value = EMatchState.GoalReplay;
+		m_Ball?.SetMatchPaused(true);
+		m_PlayerSpawner?.SetMatchActionsEnabled(false);
 
 		PlayGoalReplayRpc(useBestGoal, m_ReplaySequence);
 	}
