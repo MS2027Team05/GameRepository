@@ -39,23 +39,23 @@ public static class MatchAwardEvaluator
 
 	private static readonly AwardDefinition[] m_Definitions =
 	{
-		new AwardDefinition(EMatchAwardCategory.Goals, 0, "ゴール数No1", "ゴール数No2", "回", true, 1f),
-		new AwardDefinition(EMatchAwardCategory.Assists, 1, "アシスト数No1", "アシスト数No2", "回", true, 1f),
-		new AwardDefinition(EMatchAwardCategory.Saves, 2, "セーブ数No1", "セーブ数No2", "回", true, 1f),
+		new AwardDefinition(EMatchAwardCategory.Goals, 0, "ゴール数 No1", "ゴール数 No2", "回", true, 1f),
+		new AwardDefinition(EMatchAwardCategory.Assists, 1, "アシスト数 No1", "アシスト数 No2", "回", true, 1f),
+		new AwardDefinition(EMatchAwardCategory.Saves, 2, "セーブ数 No1", "セーブ数 No2", "回", true, 1f),
 		new AwardDefinition(EMatchAwardCategory.LongestGoal, 3, "最長ゴール", "中距離ゴール", "m", false, 0.5f),
-		new AwardDefinition(EMatchAwardCategory.PassCuts, 4, "パスカット数No1", "パスカット数No2", "回", true, 1f),
+		new AwardDefinition(EMatchAwardCategory.PassCuts, 4, "パスカット数 No1", "パスカット数 No2", "回", true, 1f),
 		new AwardDefinition(EMatchAwardCategory.LongestPass, 5, "最長パス", "ロングパス", "m", false, 0.5f),
-		new AwardDefinition(EMatchAwardCategory.Passes, 6, "パス回数No1", "パス回数No2", "回", true, 1f),
-		new AwardDefinition(EMatchAwardCategory.EnemyStuns, 7, "スタン回数No1", "スタン回数No2", "回", true, 1f),
-		new AwardDefinition(EMatchAwardCategory.AllyPassLockOns, 8, "ターゲットパス回数No1", "ターゲットパス回数No2", "回", true, 1f),
-		new AwardDefinition(EMatchAwardCategory.BallHoldTime, 9, "ボール保持時間No1", "ボール保持時間No2", "秒", false, 0.5f),
+		new AwardDefinition(EMatchAwardCategory.Passes, 6, "パス回数 No1", "パス回数 No2", "回", true, 1f),
+		new AwardDefinition(EMatchAwardCategory.EnemyStuns, 7, "スタン回数 No1", "スタン回数 No2", "回", true, 1f),
+		new AwardDefinition(EMatchAwardCategory.AllyPassLockOns, 8, "ターゲットパス回数 No1", "ターゲットパス回数 No2", "回", true, 1f),
+		new AwardDefinition(EMatchAwardCategory.BallHoldTime, 9, "ボール保持時間 No1", "ボール保持時間 No2", "秒", false, 0.5f),
 		new AwardDefinition(EMatchAwardCategory.ObservedTime, 10, "注目プレイヤー", "ヘイト稼ぎ", "秒", false, 0.5f),
-		new AwardDefinition(EMatchAwardCategory.FlightDistance, 11, "空中移動量No1", "空中移動No2", "m", false, 0.5f),
-		new AwardDefinition(EMatchAwardCategory.EnemyTerritoryTime, 12, "攻撃時間No1", "攻撃時間No2", "秒", false, 0.5f),
-		new AwardDefinition(EMatchAwardCategory.OwnTerritoryTime, 13, "防衛時間No1", "防衛時間No2", "秒", false, 0.5f),
-		new AwardDefinition(EMatchAwardCategory.AirMoveCount, 14, "移動回数No1", "移動回数No2", "回", true, 1f),
-		new AwardDefinition(EMatchAwardCategory.FuelConsumed, 15, "エネルギー消費No1", "エネルギー消費No2", "消費", false, 1f),
-		new AwardDefinition(EMatchAwardCategory.GroundWalkTime, 16, "地上移動量No1", "地上移動量No2", "秒", false, 0.5f),
+		new AwardDefinition(EMatchAwardCategory.FlightDistance, 11, "空中移動量 No1", "空中移動 No2", "m", false, 0.5f),
+		new AwardDefinition(EMatchAwardCategory.EnemyTerritoryTime, 12, "攻撃時間 No1", "攻撃時間 No2", "秒", false, 0.5f),
+		new AwardDefinition(EMatchAwardCategory.OwnTerritoryTime, 13, "防衛時間 No1", "防衛時間 No2", "秒", false, 0.5f),
+		new AwardDefinition(EMatchAwardCategory.AirMoveCount, 14, "移動回数 No1", "移動回数 No2", "回", true, 1f),
+		new AwardDefinition(EMatchAwardCategory.FuelConsumed, 15, "エネルギー消費 No1", "エネルギー消費 No2", "消費", false, 1f),
+		new AwardDefinition(EMatchAwardCategory.GroundWalkTime, 16, "地上移動量 No1", "地上移動量 No2", "秒", false, 0.5f),
 	};
 
 	/// <summary>
