@@ -1444,12 +1444,12 @@ MonoBehaviour:
   m_LandingSafePitchAngle: 45
   m_NormalAlignSpeed: 5
   m_MaxNormalDegreesPerSecond: 120
-  m_MoveBasisRelockAngle: 0
-  m_RollAlignBaseSpeed: 0
-  m_RollAlignLookSpeedMultiplier: 0
-  m_RollAlignMaxSpeed: 0
-  m_RollAlignStartClearanceAngle: 0
-  m_RollAlignFullClearanceAngle: 0
+  m_MoveBasisRelockAngle: 42.5
+  m_RollAlignBaseSpeed: 75
+  m_RollAlignLookSpeedMultiplier: 1
+  m_RollAlignMaxSpeed: 240
+  m_RollAlignStartClearanceAngle: 25
+  m_RollAlignFullClearanceAngle: 55
   m_PositionSmoothTime: 0.08
   m_CameraObstacleLayers:
     serializedVersion: 2
@@ -4365,6 +4365,10 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
+      propertyPath: m_CastShadows
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_SortingLayer
       value: 0
       objectReference: {fileID: 0}
@@ -5049,6 +5053,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
       propertyPath: m_DirtyAABB
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}
+      propertyPath: m_CastShadows
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8184834857134858954, guid: 38ef0b0f6e65bd144b8a79044e8287a5, type: 3}

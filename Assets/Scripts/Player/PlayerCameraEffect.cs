@@ -1,4 +1,4 @@
-using Unity.Cinemachine;
+﻿using Unity.Cinemachine;
 using Unity.Netcode;
 using UnityEngine;
 using DG.Tweening;
@@ -52,7 +52,7 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 	[SerializeField] private float m_MaxNormalDegreesPerSecond;
 
 	[Header("構え中の移動基底再同期設定")]
-	[Tooltip("構え中にスティック入力方向がこの角度(度)以上変化したとき、移動基準を画面基準へ再同期します。0以下ではコード側の代替値(45度)を使用します。")]
+	[Tooltip("構え中にスティック入力方向がこの角度(度)以上変化したとき、移動基準を再同期します。0以下ではコード側の代替値(45度)を使用します。")]
 	[SerializeField] private float m_MoveBasisRelockAngle;
 
 	[Header("追い越し後のロール正立設定")]
@@ -933,17 +933,18 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 
 		Vector2 inputDir = moveInput.normalized;
 		float relockAngle = m_MoveBasisRelockAngle > 0f ? m_MoveBasisRelockAngle : 45.0f;
+		float angleDiff = m_HasLockedMoveInputDir ? Vector2.Angle(m_LockedMoveInputDir, inputDir) : 0.0f;
 
-		if (!m_HasLockedMoveInputDir || Vector2.Angle(m_LockedMoveInputDir, inputDir) >= relockAngle)
+		if (!m_HasLockedMoveInputDir || (angleDiff >= relockAngle && moveInput.sqrMagnitude >= 0.16f))
 		{
-			// 新規入力または一定角度以上のスティック方向変更時は、現在の画面基準へ即座に再同期する
+			// 新規入力、または離し際の微小戻りを除いて一定角度以上スティック方向が変わった場合は画面基準へ再同期する
 			UpdateMoveBasisFromCurrentCamera(targetUp);
 			m_LockedMoveInputDir = inputDir;
 			m_HasLockedMoveInputDir = true;
 			return;
 		}
 
-		// 同一方向への入力継続中はエッジ跨ぎでの反転を防ぐため面沿いに平行追従させる
+		// 同一方向への入力継続中(または離し際の微小入力時)はエッジ跨ぎでの反転を防ぐため面沿いに平行追従させる
 		AdvanceMoveBasis(targetUp);
 	}
 
@@ -963,34 +964,41 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 
 		Vector3 normal = groundNormal.normalized;
 		Vector3 camForward = effectiveCameraRotation * Vector3.forward;
-		Vector3 camUp = effectiveCameraRotation * Vector3.up;
 		Vector3 camRight = effectiveCameraRotation * Vector3.right;
 
-		forwardOnPlane = ComputeBlendedForwardOnPlane(camForward, camUp, normal);
-		if (forwardOnPlane.sqrMagnitude < 0.0001f)
+		float absRightDot = Mathf.Abs(Vector3.Dot(camRight, normal));
+		float absForwardDot = Mathf.Abs(Vector3.Dot(camForward, normal));
+
+		// 面とより平行な方のカメラ軸(投影長が0.707以上の軸)を基準に採用し、正の手系の外積でもう一方の軸を算出する
+		if (absRightDot <= absForwardDot)
 		{
-			return false;
+			Vector3 projectedRight = Vector3.ProjectOnPlane(camRight, normal);
+			if (projectedRight.sqrMagnitude > 0.0001f)
+			{
+				rightOnPlane = projectedRight.normalized;
+				forwardOnPlane = Vector3.Cross(rightOnPlane, normal).normalized;
+				return true;
+			}
 		}
 
-		forwardOnPlane.Normalize();
-
-		// グラム・シュミット直交化で前後軸成分を取り除き、必ず直交する右方基底を得る
-		Vector3 projectedRight = Vector3.ProjectOnPlane(camRight, normal);
-		projectedRight = Vector3.ProjectOnPlane(projectedRight, forwardOnPlane);
-		if (projectedRight.sqrMagnitude > 0.001f)
+		Vector3 projectedForward = Vector3.ProjectOnPlane(camForward, normal);
+		if (projectedForward.sqrMagnitude > 0.0001f)
 		{
-			rightOnPlane = projectedRight.normalized;
+			forwardOnPlane = projectedForward.normalized;
+			rightOnPlane = Vector3.Cross(normal, forwardOnPlane).normalized;
 			return true;
 		}
 
-		rightOnPlane = Vector3.Cross(normal, forwardOnPlane);
-		if (rightOnPlane.sqrMagnitude < 0.0001f)
+		Vector3 camUp = effectiveCameraRotation * Vector3.up;
+		Vector3 projectedUpForward = Vector3.ProjectOnPlane(camUp, normal);
+		if (projectedUpForward.sqrMagnitude > 0.0001f)
 		{
-			return false;
+			forwardOnPlane = projectedUpForward.normalized;
+			rightOnPlane = Vector3.Cross(normal, forwardOnPlane).normalized;
+			return true;
 		}
 
-		rightOnPlane.Normalize();
-		return true;
+		return false;
 	}
 
 	/// <summary>
@@ -1113,45 +1121,6 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 				? nextRight.normalized
 				: targetRight;
 		}
-	}
-
-	/// <summary>
-	/// 視線ベクトルと法線が平行に近づく特異点領域において、カメラ上下軸の平面投影へ滑らかにブレンドした前方ベクトルを返します。
-	/// </summary>
-	private static Vector3 ComputeBlendedForwardOnPlane(Vector3 lookForward, Vector3 lookUp, Vector3 planeNormal)
-	{
-		float normalDot = Vector3.Dot(lookForward, planeNormal);
-		float absDot = Mathf.Abs(normalDot);
-
-		Vector3 forwardFromLook = Vector3.ProjectOnPlane(lookForward, planeNormal);
-		Vector3 upReference = normalDot <= 0.0f ? lookUp : -lookUp;
-		Vector3 forwardFromUp = Vector3.ProjectOnPlane(upReference, planeNormal);
-
-		float blendWeight = Mathf.InverseLerp(m_SteepBlendStartDot, m_SteepBlendEndDot, absDot);
-		if (blendWeight <= 0.0f && forwardFromLook.sqrMagnitude > 0.0001f)
-		{
-			return forwardFromLook.normalized;
-		}
-
-		if (forwardFromUp.sqrMagnitude < 0.0001f)
-		{
-			return forwardFromLook.sqrMagnitude > 0.0001f ? forwardFromLook.normalized : Vector3.zero;
-		}
-
-		Vector3 normalizedUpProj = forwardFromUp.normalized;
-		if (blendWeight >= 1.0f || forwardFromLook.sqrMagnitude <= 0.0001f)
-		{
-			return normalizedUpProj;
-		}
-
-		Vector3 normalizedLookProj = forwardFromLook.normalized;
-		float signedAngle = Vector3.SignedAngle(normalizedLookProj, normalizedUpProj, planeNormal);
-		if (Mathf.Abs(signedAngle) > 179.0f)
-		{
-			signedAngle = 180.0f;
-		}
-
-		return (Quaternion.AngleAxis(signedAngle * blendWeight, planeNormal) * normalizedLookProj).normalized;
 	}
 
 	private Vector3 GetCurrentGroundOrTransformUp()
