@@ -1,4 +1,4 @@
-﻿using Unity.Netcode;
+using Unity.Netcode;
 using UnityEngine;
 
 /// <summary>
@@ -501,27 +501,34 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		GameObject bestTarget = null;
 		ELockOnTargetType bestType = ELockOnTargetType.None;
 		float bestScore = float.MaxValue;
+		PlayerNetworkProfile[] players = FindObjectsByType<PlayerNetworkProfile>(FindObjectsSortMode.None);
+		BallController activeBall = ResolveActiveBall();
 
 		if (m_CurrentSearchMode == ELockOnSearchMode.NonBallHolder)
 		{
-			// ボールを検索
+			// ボールを検索(味方が所持中のボールは除外)
 			FindBallCandidate(
+				players,
 				ref bestTarget,
 				ref bestType,
 				ref bestScore);
 
-			// 敵プレイヤーも検索
+			// ボール所持中の敵プレイヤーのみを検索
 			FindPlayerCandidates(
 				false,
+				players,
+				activeBall,
 				ref bestTarget,
 				ref bestType,
 				ref bestScore);
 		}
 		else
 		{
-			// 味方を検索
+			// ボール未所持の味方を検索
 			FindPlayerCandidates(
 				true,
+				players,
+				activeBall,
 				ref bestTarget,
 				ref bestType,
 				ref bestScore);
@@ -563,9 +570,10 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 	}
 
 	/// <summary>
-	/// ボールを検索
+	/// ボールを検索(味方が所持中のボールは除外)
 	/// </summary>
 	private void FindBallCandidate(
+		PlayerNetworkProfile[] players,
 		ref GameObject bestTarget,
 		ref ELockOnTargetType bestType,
 		ref float bestScore)
@@ -586,7 +594,8 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		foreach (BallController ball in balls)
 		{
 			if (ball == null ||
-				!ball.gameObject.activeInHierarchy)
+				!ball.gameObject.activeInHierarchy ||
+				IsBallHeldByAlly(ball, players))
 			{
 				continue;
 			}
@@ -601,19 +610,20 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 	}
 
 	/// <summary>
-	/// 味方または敵プレイヤーを検索
+	/// 味方(ボール未所持のみ)または敵プレイヤー(ボール所持中のみ)を検索
 	/// </summary>
 	private void FindPlayerCandidates(
 		bool allies,
+		PlayerNetworkProfile[] players,
+		BallController activeBall,
 		ref GameObject bestTarget,
 		ref ELockOnTargetType bestType,
 		ref float bestScore)
 	{
-		PlayerNetworkProfile[] players =
-			FindObjectsByType<PlayerNetworkProfile>(FindObjectsSortMode.None);
-		BallController activeBall = allies
-			? FindFirstObjectByType<BallController>()
-			: null;
+		if (players == null || players.Length == 0)
+		{
+			return;
+		}
 
 		ETeamType myTeam =
 			m_PlayerProfile != null
@@ -644,17 +654,12 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 				continue;
 			}
 
-			// パス対象として味方を検索する際は、既にボールを所持している味方を除外します。
-			// ネットワーク同期済みのBallControllerが存在する場合はその正本で判定します。
-			if (allies)
+			bool isHoldingBall = IsPlayerHoldingBall(profile, activeBall);
+
+			// 味方はパス対象のため未所持のみ、敵は電撃スタン対象のためボール所持中のみ許可します。
+			if (allies ? isHoldingBall : !isHoldingBall)
 			{
-				bool isHoldingBall = activeBall != null && activeBall.IsSpawned
-					? (activeBall.HasHolder && activeBall.CurrentHolderId == profile.OwnerClientId)
-					: (profile.TryGetComponent(out PlayerBallCarrier allyCarrier) && allyCarrier.HasBall);
-				if (isHoldingBall)
-				{
-					continue;
-				}
+				continue;
 			}
 
 			ConsiderCandidate(
@@ -666,6 +671,76 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 				ref bestType,
 				ref bestScore);
 		}
+	}
+
+	private static BallController ResolveActiveBall()
+	{
+		if (MatchManager.Instance != null && MatchManager.Instance.MatchBall != null)
+		{
+			return MatchManager.Instance.MatchBall;
+		}
+
+		return FindFirstObjectByType<BallController>();
+	}
+
+	private static bool IsPlayerHoldingBall(PlayerNetworkProfile profile, BallController activeBall)
+	{
+		if (profile == null)
+		{
+			return false;
+		}
+
+		if (activeBall != null && activeBall.IsSpawned && profile.IsSpawned)
+		{
+			return activeBall.HasHolder && activeBall.CurrentHolderId == profile.OwnerClientId;
+		}
+
+		return profile.TryGetComponent(out PlayerBallCarrier carrier) && carrier.HasBall;
+	}
+
+	private bool IsBallHeldByAlly(BallController ball, PlayerNetworkProfile[] players)
+	{
+		if (ball == null)
+		{
+			return false;
+		}
+
+		ETeamType myTeam = m_PlayerProfile != null ? m_PlayerProfile.Team : ETeamType.None;
+		if (myTeam == ETeamType.None)
+		{
+			return false;
+		}
+
+		if (ball.IsSpawned)
+		{
+			if (!ball.HasHolder)
+			{
+				return false;
+			}
+
+			if (ball.CurrentHolder != null &&
+				ball.CurrentHolder.TryGetComponent(out PlayerNetworkProfile directHolderProfile))
+			{
+				return directHolderProfile.Team == myTeam;
+			}
+
+			if (players != null)
+			{
+				for (int i = 0; i < players.Length; i++)
+				{
+					PlayerNetworkProfile profile = players[i];
+					if (profile != null && profile.IsSpawned && profile.OwnerClientId == ball.CurrentHolderId)
+					{
+						return profile.Team == myTeam;
+					}
+				}
+			}
+
+			return false;
+		}
+
+		PlayerNetworkProfile parentProfile = ball.GetComponentInParent<PlayerNetworkProfile>();
+		return parentProfile != null && parentProfile.Team == myTeam;
 	}
 
 	/// <summary>
