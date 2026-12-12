@@ -1,11 +1,9 @@
 ﻿using SoundSystem;
-using Unity.Profiling;
 using UnityEngine;
 
 /// <summary>試合状態に応じてBGMの選曲、継続、停止および音量を管理します。</summary>
 internal sealed class MatchMusicController
 {
-	private static readonly ProfilerMarker m_PrepareMarker = new ProfilerMarker("Sound.Bgm.Prepare");
 	private readonly BgmPlayback m_Playback = new BgmPlayback();
 	private MatchManager.EMatchState? m_State;
 	private SoundData m_Track;
@@ -25,65 +23,14 @@ internal sealed class MatchMusicController
 
 	internal void Prepare(MatchMusicSettings settings, SoundData fallback)
 	{
-		if (settings == null)
-		{
-			PrepareTrack(fallback);
-			return;
-		}
-		PrepareTrack(settings.OpeningTrack);
-		if (settings.FinalTrack != settings.OpeningTrack) PrepareTrack(settings.FinalTrack);
+		AudioPreloader.PrepareMatchMusic(settings, fallback);
 	}
 
 	// 読み込み失敗は試合の開始条件にせず、読み込み中の素材だけを待ちます。
 	internal static bool HasPendingPreload(MatchMusicSettings settings, SoundData fallback)
 	{
-		return settings == null ? IsLoading(fallback) :
-			IsLoading(settings.OpeningTrack) || IsLoading(settings.FinalTrack);
-	}
-
-	private static bool IsLoading(SoundData track)
-	{
-		if (track == null) return false;
-		for (int i = 0; i < track.ClipCount; i++)
-		{
-			AudioClip clip = track.GetClip(i);
-			if (clip != null && clip.loadState == AudioDataLoadState.Loading) return true;
-		}
-		return false;
-	}
-
-	private static void PrepareTrack(SoundData track)
-	{
-		if (track == null) return;
-		using (m_PrepareMarker.Auto())
-		{
-			for (int i = 0; i < track.ClipCount; i++)
-			{
-				AudioClip clip = track.GetClip(i);
-				if (clip == null) continue;
-				if (clip.loadState == AudioDataLoadState.Unloaded)
-				{
-					SoundManager.ReportBgmDebug(clip, "事前ロード要求", SoundManager.EBgmDebugCategory.Preload);
-					if (clip.LoadAudioData())
-					{
-						SoundManager.ReportBgmDebug(clip, "ロード受付", SoundManager.EBgmDebugCategory.Preload);
-					}
-					else
-					{
-						SoundManager.ReportBgmDebug(clip, "ロード失敗", SoundManager.EBgmDebugCategory.Preload);
-						Debug.LogWarning($"BGMの事前ロードに失敗しました: {clip.name}", clip);
-					}
-				}
-				else if (clip.loadState == AudioDataLoadState.Loaded)
-				{
-					SoundManager.ReportBgmDebug(clip, "既にロード済み", SoundManager.EBgmDebugCategory.Preload);
-				}
-				else
-				{
-					SoundManager.ReportBgmDebug(clip, "ロード状態確認", SoundManager.EBgmDebugCategory.Preload);
-				}
-			}
-		}
+		return settings == null ? AudioPreloader.IsLoading(fallback) :
+			AudioPreloader.IsLoading(settings.OpeningTrack) || AudioPreloader.IsLoading(settings.FinalTrack);
 	}
 
 	internal void HandleState(MatchManager.EMatchState state, MatchManager match, MatchMusicSettings settings, SoundData fallback, SoundManager manager)

@@ -616,23 +616,23 @@ public partial class MatchManager : NetworkBehaviour
 		yield return null;
 		yield return null;
 
-		// 既存の準備完了通知に各端末の試合BGMの読み込み待ちを含めます。
-		if (TryGetComponent(out MatchSoundController sound) && sound.HasPendingMusicPreload)
+		// 既存の準備完了通知に各端末の試合音声の読み込み待ちを含めます。
+		if (TryGetComponent(out MatchSoundController sound) && sound.HasPendingAudioPreload)
 		{
 			double deadline = Time.realtimeSinceStartupAsDouble + m_SceneReadyTimeoutSeconds;
-			SoundSystem.SoundManager.ReportBgmDebug(null, "試合BGM準備待ち開始", SoundSystem.SoundManager.EBgmDebugCategory.Waiting);
-			while (IsSpawned && sound != null && sound.HasPendingMusicPreload && Time.realtimeSinceStartupAsDouble < deadline)
+			SoundSystem.SoundManager.ReportBgmDebug(null, "試合音声準備待ち開始", SoundSystem.SoundManager.EBgmDebugCategory.Waiting);
+			while (IsSpawned && sound != null && sound.HasPendingAudioPreload && Time.realtimeSinceStartupAsDouble < deadline)
 			{
 				yield return null;
 			}
-			if (sound != null && sound.HasPendingMusicPreload)
+			if (sound != null && sound.HasPendingAudioPreload)
 			{
-				Debug.LogWarning("[MatchManager] 試合BGMの準備待ちがタイムアウトしました。");
-				SoundSystem.SoundManager.ReportBgmDebug(null, "試合BGM準備待ちタイムアウト", SoundSystem.SoundManager.EBgmDebugCategory.Waiting);
+				Debug.LogWarning("[MatchManager] 試合音声の準備待ちがタイムアウトしました。");
+				SoundSystem.SoundManager.ReportBgmDebug(null, "試合音声準備待ちタイムアウト", SoundSystem.SoundManager.EBgmDebugCategory.Waiting);
 			}
 			else
 			{
-				SoundSystem.SoundManager.ReportBgmDebug(null, "試合BGM準備待ち終了", SoundSystem.SoundManager.EBgmDebugCategory.Waiting);
+				SoundSystem.SoundManager.ReportBgmDebug(null, "試合音声準備待ち終了", SoundSystem.SoundManager.EBgmDebugCategory.Waiting);
 			}
 		}
 
