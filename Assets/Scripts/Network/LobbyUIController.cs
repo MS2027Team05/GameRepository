@@ -26,6 +26,7 @@ public class LobbyUIController : MonoBehaviour
 	[SerializeField] private GameObject m_PlayerControlPanel;
 	[SerializeField] private GameObject m_DebugPanel;
 	[SerializeField] private GameObject m_LoadingPanel;
+	[SerializeField] private MatchLoadingOverlayController m_LoadingOverlay;
 	[SerializeField] private GameObject m_DisconnectNoticePanel;
 
 	[Header("キャラクリ用3D表示・台座オブジェクト参照")]
@@ -76,6 +77,13 @@ public class LobbyUIController : MonoBehaviour
 		if (m_TeamSelectPanel == null)
 		{
 			m_TeamSelectPanel = FindFirstObjectByType<LobbyTeamSelectPanelController>();
+		}
+
+		if (m_LoadingOverlay == null)
+		{
+			m_LoadingOverlay = MatchLoadingOverlayController.Instance != null
+				? MatchLoadingOverlayController.Instance
+				: FindFirstObjectByType<MatchLoadingOverlayController>(FindObjectsInactive.Include);
 		}
 
 		if (m_AppearancePickerUI != null)
@@ -156,6 +164,10 @@ public class LobbyUIController : MonoBehaviour
 
 		// 2. ロード中パネル・切断通知パネル: 初期状態では非表示
 		SetPanelActive(m_LoadingPanel, false);
+		if (m_LoadingOverlay != null && (m_LobbyManager == null || !m_LobbyManager.IsGameStarting))
+		{
+			m_LoadingOverlay.HideImmediate();
+		}
 		SetPanelActive(m_DisconnectNoticePanel, false);
 
 		// 3. プレイヤー操作・キャラクリ3D・デバッグの表示制御
@@ -375,7 +387,28 @@ public class LobbyUIController : MonoBehaviour
 			m_CharacterDisplayRoot.SetActive(false);
 		}
 
-		SetPanelActive(m_LoadingPanel, true);
+		MatchLoadingOverlayController overlay = ResolveLoadingOverlay();
+		if (overlay != null)
+		{
+			SetPanelActive(m_LoadingPanel, false);
+			overlay.BeginSceneTransitionLoading();
+		}
+		else
+		{
+			SetPanelActive(m_LoadingPanel, true);
+		}
+	}
+
+	private MatchLoadingOverlayController ResolveLoadingOverlay()
+	{
+		if (m_LoadingOverlay == null)
+		{
+			m_LoadingOverlay = MatchLoadingOverlayController.Instance != null
+				? MatchLoadingOverlayController.Instance
+				: FindFirstObjectByType<MatchLoadingOverlayController>(FindObjectsInactive.Include);
+		}
+
+		return m_LoadingOverlay;
 	}
 
 	private void ShowDisconnectNoticePanel()
@@ -394,6 +427,7 @@ public class LobbyUIController : MonoBehaviour
 		SetDebugControlsActive(false);
 
 		SetPanelActive(m_LoadingPanel, false);
+		MatchLoadingOverlayController.Instance?.HideImmediate();
 
 		if (m_CharacterDisplayRoot != null)
 		{

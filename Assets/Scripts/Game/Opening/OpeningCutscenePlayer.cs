@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Unity.Cinemachine;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// 試合開始時のオープニングカットシーンカメラ再生(プレイヤー画面および観戦画面)を制御します。
@@ -215,6 +216,10 @@ public class OpeningCutscenePlayer : MonoBehaviour
 	[Tooltip("ONにするとローカルプレイヤー配下のHUD用Canvasを非表示にせず維持します")]
 	[SerializeField] private bool m_KeepLocalPlayerHudCanvases;
 
+	[Header("デバッグスキップ設定")]
+	[Tooltip("デバッグビルド時に開幕ムービーをスキップするInputAction(未設定時はSpace/Enter/ゲームパッドSouthまたはSelectでスキップ)")]
+	[SerializeField] private InputActionReference m_DebugSkipAction;
+
 	/// <summary>
 	/// シーン内でオープニングカットシーンを再生中かどうかを取得します。
 	/// </summary>
@@ -244,15 +249,28 @@ public class OpeningCutscenePlayer : MonoBehaviour
 	private bool m_IsPlaying;
 	private bool m_IsWaitingReveal;
 	private bool m_IsFinishingWipe;
+	private InputAction m_RuntimeDebugSkipAction;
+	private bool m_DebugSkipActionTriggered;
+	private InGamePauseMenuController m_CachedPauseMenu;
+	private StaffInspectionMenuController m_CachedStaffMenu;
 
 	private void Awake()
 	{
 		IsCutsceneActive = false;
+		m_CachedPauseMenu = FindFirstObjectByType<InGamePauseMenuController>(FindObjectsInactive.Include);
+		m_CachedStaffMenu = FindFirstObjectByType<StaffInspectionMenuController>(FindObjectsInactive.Include);
 		PlayerController.OnAnyPlayerNetworkSpawned += HandleAnyPlayerNetworkSpawned;
+	}
+
+	private void OnEnable()
+	{
+		BindDebugSkipAction();
 	}
 
 	private void OnDisable()
 	{
+		UnbindDebugSkipAction();
+
 		if (m_IsPlaying)
 		{
 			Stop();
@@ -261,10 +279,19 @@ public class OpeningCutscenePlayer : MonoBehaviour
 
 	private void OnDestroy()
 	{
+		DisposeDebugSkipAction();
 		PlayerController.OnAnyPlayerNetworkSpawned -= HandleAnyPlayerNetworkSpawned;
 		if (m_IsPlaying)
 		{
 			Stop();
+		}
+	}
+
+	private void Update()
+	{
+		if (ShouldProcessDebugSkip() && ConsumeDebugSkipInput())
+		{
+			ExecuteDebugSkip();
 		}
 	}
 
@@ -789,5 +816,115 @@ public class OpeningCutscenePlayer : MonoBehaviour
 		RestoreCameras();
 		RestoreHudCanvases();
 		callback?.Invoke();
+	}
+
+	private void BindDebugSkipAction()
+	{
+		if (!Debug.isDebugBuild || m_DebugSkipAction == null || m_DebugSkipAction.action == null)
+		{
+			return;
+		}
+
+		if (m_RuntimeDebugSkipAction == null)
+		{
+			m_RuntimeDebugSkipAction = m_DebugSkipAction.action.Clone();
+		}
+
+		m_RuntimeDebugSkipAction.performed -= HandleDebugSkipActionPerformed;
+		m_RuntimeDebugSkipAction.performed += HandleDebugSkipActionPerformed;
+		m_RuntimeDebugSkipAction.Enable();
+	}
+
+	private void UnbindDebugSkipAction()
+	{
+		if (m_RuntimeDebugSkipAction == null)
+		{
+			return;
+		}
+
+		m_RuntimeDebugSkipAction.performed -= HandleDebugSkipActionPerformed;
+		m_RuntimeDebugSkipAction.Disable();
+		m_DebugSkipActionTriggered = false;
+	}
+
+	private void DisposeDebugSkipAction()
+	{
+		UnbindDebugSkipAction();
+		if (m_RuntimeDebugSkipAction != null)
+		{
+			m_RuntimeDebugSkipAction.Dispose();
+			m_RuntimeDebugSkipAction = null;
+		}
+	}
+
+	private void HandleDebugSkipActionPerformed(InputAction.CallbackContext context)
+	{
+		if (m_IsPlaying)
+		{
+			m_DebugSkipActionTriggered = true;
+		}
+	}
+
+	private bool ShouldProcessDebugSkip()
+	{
+		if (!Debug.isDebugBuild || !m_IsPlaying || m_IsFinishingWipe)
+		{
+			m_DebugSkipActionTriggered = false;
+			return false;
+		}
+
+		if ((m_CachedPauseMenu != null && m_CachedPauseMenu.IsMenuOpen) ||
+			(m_CachedStaffMenu != null && m_CachedStaffMenu.IsMenuOpen))
+		{
+			m_DebugSkipActionTriggered = false;
+			return false;
+		}
+
+		if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !NetworkManager.Singleton.IsServer)
+		{
+			m_DebugSkipActionTriggered = false;
+			return false;
+		}
+
+		return true;
+	}
+
+	private bool ConsumeDebugSkipInput()
+	{
+		if (m_RuntimeDebugSkipAction != null)
+		{
+			if (!m_DebugSkipActionTriggered)
+			{
+				return false;
+			}
+
+			m_DebugSkipActionTriggered = false;
+			return true;
+		}
+
+		bool keyboardPressed = Keyboard.current != null &&
+			(Keyboard.current.spaceKey.wasPressedThisFrame ||
+			Keyboard.current.enterKey.wasPressedThisFrame ||
+			Keyboard.current.numpadEnterKey.wasPressedThisFrame);
+
+		bool gamepadPressed = Gamepad.current != null &&
+			(Gamepad.current.buttonSouth.wasPressedThisFrame ||
+			Gamepad.current.selectButton.wasPressedThisFrame);
+
+		return keyboardPressed || gamepadPressed;
+	}
+
+	private void ExecuteDebugSkip()
+	{
+		if (MatchManager.Instance != null && MatchManager.Instance.IsSpawned)
+		{
+			if (MatchManager.Instance.MatchState == MatchManager.EMatchState.OpeningCutscene)
+			{
+				MatchManager.Instance.SkipOpeningCutscene();
+			}
+			return;
+		}
+
+		CompletePlayback();
 	}
 }

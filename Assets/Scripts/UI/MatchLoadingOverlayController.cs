@@ -2,9 +2,10 @@
 using DG.Tweening;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
-/// GameScene遷移直後から全端末の準備完了までローディング表示と暗転を維持し、
+/// LobbySceneからGameSceneへのシーン遷移中およびGameSceneでの準備完了待機中に共通のローディング表示と暗転を維持し、
 /// カットシーン開始時のワイプ解除およびカット間の短いワイプ演出を統括します。
 /// </summary>
 public class MatchLoadingOverlayController : MonoBehaviour
@@ -16,6 +17,7 @@ public class MatchLoadingOverlayController : MonoBehaviour
 		[SerializeField] private SceneTransitionEffect m_TransitionEffect;
 		[SerializeField] private CanvasGroup m_LoadingContentGroup;
 		[SerializeField] private GameObject m_LoadingContentRoot;
+		[SerializeField] private LoadingOverlayVisualController m_VisualController;
 
 		public Canvas Canvas => m_Canvas;
 		public SceneTransitionEffect TransitionEffect => m_TransitionEffect;
@@ -32,7 +34,10 @@ public class MatchLoadingOverlayController : MonoBehaviour
 			}
 		}
 
-		public void ShowLoadingImmediate()
+		public void ShowLoadingImmediate(
+			LoadingOverlayVisualController.ELoadingMessageMode mode,
+			float progress,
+			bool immediateProgress)
 		{
 			if (m_Canvas != null)
 			{
@@ -54,9 +59,27 @@ public class MatchLoadingOverlayController : MonoBehaviour
 				m_LoadingContentGroup.DOKill();
 				m_LoadingContentGroup.alpha = 1f;
 			}
+
+			EnsureVisualController();
+			m_VisualController?.SetDisplayState(mode, progress, immediateProgress);
 		}
 
-		public void HideAllImmediate()
+		public void SetVisualState(
+			LoadingOverlayVisualController.ELoadingMessageMode mode,
+			float progress,
+			bool immediateProgress)
+		{
+			EnsureVisualController();
+			m_VisualController?.SetDisplayState(mode, progress, immediateProgress);
+		}
+
+		public void SetTargetProgress(float progress)
+		{
+			EnsureVisualController();
+			m_VisualController?.SetTargetProgress(progress);
+		}
+
+		public void HideLoadingContentImmediate()
 		{
 			if (m_LoadingContentGroup != null)
 			{
@@ -65,6 +88,11 @@ public class MatchLoadingOverlayController : MonoBehaviour
 			}
 
 			DisableLoadingContentRootSafely();
+		}
+
+		public void HideAllImmediate()
+		{
+			HideLoadingContentImmediate();
 
 			if (m_TransitionEffect != null)
 			{
@@ -85,6 +113,19 @@ public class MatchLoadingOverlayController : MonoBehaviour
 			return null;
 		}
 
+		private void EnsureVisualController()
+		{
+			if (m_VisualController != null)
+			{
+				return;
+			}
+
+			if (m_LoadingContentRoot != null)
+			{
+				m_VisualController = m_LoadingContentRoot.GetComponentInChildren<LoadingOverlayVisualController>(true);
+			}
+		}
+
 		private void DisableLoadingContentRootSafely()
 		{
 			if (m_LoadingContentRoot == null)
@@ -94,7 +135,7 @@ public class MatchLoadingOverlayController : MonoBehaviour
 
 			if (m_Canvas != null && m_LoadingContentRoot == m_Canvas.gameObject)
 			{
-				Debug.LogWarning("[MatchLoadingOverlayController] m_LoadingContentRootにCanvas本体が設定されているため、Canvasの非アクティブ化をスキップしました。LoadText等の子要素を指定してください。");
+				Debug.LogWarning("[MatchLoadingOverlayController] m_LoadingContentRootにCanvas本体が設定されているため、Canvasの非アクティブ化をスキップしました。LoadingContent等の子要素を指定してください。");
 				return;
 			}
 
@@ -104,6 +145,7 @@ public class MatchLoadingOverlayController : MonoBehaviour
 
 	private const float m_DefaultLoadingTextFadeDuration = 0.25f;
 	private const float m_DefaultShortWipeDuration = 0.25f;
+	private static readonly string[] m_FallbackNonMatchSceneNames = { "TitleScene", "LobbyScene", "ResultScene" };
 
 	[Header("Display 1 (メイン画面) オーバーレイ")]
 	[SerializeField] private DisplayOverlaySlot m_PrimaryOverlay;
@@ -112,7 +154,7 @@ public class MatchLoadingOverlayController : MonoBehaviour
 	[SerializeField] private DisplayOverlaySlot m_SecondaryOverlay;
 
 	[Header("演出時間設定")]
-	[Tooltip("Loadingテキストを消すフェード時間(秒、0以下で既定値0.25秒)")]
+	[Tooltip("Loading表示を消すフェード時間(秒、0以下で既定値0.25秒)")]
 	[SerializeField] private float m_LoadingTextFadeDuration;
 
 	[Tooltip("ローディング解除時のワイプ開き時間(秒、0以下でBGのSceneTransitionEffectのDurationを使用)")]
@@ -120,6 +162,10 @@ public class MatchLoadingOverlayController : MonoBehaviour
 
 	[Tooltip("カット間・終了時の短いワイプに使う片道時間(秒、0以下で既定値0.25秒)")]
 	[SerializeField] private float m_ShortWipeDuration;
+
+	[Header("非試合シーン判定設定")]
+	[Tooltip("ローディング自動非表示対象となるメニュー/リザルト系シーン名(未設定時はTitleScene/LobbyScene/ResultScene)")]
+	[SerializeField] private string[] m_NonMatchSceneNames;
 
 	public static MatchLoadingOverlayController Instance { get; private set; }
 
@@ -131,8 +177,13 @@ public class MatchLoadingOverlayController : MonoBehaviour
 	private bool m_IsLoadingVisible;
 	private bool m_IsTransitionRunning;
 	private bool m_IsScreenCoveredForRestart;
+	private bool m_IsSceneTransitionLoading;
+	private bool m_HasCompletedLocalSceneLoad;
 	private float m_PendingRestartWipeInDuration;
-	private bool m_HasSubscribedMatchManager;
+	private MatchManager m_SubscribedMatchManager;
+	private NetworkSceneManager m_SubscribedNetworkSceneManager;
+	private NetworkManager m_SubscribedNetworkManager;
+	private AsyncOperation m_ActiveLoadOperation;
 	private Tween m_RevealSequenceTween;
 
 	private void Awake()
@@ -144,16 +195,29 @@ public class MatchLoadingOverlayController : MonoBehaviour
 		}
 
 		Instance = this;
-		InitializeOverlaysForLoading();
+		SceneManager.sceneLoaded += HandleSceneLoaded;
+
+		if (ShouldStartHiddenInScene(SceneManager.GetActiveScene().name))
+		{
+			HideImmediate();
+		}
+		else
+		{
+			InitializeOverlaysForLoading(
+				LoadingOverlayVisualController.ELoadingMessageMode.WaitingForPlayers,
+				1f,
+				true);
+		}
 	}
 
 	private void Start()
 	{
 		RefreshSecondaryDisplayVisibility();
+		TrySubscribeNetworkEvents();
 		TrySubscribeMatchManager();
 
 		bool isNetworkListening = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
-		if (!isNetworkListening && MatchManager.Instance == null)
+		if (!m_IsSceneTransitionLoading && !isNetworkListening && MatchManager.Instance == null)
 		{
 			HideImmediate();
 		}
@@ -161,19 +225,25 @@ public class MatchLoadingOverlayController : MonoBehaviour
 
 	private void Update()
 	{
-		if (!m_HasSubscribedMatchManager)
+		if (m_SubscribedNetworkSceneManager == null || m_SubscribedNetworkManager == null)
+		{
+			TrySubscribeNetworkEvents();
+		}
+
+		if (MatchManager.Instance != m_SubscribedMatchManager)
 		{
 			TrySubscribeMatchManager();
 		}
+
+		UpdateSceneLoadProgress();
 	}
 
 	private void OnDestroy()
 	{
 		m_RevealSequenceTween?.Kill();
-		if (MatchManager.Instance != null && m_HasSubscribedMatchManager)
-		{
-			MatchManager.Instance.MatchStateChanged -= HandleMatchStateChanged;
-		}
+		SceneManager.sceneLoaded -= HandleSceneLoaded;
+		UnsubscribeNetworkEvents();
+		UnsubscribeMatchManager();
 
 		if (Instance == this)
 		{
@@ -182,20 +252,65 @@ public class MatchLoadingOverlayController : MonoBehaviour
 	}
 
 	/// <summary>
-	/// 待機中のローディング幕を表示状態へ戻します。
+	/// ロビー等からGameSceneへのシーン遷移ロード開始時に呼び出し、シーンを跨いで共通ローディング表示を維持します。
+	/// </summary>
+	public void BeginSceneTransitionLoading()
+	{
+		if (m_IsSceneTransitionLoading)
+		{
+			return;
+		}
+
+		if (transform.parent != null)
+		{
+			transform.SetParent(null, true);
+		}
+		DontDestroyOnLoad(gameObject);
+
+		m_RevealSequenceTween?.Kill();
+		m_IsTransitionRunning = false;
+		m_IsScreenCoveredForRestart = false;
+		m_IsSceneTransitionLoading = true;
+		m_HasCompletedLocalSceneLoad = false;
+		m_IsLoadingVisible = true;
+
+		TrySubscribeNetworkEvents();
+
+		if (m_ActiveLoadOperation != null && m_ActiveLoadOperation.isDone)
+		{
+			m_HasCompletedLocalSceneLoad = true;
+			ShowOverlays(
+				LoadingOverlayVisualController.ELoadingMessageMode.WaitingForPlayers,
+				1f,
+				true);
+		}
+		else
+		{
+			float initialProgress = ResolveOperationProgress(m_ActiveLoadOperation);
+			ShowOverlays(
+				LoadingOverlayVisualController.ELoadingMessageMode.Loading,
+				initialProgress,
+				true);
+		}
+	}
+
+	/// <summary>
+	/// 待機中のローディング幕を表示状態へ戻します(他プレイヤー待機状態・進捗100%)。
 	/// </summary>
 	public void ShowLoadingImmediate()
 	{
 		m_RevealSequenceTween?.Kill();
 		m_IsTransitionRunning = false;
 		m_IsScreenCoveredForRestart = false;
+		m_IsSceneTransitionLoading = false;
+		m_HasCompletedLocalSceneLoad = false;
+		m_ActiveLoadOperation = null;
 		m_IsLoadingVisible = true;
-		m_PrimaryOverlay?.ShowLoadingImmediate();
-		RefreshSecondaryDisplayVisibility();
-		if (IsSecondaryOverlayAvailable())
-		{
-			m_SecondaryOverlay.ShowLoadingImmediate();
-		}
+
+		ShowOverlays(
+			LoadingOverlayVisualController.ELoadingMessageMode.WaitingForPlayers,
+			1f,
+			true);
 	}
 
 	/// <summary>
@@ -206,6 +321,9 @@ public class MatchLoadingOverlayController : MonoBehaviour
 		m_RevealSequenceTween?.Kill();
 		m_IsTransitionRunning = false;
 		m_IsScreenCoveredForRestart = false;
+		m_IsSceneTransitionLoading = false;
+		m_HasCompletedLocalSceneLoad = false;
+		m_ActiveLoadOperation = null;
 		m_IsLoadingVisible = false;
 		m_PrimaryOverlay?.HideAllImmediate();
 		m_SecondaryOverlay?.HideAllImmediate();
@@ -219,6 +337,9 @@ public class MatchLoadingOverlayController : MonoBehaviour
 		m_RevealSequenceTween?.Kill();
 		m_IsLoadingVisible = false;
 		m_IsScreenCoveredForRestart = false;
+		m_IsSceneTransitionLoading = false;
+		m_HasCompletedLocalSceneLoad = false;
+		m_ActiveLoadOperation = null;
 		m_IsTransitionRunning = true;
 
 		float fadeDuration = m_LoadingTextFadeDuration > 0.01f
@@ -275,6 +396,8 @@ public class MatchLoadingOverlayController : MonoBehaviour
 		m_IsTransitionRunning = true;
 		m_IsScreenCoveredForRestart = waitUntilMatchRestart;
 		m_PendingRestartWipeInDuration = halfDuration;
+		m_PrimaryOverlay?.HideLoadingContentImmediate();
+		m_SecondaryOverlay?.HideLoadingContentImmediate();
 
 		if (m_PrimaryOverlay == null || m_PrimaryOverlay.TransitionEffect == null)
 		{
@@ -307,6 +430,8 @@ public class MatchLoadingOverlayController : MonoBehaviour
 		m_IsLoadingVisible = false;
 		m_IsScreenCoveredForRestart = false;
 		m_IsTransitionRunning = true;
+		m_PrimaryOverlay?.HideLoadingContentImmediate();
+		m_SecondaryOverlay?.HideLoadingContentImmediate();
 
 		if (m_PrimaryOverlay == null || m_PrimaryOverlay.TransitionEffect == null)
 		{
@@ -337,14 +462,26 @@ public class MatchLoadingOverlayController : MonoBehaviour
 		return m_ShortWipeDuration > 0.01f ? m_ShortWipeDuration : m_DefaultShortWipeDuration;
 	}
 
-	private void InitializeOverlaysForLoading()
+	private void InitializeOverlaysForLoading(
+		LoadingOverlayVisualController.ELoadingMessageMode mode,
+		float initialProgress,
+		bool immediateProgress)
 	{
 		m_IsLoadingVisible = true;
 		m_IsTransitionRunning = false;
-		m_PrimaryOverlay?.ShowLoadingImmediate();
-		if (m_SecondaryOverlay != null)
+		ShowOverlays(mode, initialProgress, immediateProgress);
+	}
+
+	private void ShowOverlays(
+		LoadingOverlayVisualController.ELoadingMessageMode mode,
+		float progress,
+		bool immediateProgress)
+	{
+		m_PrimaryOverlay?.ShowLoadingImmediate(mode, progress, immediateProgress);
+		RefreshSecondaryDisplayVisibility();
+		if (IsSecondaryOverlayAvailable())
 		{
-			m_SecondaryOverlay.ShowLoadingImmediate();
+			m_SecondaryOverlay.ShowLoadingImmediate(mode, progress, immediateProgress);
 		}
 	}
 
@@ -396,6 +533,207 @@ public class MatchLoadingOverlayController : MonoBehaviour
 		}
 	}
 
+	private void UpdateSceneLoadProgress()
+	{
+		if (!m_IsSceneTransitionLoading || m_HasCompletedLocalSceneLoad || m_ActiveLoadOperation == null)
+		{
+			return;
+		}
+
+		if (m_ActiveLoadOperation.isDone)
+		{
+			CompleteLocalSceneLoadPhase();
+			return;
+		}
+
+		float normalizedProgress = ResolveOperationProgress(m_ActiveLoadOperation);
+		m_PrimaryOverlay?.SetTargetProgress(normalizedProgress);
+		if (IsSecondaryOverlayAvailable())
+		{
+			m_SecondaryOverlay.SetTargetProgress(normalizedProgress);
+		}
+	}
+
+	private static float ResolveOperationProgress(AsyncOperation operation)
+	{
+		if (operation == null)
+		{
+			return 0f;
+		}
+
+		return operation.isDone ? 1f : Mathf.Clamp01(operation.progress / 0.9f);
+	}
+
+	private void CompleteLocalSceneLoadPhase()
+	{
+		if (m_HasCompletedLocalSceneLoad)
+		{
+			return;
+		}
+
+		m_HasCompletedLocalSceneLoad = true;
+		m_ActiveLoadOperation = null;
+
+		m_PrimaryOverlay?.SetVisualState(
+			LoadingOverlayVisualController.ELoadingMessageMode.WaitingForPlayers,
+			1f,
+			true);
+		if (IsSecondaryOverlayAvailable())
+		{
+			m_SecondaryOverlay.SetVisualState(
+				LoadingOverlayVisualController.ELoadingMessageMode.WaitingForPlayers,
+				1f,
+				true);
+		}
+	}
+
+	private void TrySubscribeNetworkEvents()
+	{
+		NetworkManager nm = NetworkManager.Singleton;
+		if (nm == null)
+		{
+			return;
+		}
+
+		if (m_SubscribedNetworkManager != nm)
+		{
+			if (m_SubscribedNetworkManager != null)
+			{
+				m_SubscribedNetworkManager.OnClientDisconnectCallback -= HandleClientDisconnected;
+			}
+			m_SubscribedNetworkManager = nm;
+			m_SubscribedNetworkManager.OnClientDisconnectCallback += HandleClientDisconnected;
+		}
+
+		NetworkSceneManager sceneManager = nm.SceneManager;
+		if (sceneManager != null && m_SubscribedNetworkSceneManager != sceneManager)
+		{
+			if (m_SubscribedNetworkSceneManager != null)
+			{
+				m_SubscribedNetworkSceneManager.OnSceneEvent -= HandleNetworkSceneEvent;
+			}
+			m_SubscribedNetworkSceneManager = sceneManager;
+			m_SubscribedNetworkSceneManager.OnSceneEvent += HandleNetworkSceneEvent;
+		}
+	}
+
+	private void UnsubscribeNetworkEvents()
+	{
+		if (m_SubscribedNetworkSceneManager != null)
+		{
+			m_SubscribedNetworkSceneManager.OnSceneEvent -= HandleNetworkSceneEvent;
+			m_SubscribedNetworkSceneManager = null;
+		}
+
+		if (m_SubscribedNetworkManager != null)
+		{
+			m_SubscribedNetworkManager.OnClientDisconnectCallback -= HandleClientDisconnected;
+			m_SubscribedNetworkManager = null;
+		}
+	}
+
+	private void HandleNetworkSceneEvent(SceneEvent sceneEvent)
+	{
+		if (sceneEvent == null || NetworkManager.Singleton == null)
+		{
+			return;
+		}
+
+		if (sceneEvent.ClientId != NetworkManager.Singleton.LocalClientId)
+		{
+			return;
+		}
+
+		if (IsNonMatchScene(sceneEvent.SceneName))
+		{
+			return;
+		}
+
+		if (sceneEvent.SceneEventType == SceneEventType.Load)
+		{
+			m_ActiveLoadOperation = sceneEvent.AsyncOperation;
+			return;
+		}
+
+		if (sceneEvent.SceneEventType == SceneEventType.LoadComplete && m_IsSceneTransitionLoading)
+		{
+			CompleteLocalSceneLoadPhase();
+		}
+	}
+
+	private void HandleClientDisconnected(ulong clientId)
+	{
+		if (NetworkManager.Singleton == null || NetworkManager.Singleton.IsServer)
+		{
+			return;
+		}
+
+		if (clientId != NetworkManager.Singleton.LocalClientId && clientId != NetworkManager.ServerClientId)
+		{
+			return;
+		}
+
+		if (m_IsSceneTransitionLoading)
+		{
+			HideImmediate();
+		}
+	}
+
+	private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+	{
+		UnsubscribeMatchManager();
+
+		if (IsNonMatchScene(scene.name))
+		{
+			HideImmediate();
+			return;
+		}
+
+		RefreshSecondaryDisplayVisibility();
+
+		if (m_IsSceneTransitionLoading)
+		{
+			CompleteLocalSceneLoadPhase();
+		}
+		else if (!IsBlockingOverlayActive &&
+			NetworkManager.Singleton != null &&
+			NetworkManager.Singleton.IsListening)
+		{
+			ShowLoadingImmediate();
+		}
+
+		TrySubscribeMatchManager();
+	}
+
+	private bool ShouldStartHiddenInScene(string sceneName)
+	{
+		return IsNonMatchScene(sceneName) ||
+			FindFirstObjectByType<LobbyManager>(FindObjectsInactive.Include) != null;
+	}
+
+	private bool IsNonMatchScene(string sceneName)
+	{
+		if (string.IsNullOrEmpty(sceneName))
+		{
+			return false;
+		}
+
+		string[] targets = (m_NonMatchSceneNames != null && m_NonMatchSceneNames.Length > 0)
+			? m_NonMatchSceneNames
+			: m_FallbackNonMatchSceneNames;
+
+		for (int i = 0; i < targets.Length; i++)
+		{
+			if (!string.IsNullOrEmpty(targets[i]) &&
+				string.Equals(sceneName, targets[i], StringComparison.OrdinalIgnoreCase))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	private void TrySubscribeMatchManager()
 	{
 		if (MatchManager.Instance == null)
@@ -403,11 +741,24 @@ public class MatchLoadingOverlayController : MonoBehaviour
 			return;
 		}
 
-		MatchManager.Instance.MatchStateChanged -= HandleMatchStateChanged;
-		MatchManager.Instance.MatchStateChanged += HandleMatchStateChanged;
-		m_HasSubscribedMatchManager = true;
+		if (m_SubscribedMatchManager == MatchManager.Instance)
+		{
+			return;
+		}
 
-		HandleMatchStateChanged(MatchManager.Instance.MatchState);
+		UnsubscribeMatchManager();
+		m_SubscribedMatchManager = MatchManager.Instance;
+		m_SubscribedMatchManager.MatchStateChanged += HandleMatchStateChanged;
+		HandleMatchStateChanged(m_SubscribedMatchManager.MatchState);
+	}
+
+	private void UnsubscribeMatchManager()
+	{
+		if (m_SubscribedMatchManager != null)
+		{
+			m_SubscribedMatchManager.MatchStateChanged -= HandleMatchStateChanged;
+			m_SubscribedMatchManager = null;
+		}
 	}
 
 	private void HandleMatchStateChanged(MatchManager.EMatchState state)

@@ -67,6 +67,11 @@ public class StaffInspectionMenuController : MonoBehaviour
 	private LobbyManager m_CachedLobbyManager;
 	private bool m_IsStatsPageActive;
 
+	/// <summary>
+	/// スタッフメニューが現在開いているかどうかを取得します。
+	/// </summary>
+	public bool IsMenuOpen => m_MenuRoot != null && m_MenuRoot.activeSelf;
+
 	private void Awake()
 	{
 		SetupButtonListeners();

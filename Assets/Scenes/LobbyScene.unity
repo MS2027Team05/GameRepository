@@ -533,6 +533,74 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 51646776}
   m_CullTransparentMesh: 1
+--- !u!1001 &124249813
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2886359463758680913, guid: c3375a03e008e354998585c871c1a982, type: 3}
+      propertyPath: m_Name
+      value: MatchLoadingOverlay
+      objectReference: {fileID: 0}
+    - target: {fileID: 3221016818673065575, guid: c3375a03e008e354998585c871c1a982, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3221016818673065575, guid: c3375a03e008e354998585c871c1a982, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3221016818673065575, guid: c3375a03e008e354998585c871c1a982, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3221016818673065575, guid: c3375a03e008e354998585c871c1a982, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3221016818673065575, guid: c3375a03e008e354998585c871c1a982, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3221016818673065575, guid: c3375a03e008e354998585c871c1a982, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3221016818673065575, guid: c3375a03e008e354998585c871c1a982, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3221016818673065575, guid: c3375a03e008e354998585c871c1a982, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3221016818673065575, guid: c3375a03e008e354998585c871c1a982, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3221016818673065575, guid: c3375a03e008e354998585c871c1a982, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: c3375a03e008e354998585c871c1a982, type: 3}
+--- !u!114 &124249814 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5116412598037123916, guid: c3375a03e008e354998585c871c1a982, type: 3}
+  m_PrefabInstance: {fileID: 124249813}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 24503e8e3e006ae4caee47611ab4fba8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MatchLoadingOverlayController
 --- !u!1 &124520057
 GameObject:
   m_ObjectHideFlags: 0
@@ -2444,6 +2512,7 @@ MonoBehaviour:
   m_PlayerControlPanel: {fileID: 982748863}
   m_DebugPanel: {fileID: 1915950180}
   m_LoadingPanel: {fileID: 696377418}
+  m_LoadingOverlay: {fileID: 124249814}
   m_DisconnectNoticePanel: {fileID: 1304707252}
   m_CharacterDisplayRoot: {fileID: 563499525}
   m_PlayerNameInput: {fileID: 1778775589}
@@ -11908,3 +11977,4 @@ SceneRoots:
   - {fileID: 320506810}
   - {fileID: 9104687554722071364}
   - {fileID: 835274533}
+  - {fileID: 124249813}
