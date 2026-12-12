@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using UnityEngine;
 
 /// <summary>
 /// 1つのStatic MeshColliderをBallSurface Physicsで利用できるSurfaceとして公開します。
@@ -51,6 +52,10 @@ public sealed class BallSurfaceSource : MonoBehaviour
 
 	private BallSurfaceMeshData m_MeshData;
 
+	// 有効なSurfaceを管理し、完全に内部にある球も探索対象に含めます。
+	private static readonly List<BallSurfaceSource> m_ActiveSources = new List<BallSurfaceSource>();
+	internal static IReadOnlyList<BallSurfaceSource> ActiveSources => m_ActiveSources;
+
 	/// <summary>
 	/// このSurfaceで使用しているMeshColliderを取得します。
 	/// </summary>
@@ -99,6 +104,42 @@ public sealed class BallSurfaceSource : MonoBehaviour
 			GetComponent<MeshCollider>();
 
 		BuildSurfaceData();
+	}
+
+	private void OnEnable()
+	{
+		m_ActiveSources.Add(this);
+	}
+
+	private void OnDisable()
+	{
+		m_ActiveSources.Remove(this);
+	}
+
+	/// <summary>
+	/// Boundsで候補を絞り、World座標の点がMesh内部にあるか判定します。
+	/// 判定不能の場合はfalseを返します。
+	/// </summary>
+	internal bool TryContainsWorldPoint(Vector3 worldPoint, out bool isInside)
+	{
+		isInside = false;
+		if (!IsReady || float.IsNaN(worldPoint.sqrMagnitude) || float.IsInfinity(worldPoint.sqrMagnitude))
+		{
+			return false;
+		}
+
+		if (!m_SurfaceCollider.bounds.Contains(worldPoint))
+		{
+			return true;
+		}
+
+		Vector3 scale = transform.lossyScale;
+		if (scale.x == 0.0f || scale.y == 0.0f || scale.z == 0.0f)
+		{
+			return false;
+		}
+
+		return m_MeshData.TryContainsLocalPoint(transform.InverseTransformPoint(worldPoint), out isInside);
 	}
 
 	/// <summary>
