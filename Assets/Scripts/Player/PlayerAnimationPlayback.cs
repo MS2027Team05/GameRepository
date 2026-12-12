@@ -5,7 +5,7 @@
 /// </summary>
 public sealed class PlayerAnimationPlayback
 {
-	private struct LayerState { public PlayerAnimationState m_State; public bool m_Active; }
+	private struct LayerState { public PlayerAnimationState m_State; public int m_StateHash; public bool m_Active; }
 	private readonly Animator m_Animator;
 	private readonly bool m_Tentacle;
 	private LayerState[] m_States;
@@ -16,7 +16,7 @@ public sealed class PlayerAnimationPlayback
 	{
 		m_Animator = animator; m_Tentacle = tentacle;
 	}
-	public bool Render(int layer, PlayerAnimationState state, PlayerAnimationCatalog catalog, double now, bool force)
+	public bool Render(int layer, PlayerAnimationState state, PlayerAnimationCatalog catalog, double now, bool force, bool hasBall = false)
 	{
 		if (!IsActive || layer < 0) return false;
 		// 非表示モデルはAnimatorが未初期化のため、表示時に一度だけレイヤー情報を取得します。
@@ -28,15 +28,17 @@ public sealed class PlayerAnimationPlayback
 		}
 		if (layer >= m_States.Length) return false;
 		PlayerAnimationDefinition definition = catalog != null ? catalog.Get(state.m_Animation) : null;
-		string path = m_Tentacle ? definition?.TentacleState : definition?.BodyState;
+		string path = null;
+		AnimationClip clip = null;
+		definition?.GetBinding(m_Tentacle, hasBall, out path, out clip);
 		bool enabled = definition != null && !string.IsNullOrEmpty(path);
 		int hash = enabled ? Animator.StringToHash(path) : 0;
 		enabled &= hash != 0 && m_Animator.HasState(layer, hash);
-		bool changed = !m_WasActive || m_States[layer].m_Active != enabled || !m_States[layer].m_State.Equals(state);
+		bool changed = !m_WasActive || m_States[layer].m_Active != enabled || !m_States[layer].m_State.Equals(state) || m_States[layer].m_StateHash != hash;
 		if (layer > 0) m_Animator.SetLayerWeight(layer, enabled ? 1f : 0f);
 		m_States[layer].m_Active = enabled; m_States[layer].m_State = state;
+		m_States[layer].m_StateHash = hash;
 		if (!enabled) return changed;
-		AnimationClip clip = m_Tentacle ? definition.TentacleClip : definition.BodyClip;
 		// プレイヤーと触手で素材の長さが違っても、動作の段階は同じ時間軸で進めます。
 		float duration = definition.Duration;
 		float normalized = duration > 0f ? (float)(state.Elapsed(now) / duration) : 0f;

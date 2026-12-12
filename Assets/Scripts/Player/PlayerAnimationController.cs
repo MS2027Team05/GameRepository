@@ -223,14 +223,15 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		PlayerAnimationState throwState = IsRespawning ? default : State(EPlayerAnimationChannel.Throw).Resolve(m_AnimationCatalog, now);
 		PlayerAnimationState acquisition = IsRespawning ? default : (IsServer && m_ServerPullPoseFrame == Time.frameCount ? m_ServerPullPose : State(EPlayerAnimationChannel.Acquisition)).Resolve(m_AnimationCatalog, now);
 		PlayerAnimationState stun = IsRespawning ? default : State(EPlayerAnimationChannel.Stun);
+		bool hasBall = m_BallCarrier != null && m_BallCarrier.HasBall;
 		foreach (PlayerAnimationPlayback target in m_Playback)
 		{
 			if (!target.IsActive) { target.Evaluate(false); continue; }
 			Animator actor = target.Animator;
-			bool changed = target.Render(0, baseState, m_AnimationCatalog, now, force);
-			changed |= target.Render(actor.GetLayerIndex("Throw Layer"), throwState, m_AnimationCatalog, now, force);
-			changed |= target.Render(actor.GetLayerIndex("Catch Layer"), acquisition, m_AnimationCatalog, now, force);
-			changed |= target.Render(actor.GetLayerIndex("Stun Layer"), stun, m_AnimationCatalog, now, force);
+			bool changed = target.Render(0, baseState, m_AnimationCatalog, now, force, hasBall);
+			changed |= target.Render(actor.GetLayerIndex("Throw Layer"), throwState, m_AnimationCatalog, now, force, hasBall);
+			changed |= target.Render(actor.GetLayerIndex("Catch Layer"), acquisition, m_AnimationCatalog, now, force, hasBall);
+			changed |= target.Render(actor.GetLayerIndex("Stun Layer"), stun, m_AnimationCatalog, now, force, hasBall);
 			target.Evaluate(changed);
 		}
 	}
@@ -249,7 +250,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		foreach (PlayerAnimationPlayback target in m_Playback)
 		{
 			if (!target.IsActive) continue;
-			target.Evaluate(target.Render(target.Animator.GetLayerIndex(layerName), state, m_AnimationCatalog, now, true));
+			target.Evaluate(target.Render(target.Animator.GetLayerIndex(layerName), state, m_AnimationCatalog, now, true, m_BallCarrier != null && m_BallCarrier.HasBall));
 		}
 	}
 

@@ -11,7 +11,7 @@ public sealed partial class PlayerAnimationController
 	{
 		if (!CanControlAnimation || IsRespawning || IsStunPlaying ||
 			Current(EPlayerAnimationChannel.SpecialMove) != EPlayerAnimation.SpecialMovePassive) return;
-		if (m_LandingContact != null && m_LandingContact.AreBothHandsTouching())
+		if (m_LandingContact != null && m_LandingContact.HasLandingContact(m_BallCarrier != null && m_BallCarrier.HasBall))
 			Request(EPlayerAnimationChannel.SpecialMove, EPlayerAnimation.SpecialMoveLanding);
 	}
 }

@@ -51,8 +51,13 @@ public static class PlayerAnimationCatalogSynchronizer
 			string path = prefix + child.state.name;
 			foreach (PlayerAnimationDefinition definition in catalog.Animations)
 			{
-				if (definition == null || path != (tentacle ? definition.TentacleState : definition.BodyState)) continue;
-				AnimationClip clip = tentacle ? definition.TentacleClip : definition.BodyClip;
+				if (definition == null) continue;
+				AnimationClip clip;
+				if (path == (tentacle ? definition.TentacleState : definition.BodyState))
+					clip = tentacle ? definition.TentacleClip : definition.BodyClip;
+				else if (path == (tentacle ? definition.BallTentacleState : definition.BallBodyState))
+					clip = tentacle ? definition.BallTentacleClip : definition.BallBodyClip;
+				else continue;
 				if (child.state.motion != clip) { child.state.motion = clip; changed = true; }
 				break;
 			}

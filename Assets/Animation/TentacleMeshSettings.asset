@@ -73,3 +73,21 @@ MonoBehaviour:
       m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
       m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
+  - m_StatePath: Base Layer.SpecialMoveBallAim
+    m_Mesh: {fileID: -6893521411519031687, guid: 00057f88162f67c4797afd2055ef89ab, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.79946846, y: 1.4247168, z: -0.13244402}
+      m_Extent: {x: 0.85937876, y: 0.6861888, z: 0.7398629}
+    m_NormalizeBlendShapeWeights: 0
+  - m_StatePath: Base Layer.SpecialMoveBallStandby
+    m_Mesh: {fileID: -6893521411519031687, guid: e79a27e2b3192164db82651e20759c88, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.79946846, y: 1.4247168, z: -0.13244402}
+      m_Extent: {x: 0.85937876, y: 0.6861888, z: 0.7398629}
+    m_NormalizeBlendShapeWeights: 1
+  - m_StatePath: Base Layer.SpecialMoveBallJump
+    m_Mesh: {fileID: -6893521411519031687, guid: d10a67823c9cdb845b304f101dd1dab6, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.79946846, y: 1.4247168, z: -0.13244402}
+      m_Extent: {x: 0.85937876, y: 0.6861888, z: 0.7398629}
+    m_NormalizeBlendShapeWeights: 0

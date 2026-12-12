@@ -37,6 +37,7 @@ public partial class PlayerBallCarrier :
 	private PlayerAppearance m_PlayerAppearance;
 	private PlayerNetworkProfile m_PlayerNetworkProfile;
 	private bool m_HasBall;
+	private BallController m_HeldBall;
 	private bool m_IsPassCharging;
 	private float m_PassChargeRatio;
 	private float m_NextPickupRetryTime;
@@ -131,6 +132,7 @@ public partial class PlayerBallCarrier :
 	{
 		m_ServerPullBall = null;
 		m_HasBall = false;
+		m_HeldBall = null;
 		ResetActionState();
 	}
 
@@ -512,8 +514,9 @@ public partial class PlayerBallCarrier :
 	/// 所持していない場合はfalseです。
 	/// </param>
 	public void SetBallState(
-		bool hasBall)
+		bool hasBall, BallController heldBall = null)
 	{
+		m_HeldBall = hasBall ? heldBall : null;
 		if (m_HasBall == hasBall)
 		{
 			return;
@@ -544,6 +547,17 @@ public partial class PlayerBallCarrier :
 
 		m_PlayerController.NotifyBallStateChanged(
 			hasBall);
+	}
+
+	/// <summary>
+	/// 表示中の所持ジョイントを基準に、接地判定用の球を取得します。
+	/// </summary>
+	internal bool TryGetHeldBallSphere(out Vector3 center, out float radius)
+	{
+		center = Vector3.zero;
+		radius = 0f;
+		return m_HasBall && m_HeldBall != null &&
+			m_HeldBall.TryGetHeldSphere(BallHoldPoint, out center, out radius);
 	}
 
 	// =========================================================================

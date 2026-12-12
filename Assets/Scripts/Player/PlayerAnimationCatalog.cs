@@ -24,6 +24,11 @@ public sealed class PlayerAnimationDefinition
 	[SerializeField] private AnimationClip m_BodyClip;
 	[SerializeField] private string m_TentacleState;
 	[SerializeField] private AnimationClip m_TentacleClip;
+	[Header("ボール所持時の差し替え(未設定なら共通)")]
+	[SerializeField] private string m_BallBodyState;
+	[SerializeField] private AnimationClip m_BallBodyClip;
+	[SerializeField] private string m_BallTentacleState;
+	[SerializeField] private AnimationClip m_BallTentacleClip;
 	[SerializeField] private bool m_Loop;
 	[Min(0f)][SerializeField] private float m_BlendDuration;
 	[SerializeField] private EPlayerAnimationCompletion m_Completion;
@@ -35,6 +40,10 @@ public sealed class PlayerAnimationDefinition
 	public string TentacleState => m_TentacleState;
 	public AnimationClip BodyClip => m_BodyClip;
 	public AnimationClip TentacleClip => m_TentacleClip;
+	public string BallBodyState => m_BallBodyState;
+	public AnimationClip BallBodyClip => m_BallBodyClip;
+	public string BallTentacleState => m_BallTentacleState;
+	public AnimationClip BallTentacleClip => m_BallTentacleClip;
 	public float Duration => m_BodyClip != null ? m_BodyClip.length : 0f;
 	public bool Loop => m_Loop;
 	public float BlendDuration => m_BlendDuration;
@@ -42,6 +51,18 @@ public sealed class PlayerAnimationDefinition
 	public EPlayerAnimation NextAnimation => m_NextAnimation;
 	public int NotifyFrame => m_NotifyFrame;
 	public float NotifyDelay => m_BodyClip != null && m_BodyClip.frameRate > 0f ? m_NotifyFrame / m_BodyClip.frameRate : 0f;
+
+	public void GetBinding(bool tentacle, bool hasBall, out string statePath, out AnimationClip clip)
+	{
+		statePath = tentacle ? m_TentacleState : m_BodyState;
+		clip = tentacle ? m_TentacleClip : m_BodyClip;
+		if (!hasBall) return;
+		string ballState = tentacle ? m_BallTentacleState : m_BallBodyState;
+		AnimationClip ballClip = tentacle ? m_BallTentacleClip : m_BallBodyClip;
+		if (string.IsNullOrEmpty(ballState) || ballClip == null) return;
+		statePath = ballState;
+		clip = ballClip;
+	}
 }
 
 [CreateAssetMenu(menuName = "Game/Player Animation Catalog")]

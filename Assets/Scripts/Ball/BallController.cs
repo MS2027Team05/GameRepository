@@ -1105,6 +1105,23 @@ public partial class BallController : NetworkBehaviour
 	internal Vector3 InitialRespawnPosition => m_InitialPosition;
 
 	/// <summary>
+	/// 物理本体の更新順序に依存せず、所持ジョイント上の球中心と半径を計算します。
+	/// 描画の装着時と同様に、ジョイントのScaleでは球の大きさを変更しません。
+	/// </summary>
+	internal bool TryGetHeldSphere(Transform holdPoint, out Vector3 center, out float radius)
+	{
+		center = Vector3.zero;
+		radius = 0f;
+		if (holdPoint == null || !(m_PhysicsCollider is SphereCollider sphere)) return false;
+		Vector3 scale = sphere.transform.lossyScale;
+		radius = sphere.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+		Vector3 offset = Quaternion.Inverse(transform.rotation) * (sphere.transform.TransformPoint(sphere.center) - transform.position);
+		center = holdPoint.position + holdPoint.rotation * offset;
+		return radius > 0f && !float.IsNaN(radius) && !float.IsInfinity(radius) &&
+			!float.IsNaN(center.sqrMagnitude) && !float.IsInfinity(center.sqrMagnitude);
+	}
+
+	/// <summary>
 	/// 初期回転で復帰する際の球中心OffsetとWorld半径を取得します。
 	/// Colliderの無効化中もboundsに依存せず計算します。
 	/// </summary>
@@ -1390,7 +1407,7 @@ public partial class BallController : NetworkBehaviour
 			return;
 		}
 
-		holder.SetBallState(true);
+		holder.SetBallState(true, this);
 		m_HoldAttachment.Attach(holder.BallHoldPoint);
 	}
 
