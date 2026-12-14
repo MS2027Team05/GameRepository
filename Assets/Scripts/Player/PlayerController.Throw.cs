@@ -1,7 +1,7 @@
 ﻿using UnityEngine;
 
 /// <summary>
-/// ボタン解放時の照準を保持し、投球モーションの手離れ通知で発射を要求します。
+/// ボタン解放時の照準を保持し、通常投球の予約と手離れ通知をつなぎます。
 /// </summary>
 public partial class PlayerController
 {
@@ -11,6 +11,7 @@ public partial class PlayerController
 		public Vector3 m_TargetPoint;
 		public bool m_UseTargetPoint;
 		public GameObject m_HomingTarget;
+		public bool m_IsScheduled;
 	}
 
 	private PendingBallThrow m_PendingBallThrow;
@@ -46,6 +47,11 @@ public partial class PlayerController
 			CancelPendingBallThrow();
 			Debug.LogWarning("投球アニメーションのクリップ・手離れ位置・専用レイヤーを確認してください。", this);
 		}
+		else if (homingTarget == null && m_BallCarrier is PlayerBallCarrier carrier)
+		{
+			m_PendingBallThrow.m_IsScheduled = carrier.TryScheduleThrow(
+				request.m_Direction, request.m_UseTargetPoint, request.m_TargetPoint);
+		}
 	}
 
 	private void UpdatePendingBallThrow()
@@ -75,7 +81,12 @@ public partial class PlayerController
 		// 発射による所持状態変更の通知より先に予約を解除し、重複発射を防ぎます。
 		m_HasPendingBallThrow = false;
 		m_PendingBallThrow = default;
-		if (request.m_HomingTarget != null)
+		if (request.m_IsScheduled)
+		{
+			// 予約済みの投球はHostが射出するので、ここでは再取得だけを抑制します。
+			(m_BallCarrier as PlayerBallCarrier)?.SuppressPickupAfterThrow();
+		}
+		else if (request.m_HomingTarget != null)
 		{
 			m_BallCarrier.ShootHoming(request.m_HomingTarget, ELockOnTargetType.AllyPlayer);
 		}
@@ -92,6 +103,10 @@ public partial class PlayerController
 
 	private void CancelPendingBallThrow()
 	{
+		if (m_PendingBallThrow.m_IsScheduled && m_BallCarrier is PlayerBallCarrier carrier)
+		{
+			carrier.CancelScheduledThrow();
+		}
 		m_HasPendingBallThrow = false;
 		m_PendingBallThrow = default;
 		m_ThrowFacingRotation = null;

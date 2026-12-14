@@ -139,6 +139,7 @@ public partial class PlayerBallCarrier :
 	/// </summary>
 	public void ResetActionState()
 	{
+		m_ScheduledThrow = default;
 		CancelAcquisition();
 		m_IsPassCharging = false;
 		m_PassChargeRatio = 0.0f;
@@ -328,14 +329,8 @@ public partial class PlayerBallCarrier :
 			return;
 		}
 
-		m_LocalPickupSuppressUntil =
-			Time.time +
-			m_LocalPickupSuppressDuration;
-
-		RequestShootServerRpc(
-			direction.normalized,
-			false,
-			Vector3.zero);
+		SuppressPickupAfterThrow();
+		RequestShootServerRpc(direction.normalized, false, Vector3.zero, -1d);
 	}
 
 	/// <summary>
@@ -350,18 +345,15 @@ public partial class PlayerBallCarrier :
 			return;
 		}
 
-		m_LocalPickupSuppressUntil =
-			Time.time +
-			m_LocalPickupSuppressDuration;
-
-		RequestShootServerRpc(fallbackDirection.normalized, true, targetPoint);
+		SuppressPickupAfterThrow();
+		RequestShootServerRpc(fallbackDirection.normalized, true, targetPoint, -1d);
 	}
 
 	/// <summary>
 	/// Hostで所持権を確認し、通常シュートの方向または照準座標を処理します。
 	/// </summary>
 	[ServerRpc]
-	private void RequestShootServerRpc(Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint)
+	private void RequestShootServerRpc(Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint, double startedAt)
 	{
 		float directionSquared = shootDirection.sqrMagnitude;
 		if (directionSquared <= 0.000001f || float.IsNaN(directionSquared) || float.IsInfinity(directionSquared) ||
@@ -382,6 +374,17 @@ public partial class PlayerBallCarrier :
 			return;
 		}
 
+		if (startedAt >= 0d)
+		{
+			ScheduleThrowServer(ballController, shootDirection, useTargetPoint, targetPoint, startedAt);
+			return;
+		}
+
+		ShootServer(ballController, shootDirection, useTargetPoint, targetPoint);
+	}
+
+	private static void ShootServer(BallController ballController, Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint)
+	{
 		bool succeeded = useTargetPoint
 			? ballController.TryShootAt(targetPoint, shootDirection)
 			: ballController.TryShoot(shootDirection);
@@ -523,6 +526,8 @@ public partial class PlayerBallCarrier :
 
 		if (!hasBall)
 		{
+			// 同じボールを取り直しても以前の投球予約を実行しません。
+			m_ScheduledThrow = default;
 			CancelPassCharge();
 			if (IsOwner && m_AcquisitionAnimation != null &&
 				(m_AcquisitionAnimation.AcquisitionPhase == EBallAcquisitionPhase.LiftUp ||
