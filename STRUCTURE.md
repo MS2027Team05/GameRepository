@@ -120,6 +120,8 @@ GameRepository/
 │   │   │   ├── LobbyTeamSelectPanelController.cs # 途中参加・未所属時・席替え用チーム/観戦選択UI制御
 │   │   │   ├── LobbyUIController.cs         # ロビーUI表示・ロール別パネル制御
 │   │   │   ├── LobbyAppearancePickerUI.cs   # ロビー内キャラ・カラー選択UI制御
+│   │   │   ├── LobbyCameraController.cs     # ロビー通常全体視点⇔キャラクリ用アップ視点の遷移制御
+│   │   │   ├── LobbyPlayerNameOverlayUI.cs  # ロビー最大4名の2Dネームプレート表示・座標追従制御
 │   │   │   ├── LobbyCharacterDisplayManager.cs # ロビー内3Dモデル表示・台座同期
 │   │   │   ├── LobbyPlayerDisplay.cs        # 表示特化キャラクター外見・頭上ネーム・リプレイアニメ制御
 │   │   │   ├── LobbyPlayerData.cs           # ロビー参加プレイヤー同期データ構造体
@@ -170,6 +172,7 @@ GameRepository/
 │   │       ├── GameSceneUIManager.cs        # [EntryPoint] ローカルPlayerへのHUD接続および観戦/リプレイ/カットシーン別表示制御
 │   │       ├── UIInputReceiver.cs           # UI系統入力検知・InputAction分離
 │   │       ├── UIFocusGlowOutline.cs        # 汎用UIフォーカス発光枠線制御
+│   │       ├── UIFocusGlowOutlineMeshEffect.cs # 単色発光枠線用メッシュ拡張・UV供給エフェクト
 │   │       ├── PlayerResourceGaugeUI.cs     # リソースゲージ表示更新
 │   │       ├── PlayerActionHelpUI.cs        # 入力デバイス(マウス/PAD)連動の右下操作補助UI制御
 │   │       ├── PlayerWorldTargetUI.cs       # ボール・ゴール・味方プレイヤーの画面上補助マーカーUI制御

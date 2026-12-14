@@ -9,6 +9,16 @@ using UnityEngine;
 /// </summary>
 public class LobbyCharacterDisplayManager : MonoBehaviour
 {
+	public struct SlotDisplayInfo
+	{
+		public bool IsOccupied;
+		public ETeamType Team;
+		public int SlotIndex;
+		public LobbyPlayerData PlayerData;
+		public Vector3 WorldPosition;
+		public Transform CustomizeCameraAnchor;
+	}
+
 	[Serializable]
 	public class PedestalSlot
 	{
@@ -22,6 +32,10 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 		[Tooltip("台座Transformからの回転オフセット(例: Y180 で手前のカメラに向ける)")]
 		[SerializeField] private Vector3 m_RotationOffset;
 
+		[Header("キャラクリカメラ設定(任意)")]
+		[Tooltip("この台座のキャラクリ画面時に移動するカメラ目標Transform(未設定時はLobbyCameraControllerの既定オフセットを使用)")]
+		[SerializeField] private Transform m_CustomizeCameraAnchor;
+
 		[Header("台座演出設定(任意)")]
 		[Tooltip("台座オブジェクトのRenderer。プレイヤーの着席状態(空席/着席)に応じた点灯・発光演出に使用します")]
 		[SerializeField] private Renderer m_PedestalRenderer;
@@ -34,21 +48,33 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 
 		private LobbyPlayerDisplay m_DisplayInstance;
 		private MaterialPropertyBlock m_PedestalPropertyBlock;
+		private bool m_IsOccupied;
+		private LobbyPlayerData m_LastPlayerData;
 
 		public Transform SpawnPoint { get => m_SpawnPoint; }
+		public Transform CustomizeCameraAnchor { get => m_CustomizeCameraAnchor; }
 		public Renderer PedestalRenderer { get => m_PedestalRenderer; }
+		public bool IsOccupied { get => m_IsOccupied; }
+		public LobbyPlayerData LastPlayerData { get => m_LastPlayerData; }
 
 		/// <summary>
 		/// キャラクターモデルが配置される目標ワールド座標を取得します。
 		/// </summary>
-		public Vector3 GetTargetWorldPosition()
+		public Vector3 GetTargetWorldPosition(float modelFootPivotOffset = 0f, float displayScale = 1f)
 		{
 			if (m_SpawnPoint == null)
 			{
 				return Vector3.zero;
 			}
 
-			return m_SpawnPoint.position + m_SpawnPoint.TransformDirection(m_PositionOffset);
+			float scale = displayScale > 0.001f ? displayScale : 1.0f;
+			Vector3 basePos = m_SpawnPoint.position + m_SpawnPoint.TransformDirection(m_PositionOffset);
+			if (modelFootPivotOffset > 0.001f)
+			{
+				basePos += Vector3.up * (modelFootPivotOffset * scale);
+			}
+
+			return basePos;
 		}
 
 		/// <summary>
@@ -60,8 +86,14 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 			LobbyPlayerDisplay displayPrefab,
 			Color pedestalEmissionColor,
 			Color nameTextColor,
+			float displayScale,
+			float modelFootPivotOffset,
+			bool hideWorldNameText,
 			Transform parentTransform = null)
 		{
+			m_IsOccupied = isOccupied;
+			m_LastPlayerData = isOccupied ? playerData : default;
+
 			if (m_PedestalPropertyBlock == null)
 			{
 				m_PedestalPropertyBlock = new MaterialPropertyBlock();
@@ -78,7 +110,8 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 				return;
 			}
 
-			LobbyPlayerDisplay display = GetOrInstantiateDisplay(displayPrefab, parentTransform);
+			Vector3 targetPos = GetTargetWorldPosition(modelFootPivotOffset, displayScale);
+			LobbyPlayerDisplay display = GetOrInstantiateDisplay(displayPrefab, targetPos, parentTransform);
 			if (display == null)
 			{
 				return;
@@ -89,6 +122,9 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 				display.gameObject.SetActive(true);
 			}
 
+			display.transform.position = targetPos;
+			display.SetDisplayScale(displayScale);
+			display.SetNameTextVisible(!hideWorldNameText);
 			display.ApplyPlayerData(playerData, nameTextColor);
 		}
 
@@ -129,7 +165,10 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 		/// スロットに紐づくキャラクター表示用Prefabインスタンスを取得または生成します。
 		/// 親TransformとしてCharacterStand(localScale 1,1,1)を指定し、非均等スケールによる歪みを防止します。
 		/// </summary>
-		private LobbyPlayerDisplay GetOrInstantiateDisplay(LobbyPlayerDisplay displayPrefab, Transform parentTransform)
+		private LobbyPlayerDisplay GetOrInstantiateDisplay(
+			LobbyPlayerDisplay displayPrefab,
+			Vector3 targetPos,
+			Transform parentTransform)
 		{
 			if (m_SpawnPoint == null)
 			{
@@ -138,7 +177,6 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 
 			if (m_DisplayInstance == null && displayPrefab != null)
 			{
-				Vector3 targetPos = m_SpawnPoint.position + m_SpawnPoint.TransformDirection(m_PositionOffset);
 				Quaternion targetRot = m_SpawnPoint.rotation * Quaternion.Euler(m_RotationOffset);
 				Transform parent = parentTransform != null ? parentTransform : m_SpawnPoint;
 				m_DisplayInstance = Instantiate(displayPrefab, targetPos, targetRot, parent);
@@ -154,6 +192,8 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 				Destroy(m_DisplayInstance.gameObject);
 				m_DisplayInstance = null;
 			}
+			m_IsOccupied = false;
+			m_LastPlayerData = default;
 		}
 	}
 
@@ -164,6 +204,14 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 	[Header("ロビー表示専用プレハブ")]
 	[SerializeField] private LobbyPlayerDisplay m_DisplayPlayerPrefab;
 
+	[Header("ロビー表示スケール・頭上ネーム設定")]
+	[Tooltip("ロビーでのキャラクター表示スケール(0以下時は1.0として扱います)")]
+	[SerializeField] private float m_CharacterDisplayScale;
+	[Tooltip("モデル原点から足元までのローカル高さ(スケールに比例して上方向へ接地位置を自動補正します)")]
+	[SerializeField] private float m_ModelFootPivotOffset;
+	[Tooltip("有効時、3D空間上の頭上ネームを非表示にします(2D UIネームを使用する場合に有効化)")]
+	[SerializeField] private bool m_HideWorldNameText;
+
 	[Header("チームRed台座スロット(最大2枠)")]
 	[SerializeField] private PedestalSlot[] m_RedSlots;
 
@@ -172,6 +220,8 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 
 	private readonly List<LobbyPlayerData> m_CachedRedPlayers = new List<LobbyPlayerData>();
 	private readonly List<LobbyPlayerData> m_CachedBluePlayers = new List<LobbyPlayerData>();
+
+	public float CharacterDisplayScale => m_CharacterDisplayScale > 0.001f ? m_CharacterDisplayScale : 1.0f;
 
 	private void Awake()
 	{
@@ -246,6 +296,8 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 			? m_AppearanceCatalog.GetTeamDisplayColor(team)
 			: Color.white;
 
+		float displayScale = CharacterDisplayScale;
+
 		for (int i = 0; i < slots.Length; i++)
 		{
 			if (slots[i] == null)
@@ -262,51 +314,121 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 				emissionColor = previewColor;
 			}
 
-			slots[i].UpdateDisplay(isOccupied, data, m_DisplayPlayerPrefab, emissionColor, nameTextColor, transform);
+			slots[i].UpdateDisplay(
+				isOccupied,
+				data,
+				m_DisplayPlayerPrefab,
+				emissionColor,
+				nameTextColor,
+				displayScale,
+				m_ModelFootPivotOffset,
+				m_HideWorldNameText,
+				transform);
 		}
 	}
 
 	/// <summary>
 	/// 指定したクライアントIDのプレイヤーが配置されている台座スロットの目標ワールド座標を取得します。
 	/// </summary>
-	/// <param name="clientId">対象クライアントID</param>
-	/// <param name="worldPosition">台座スロットの目標ワールド座標</param>
-	/// <returns>スロットが見つかった場合true</returns>
 	public bool TryGetPlayerSlotWorldPosition(ulong clientId, out Vector3 worldPosition)
 	{
-		worldPosition = Vector3.zero;
+		return TryGetPlayerCustomizeTarget(clientId, out worldPosition, out _);
+	}
 
-		if (m_RedSlots != null)
+	/// <summary>
+	/// 指定したクライアントIDのプレイヤーの台座座標およびキャラクリ用カメラアンカーを取得します。
+	/// </summary>
+	public bool TryGetPlayerCustomizeTarget(ulong clientId, out Vector3 worldPosition, out Transform customizeCameraAnchor)
+	{
+		worldPosition = Vector3.zero;
+		customizeCameraAnchor = null;
+
+		if (TryFindSlotByClientId(m_RedSlots, m_CachedRedPlayers, clientId, out PedestalSlot redSlot))
 		{
-			for (int i = 0; i < m_CachedRedPlayers.Count && i < m_RedSlots.Length; i++)
-			{
-				if (m_CachedRedPlayers[i].ClientId == clientId)
-				{
-					if (m_RedSlots[i] != null)
-					{
-						worldPosition = m_RedSlots[i].GetTargetWorldPosition();
-						return true;
-					}
-				}
-			}
+			worldPosition = redSlot.GetTargetWorldPosition(m_ModelFootPivotOffset, CharacterDisplayScale);
+			customizeCameraAnchor = redSlot.CustomizeCameraAnchor;
+			return true;
 		}
 
-		if (m_BlueSlots != null)
+		if (TryFindSlotByClientId(m_BlueSlots, m_CachedBluePlayers, clientId, out PedestalSlot blueSlot))
 		{
-			for (int i = 0; i < m_CachedBluePlayers.Count && i < m_BlueSlots.Length; i++)
+			worldPosition = blueSlot.GetTargetWorldPosition(m_ModelFootPivotOffset, CharacterDisplayScale);
+			customizeCameraAnchor = blueSlot.CustomizeCameraAnchor;
+			return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// 現在の全スロット(Red/Blue)の表示情報スナップショットを呼び出し元のリストへ詰めます。
+	/// </summary>
+	public void CollectSlotStates(List<SlotDisplayInfo> results)
+	{
+		if (results == null)
+		{
+			return;
+		}
+
+		results.Clear();
+		AppendSlotStates(m_RedSlots, ETeamType.Red, m_ModelFootPivotOffset, CharacterDisplayScale, results);
+		AppendSlotStates(m_BlueSlots, ETeamType.Blue, m_ModelFootPivotOffset, CharacterDisplayScale, results);
+	}
+
+	private static bool TryFindSlotByClientId(
+		PedestalSlot[] slots,
+		List<LobbyPlayerData> players,
+		ulong clientId,
+		out PedestalSlot foundSlot)
+	{
+		foundSlot = null;
+		if (slots == null)
+		{
+			return false;
+		}
+
+		for (int i = 0; i < players.Count && i < slots.Length; i++)
+		{
+			if (players[i].ClientId == clientId && slots[i] != null)
 			{
-				if (m_CachedBluePlayers[i].ClientId == clientId)
-				{
-					if (m_BlueSlots[i] != null)
-					{
-						worldPosition = m_BlueSlots[i].GetTargetWorldPosition();
-						return true;
-					}
-				}
+				foundSlot = slots[i];
+				return true;
 			}
 		}
 
 		return false;
+	}
+
+	private static void AppendSlotStates(
+		PedestalSlot[] slots,
+		ETeamType team,
+		float modelFootPivotOffset,
+		float displayScale,
+		List<SlotDisplayInfo> results)
+	{
+		if (slots == null)
+		{
+			return;
+		}
+
+		for (int i = 0; i < slots.Length; i++)
+		{
+			PedestalSlot slot = slots[i];
+			if (slot == null)
+			{
+				continue;
+			}
+
+			results.Add(new SlotDisplayInfo
+			{
+				IsOccupied = slot.IsOccupied,
+				Team = team,
+				SlotIndex = i,
+				PlayerData = slot.LastPlayerData,
+				WorldPosition = slot.GetTargetWorldPosition(modelFootPivotOffset, displayScale),
+				CustomizeCameraAnchor = slot.CustomizeCameraAnchor,
+			});
+		}
 	}
 
 	private void CleanupAllSlots()

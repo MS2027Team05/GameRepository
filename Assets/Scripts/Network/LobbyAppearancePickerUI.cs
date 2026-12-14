@@ -5,31 +5,29 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// ロビー画面におけるキャラクターモデル選択(男/女)およびカラー選択(12色)の共通ピッカーウィンドウ制御クラス。
-/// ChangeModelボタンとChangeColorボタンの押下に応じ、同一ウィンドウ内で表示内容を切り替えます。
+/// ロビー画面におけるキャラクターカスタマイズ(モデル選択・カラー選択)UI制御クラス。
+/// デフォルト状態ではキャラクリ画面へ入る入口ボタンのみを表示し、
+/// 押下後にキャラクリ専用パネル(矢印によるモデル切替・12色パレット・戻るボタン)を表示します。
 /// </summary>
 public sealed class LobbyAppearancePickerUI : MonoBehaviour
 {
-	private enum EPickerMode : byte
-	{
-		None = 0,
-		Model = 1,
-		Color = 2,
-	}
-
 	[Serializable]
 	public struct ModelOptionItem
 	{
 		[Tooltip("対象のキャラクターモデル種別(Man / Woman)")]
 		[SerializeField] private ECharacterType m_CharacterType;
 
-		[Tooltip("選択用ボタン")]
+		[Tooltip("現在選択中のタイプとして表示する画像(UI_ベース選択_TYPE_A / TYPE_B等)")]
+		[SerializeField] private Sprite m_TypeDisplaySprite;
+
+		[Tooltip("任意の直接選択用ボタン(未使用時は未割り当て可)")]
 		[SerializeField] private Button m_Button;
 
 		[Tooltip("現在選択中であることを示す枠線やチェックマーク(任意)")]
 		[SerializeField] private GameObject m_SelectedIndicator;
 
 		public ECharacterType CharacterType { get => m_CharacterType; }
+		public Sprite TypeDisplaySprite { get => m_TypeDisplaySprite; }
 		public Button OptionButton { get => m_Button; }
 		public GameObject SelectedIndicator { get => m_SelectedIndicator; set => m_SelectedIndicator = value; }
 	}
@@ -55,49 +53,98 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		public GameObject SelectedIndicator { get => m_SelectedIndicator; set => m_SelectedIndicator = value; }
 	}
 
+	[Serializable]
+	public struct TeamThemeSprites
+	{
+		[Tooltip("入口ボタン(キャラクリ開始)用スプライト")]
+		[SerializeField] private Sprite m_EntryButtonSprite;
+
+		[Tooltip("キャラクリ画面内のベースパネル背景スプライト")]
+		[SerializeField] private Sprite m_CustomizeBackgroundSprite;
+
+		[Tooltip("モデル切替用矢印スプライト")]
+		[SerializeField] private Sprite m_ModelArrowSprite;
+
+		[Tooltip("カラーパレット選択枠用スプライト(任意)")]
+		[SerializeField] private Sprite m_ColorFrameSprite;
+
+		public Sprite EntryButtonSprite => m_EntryButtonSprite;
+		public Sprite CustomizeBackgroundSprite => m_CustomizeBackgroundSprite;
+		public Sprite ModelArrowSprite => m_ModelArrowSprite;
+		public Sprite ColorFrameSprite => m_ColorFrameSprite;
+	}
+
 	[Header("参照")]
 	[SerializeField] private LobbyManager m_LobbyManager;
 	[SerializeField] private LobbyUIController m_LobbyUIController;
 	[SerializeField] private PlayerAppearanceCatalog m_AppearanceCatalog;
 	[SerializeField] private LobbyCharacterDisplayManager m_CharacterDisplayManager;
 
-	[Header("開閉トリガーボタン")]
-	[Tooltip("モデル変更ウィンドウを開閉するボタン(ChangeModel)")]
-	[SerializeField] private Button m_OpenModelPickerButton;
-	[Tooltip("カラー変更ウィンドウを開閉するボタン(ChangeColor)")]
-	[SerializeField] private Button m_OpenColorPickerButton;
-	[Tooltip("ウィンドウを閉じるボタン(任意)")]
-	[SerializeField] private Button m_ClosePickerButton;
+	[Header("入口ボタン(デフォルト画面用)")]
+	[Tooltip("デフォルト画面で表示するキャラクリ入口ルート")]
+	[SerializeField] private GameObject m_EntryRoot;
+	[Tooltip("キャラクリ画面へ遷移するボタン")]
+	[SerializeField] private Button m_OpenCustomizeButton;
+	[Tooltip("チーム別スプライトを適用する入口ボタンImage(未設定時はButton.targetGraphicを使用)")]
+	[SerializeField] private Image m_OpenCustomizeButtonImage;
 
-	[Header("共通ピッカーウィンドウ構成")]
-	[Tooltip("共通ウィンドウのルートオブジェクト(Picker)")]
-	[SerializeField] private GameObject m_PickerWindowRoot;
-	[Tooltip("モデル選択用の2択ボタン群を格納する親オブジェクト")]
-	[SerializeField] private GameObject m_ModelSelectionPanel;
-	[Tooltip("カラー選択用の12色ボタン群を格納する親オブジェクト")]
-	[SerializeField] private GameObject m_ColorSelectionPanel;
+	[Header("キャラクリ専用パネル構成")]
+	[Tooltip("キャラクリ画面のルートオブジェクト")]
+	[SerializeField] private GameObject m_CustomizePanelRoot;
+	[Tooltip("キャラクリパネル背景Image(チーム別に切り替え)")]
+	[SerializeField] private Image m_CustomizeBackgroundImage;
+	[Tooltip("キャラクリ画面からロビーへ戻るボタン")]
+	[SerializeField] private Button m_BackButton;
+
+	[Header("モデル選択UI(矢印切替)")]
+	[SerializeField] private Button m_PrevModelButton;
+	[SerializeField] private Button m_NextModelButton;
+	[SerializeField] private Image m_PrevModelArrowImage;
+	[SerializeField] private Image m_NextModelArrowImage;
+	[SerializeField] private Image m_SelectedModelTypeImage;
+
+	[Header("カラーパレットUI")]
+	[Tooltip("カラーパレットの選択枠Image(チーム別に色枠を適用する場合)")]
+	[SerializeField] private Image m_SelectedColorFrameImage;
+	[Tooltip("有効時、カラーボタンのtargetGraphicにカタログのプレビュー色を乗算します(単色白スプライト用)")]
+	[SerializeField] private bool m_TintButtonWithCatalogColor;
 	[Tooltip("チェックマーク表示用フォントアセット(NotoSansJP等)")]
 	[SerializeField] private TMP_FontAsset m_CheckmarkFontAsset;
-	[Tooltip("有効時、項目を選択した直後に自動でピッカーウィンドウを閉じます")]
-	[SerializeField] private bool m_CloseOnSelect;
 
-	[Header("ローカルプレイヤー追従設定")]
-	[Tooltip("自身の足元に追従移動させるUIルート(ChangeModel, ChangeColor, Pickerをまとめた親RectTransform)")]
+	[Header("チーム別UIスプライト設定")]
+	[SerializeField] private TeamThemeSprites m_RedTeamTheme;
+	[SerializeField] private TeamThemeSprites m_BlueTeamTheme;
+
+	[Header("ローカルプレイヤー追従設定(入口ボタン用)")]
+	[Tooltip("有効時、デフォルト状態の入口ボタンをローカルプレイヤーの台座位置へ追従配置します")]
+	[SerializeField] private bool m_FollowLocalPlayerInEntryMode;
+	[Tooltip("追従移動させるUIルート(入口ボタン親RectTransform)")]
 	[SerializeField] private RectTransform m_FollowTargetRoot;
 	[Tooltip("Canvas座標系での追従オフセット(X: 左右オフセット, Y: 上下オフセット)")]
 	[SerializeField] private Vector2 m_FollowCanvasOffset;
 	[Tooltip("Canvas枠外への見切れを防止するための左右余白パディング")]
-	[SerializeField] private float m_CanvasMarginX = 20f;
+	[SerializeField] private float m_CanvasMarginX;
 
 	[Header("選択肢リスト")]
 	[SerializeField] private ModelOptionItem[] m_ModelOptions;
 	[SerializeField] private ColorOptionItem[] m_ColorOptions;
 
-	private EPickerMode m_CurrentMode;
+	/// <summary>キャラクリモードの開始・終了時に発火します。</summary>
+	public event Action<bool> OnCustomizeModeChanged;
+
+	/// <summary>現在キャラクリ画面を開いているかどうか。</summary>
+	public bool IsCustomizing => m_IsCustomizing;
+
+	/// <summary>デフォルト画面時にフォーカス対象となる入口ボタン。</summary>
+	public Selectable EntryButtonSelectable => m_OpenCustomizeButton;
+
+	private bool m_IsCustomizing;
 	private bool m_CanCustomize;
 	private bool m_IsInitialized;
+	private LobbyPlayerData m_CurrentLocalPlayer;
 	private RectTransform m_CachedCanvasRect;
 	private Camera m_CachedUiCamera;
+	private Camera m_CachedMainCamera;
 
 	/// <summary>
 	/// 初期化処理を行います。LobbyManager参照の注入とイベント登録を実行します。
@@ -128,8 +175,7 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		m_IsInitialized = true;
 		SetupListeners();
 		SetupOptionVisuals();
-		SetupModelOptionNavigation();
-		SetPickerMode(EPickerMode.None);
+		ApplyModeVisibility(false, false);
 	}
 
 	private void Awake()
@@ -137,36 +183,105 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		Initialize(m_LobbyManager);
 	}
 
-	/// <summary>
-	/// ローカルプレイヤーの最新状態に合わせてボタンの有効状態および選択中インジケーターを更新します。
-	/// </summary>
-	public void RefreshState(LobbyPlayerData localPlayer, bool canCustomize)
+	private void LateUpdate()
 	{
-		m_CanCustomize = canCustomize;
-
-		if (m_OpenModelPickerButton != null)
+		if (m_FollowLocalPlayerInEntryMode && !m_IsCustomizing)
 		{
-			m_OpenModelPickerButton.interactable = canCustomize;
+			UpdateFollowUIPosition(m_CurrentLocalPlayer);
 		}
-
-		if (m_OpenColorPickerButton != null)
-		{
-			m_OpenColorPickerButton.interactable = canCustomize;
-		}
-
-		// Ready状態や未着席状態に移行した場合は開いているピッカーを自動で閉じる
-		if (!canCustomize && m_CurrentMode != EPickerMode.None)
-		{
-			ClosePicker();
-		}
-
-		UpdateModelOptionsState(localPlayer.CharacterType, canCustomize);
-		UpdateColorOptionsState(localPlayer.HighlightColor, canCustomize);
-		UpdateFollowUIPosition(localPlayer);
 	}
 
 	/// <summary>
-	/// ローカルプレイヤーが立っている台座のワールド座標からScreen座標・Canvasローカル座標へ変換し、UIのX座標を追従配置します。
+	/// ローカルプレイヤーの最新状態に合わせてボタンの有効状態、テーマ画像、および選択中表示を更新します。
+	/// </summary>
+	public void RefreshState(LobbyPlayerData localPlayer, bool canCustomize)
+	{
+		m_CurrentLocalPlayer = localPlayer;
+		m_CanCustomize = canCustomize;
+
+		if (m_OpenCustomizeButton != null)
+		{
+			m_OpenCustomizeButton.interactable = canCustomize;
+		}
+
+		if (m_PrevModelButton != null)
+		{
+			m_PrevModelButton.interactable = canCustomize;
+		}
+
+		if (m_NextModelButton != null)
+		{
+			m_NextModelButton.interactable = canCustomize;
+		}
+
+		// Ready状態や未着席状態に移行した場合は開いているキャラクリを自動で閉じる
+		if (!canCustomize && m_IsCustomizing)
+		{
+			CloseCustomizeMode(false);
+		}
+
+		ApplyTeamThemeSprites(localPlayer.Team);
+		UpdateModelOptionsState(localPlayer.CharacterType, canCustomize);
+		UpdateColorOptionsState(localPlayer.HighlightColor, canCustomize);
+
+		if (m_FollowLocalPlayerInEntryMode && !m_IsCustomizing)
+		{
+			UpdateFollowUIPosition(localPlayer);
+		}
+	}
+
+	/// <summary>
+	/// キャラクリ画面を開きます。
+	/// </summary>
+	public void OpenCustomizeMode()
+	{
+		if (!m_CanCustomize || m_IsCustomizing)
+		{
+			return;
+		}
+
+		ApplyModeVisibility(true, true);
+		Canvas.ForceUpdateCanvases();
+		UpdateModelOptionsState(m_CurrentLocalPlayer.CharacterType, m_CanCustomize);
+		UpdateColorOptionsState(m_CurrentLocalPlayer.HighlightColor, m_CanCustomize);
+		OnCustomizeModeChanged?.Invoke(true);
+		FocusCustomizeInitialButton();
+	}
+
+	/// <summary>
+	/// キャラクリ画面を閉じてロビーデフォルト画面へ戻ります。
+	/// </summary>
+	public void CloseCustomizeMode(bool restoreEntryFocus = true)
+	{
+		if (!m_IsCustomizing)
+		{
+			ApplyModeVisibility(false, false);
+			return;
+		}
+
+		ApplyModeVisibility(false, false);
+		OnCustomizeModeChanged?.Invoke(false);
+
+		if (restoreEntryFocus && m_LobbyUIController != null && m_OpenCustomizeButton != null)
+		{
+			m_LobbyUIController.SetInitialSelectedButton(m_OpenCustomizeButton);
+		}
+		else
+		{
+			ClearSelectionIfInsideCustomizePanel();
+		}
+	}
+
+	/// <summary>
+	/// 互換維持用エイリアス: キャラクリ画面を閉じます。
+	/// </summary>
+	public void ClosePicker()
+	{
+		CloseCustomizeMode(false);
+	}
+
+	/// <summary>
+	/// ローカルプレイヤーが立っている台座のワールド座標からScreen座標・Canvasローカル座標へ変換し、入口UIのX座標を追従配置します。
 	/// </summary>
 	public void UpdateFollowUIPosition(LobbyPlayerData localPlayer)
 	{
@@ -189,8 +304,12 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 			return;
 		}
 
-		Camera mainCam = Camera.main;
-		if (mainCam == null)
+		if (m_CachedMainCamera == null || !m_CachedMainCamera.isActiveAndEnabled)
+		{
+			m_CachedMainCamera = Camera.main;
+		}
+
+		if (m_CachedMainCamera == null)
 		{
 			return;
 		}
@@ -201,7 +320,7 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 			return;
 		}
 
-		Vector3 screenPoint = mainCam.WorldToScreenPoint(worldPos);
+		Vector3 screenPoint = m_CachedMainCamera.WorldToScreenPoint(worldPos);
 		if (screenPoint.z <= 0.001f)
 		{
 			return;
@@ -213,8 +332,6 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 			m_CachedUiCamera,
 			out Vector2 canvasLocalPoint))
 		{
-			// 親RectTransform(m_FollowTargetRoot.parent)のローカル座標に変換するか、
-			// m_FollowTargetRootの親がCanvasルートであればcanvasLocalPointをそのまま利用
 			RectTransform parentRect = m_FollowTargetRoot.parent as RectTransform;
 			Vector2 targetPos;
 
@@ -228,15 +345,14 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 				targetPos = canvasLocalPoint;
 			}
 
-			// X座標を台座に合わせ、Y座標はオフセットまたは元の基準高さを維持
 			float newX = targetPos.x + m_FollowCanvasOffset.x;
 			float newY = m_FollowCanvasOffset.y != 0f ? targetPos.y + m_FollowCanvasOffset.y : m_FollowTargetRoot.anchoredPosition.y;
 
-			// 画面左右端への見切れ防止クランプ
+			float marginX = m_CanvasMarginX > 0f ? m_CanvasMarginX : 20f;
 			float halfCanvasWidth = m_CachedCanvasRect.rect.width * 0.5f;
 			float halfUIWidth = m_FollowTargetRoot.rect.width * 0.5f;
-			float minX = -halfCanvasWidth + halfUIWidth + m_CanvasMarginX;
-			float maxX = halfCanvasWidth - halfUIWidth - m_CanvasMarginX;
+			float minX = -halfCanvasWidth + halfUIWidth + marginX;
+			float maxX = halfCanvasWidth - halfUIWidth - marginX;
 
 			if (minX <= maxX)
 			{
@@ -260,43 +376,26 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		}
 	}
 
-	/// <summary>
-	/// 共通ピッカーウィンドウを閉じます。
-	/// </summary>
-	public void ClosePicker()
-	{
-		EPickerMode previousMode = m_CurrentMode;
-		SetPickerMode(EPickerMode.None);
-		RestoreFocusAfterClose(previousMode);
-		if (m_LobbyUIController != null)
-		{
-			if (previousMode == EPickerMode.Model)
-			{
-				m_LobbyUIController.SetInitialSelectedButton(m_OpenModelPickerButton);
-			}
-			else if (previousMode == EPickerMode.Color)
-			{
-				m_LobbyUIController.SetInitialSelectedButton(m_OpenColorPickerButton);
-			}
-		}
-
-	}
-
 	private void SetupListeners()
 	{
-		if (m_OpenModelPickerButton != null)
+		if (m_OpenCustomizeButton != null)
 		{
-			m_OpenModelPickerButton.onClick.AddListener(HandleOpenModelPickerClicked);
+			m_OpenCustomizeButton.onClick.AddListener(OpenCustomizeMode);
 		}
 
-		if (m_OpenColorPickerButton != null)
+		if (m_BackButton != null)
 		{
-			m_OpenColorPickerButton.onClick.AddListener(HandleOpenColorPickerClicked);
+			m_BackButton.onClick.AddListener(() => CloseCustomizeMode(true));
 		}
 
-		if (m_ClosePickerButton != null)
+		if (m_PrevModelButton != null)
 		{
-			m_ClosePickerButton.onClick.AddListener(ClosePicker);
+			m_PrevModelButton.onClick.AddListener(() => CycleModelOption(-1));
+		}
+
+		if (m_NextModelButton != null)
+		{
+			m_NextModelButton.onClick.AddListener(() => CycleModelOption(1));
 		}
 
 		if (m_ModelOptions != null)
@@ -326,11 +425,28 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		}
 	}
 
-	/// <summary>
-	/// モデル選択およびカラー選択ボタンのUI装飾(フォーカス枠・プレビュー色・チェックマーク)をセットアップします。
-	/// </summary>
 	private void SetupOptionVisuals()
 	{
+		EnsureFocusGlow(m_OpenCustomizeButton);
+		EnsureFocusGlow(m_PrevModelButton);
+		EnsureFocusGlow(m_NextModelButton);
+		EnsureFocusGlow(m_BackButton);
+
+		if (m_CustomizeBackgroundImage != null)
+		{
+			m_CustomizeBackgroundImage.raycastTarget = false;
+		}
+
+		if (m_SelectedModelTypeImage != null)
+		{
+			m_SelectedModelTypeImage.raycastTarget = false;
+		}
+
+		if (m_SelectedColorFrameImage != null)
+		{
+			m_SelectedColorFrameImage.raycastTarget = false;
+		}
+
 		SetupModelOptionVisuals();
 		SetupColorOptionVisuals();
 	}
@@ -347,55 +463,14 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 			Button button = m_ModelOptions[i].OptionButton;
 			if (button != null)
 			{
-				// ゲームパッド選択(Select)およびマウスホバー時に黄色発光枠を表示する汎用コンポーネントを確保
-				if (!button.TryGetComponent<UIFocusGlowOutline>(out _))
-				{
-					button.gameObject.AddComponent<UIFocusGlowOutline>();
-				}
+				EnsureFocusGlow(button);
 
-				// 確定中インジケーター(チェックマーク)が未割り当ての場合、自動生成して補完
 				if (m_ModelOptions[i].SelectedIndicator == null)
 				{
 					GameObject indicator = CreateCheckmarkIndicator(button.transform, "ModelCheckmark");
 					m_ModelOptions[i].SelectedIndicator = indicator;
 				}
 			}
-		}
-	}
-
-
-	/// <summary>
-	/// モデル選択ボタンのゲームパッド左右ナビゲーションを明示的に設定します。
-	/// m_ModelOptionsの配列順を左から右への並び順として扱います。
-	/// </summary>
-	private void SetupModelOptionNavigation()
-	{
-		if (m_ModelOptions == null || m_ModelOptions.Length == 0)
-		{
-			return;
-		}
-
-		for (int i = 0; i < m_ModelOptions.Length; i++)
-		{
-			Button button = m_ModelOptions[i].OptionButton;
-			if (button == null)
-			{
-				continue;
-			}
-
-			Navigation navigation = button.navigation;
-			navigation.mode = Navigation.Mode.Explicit;
-
-			// 配列の1つ前を左、1つ後を右の移動先に設定
-			navigation.selectOnLeft = i > 0
-				? m_ModelOptions[i - 1].OptionButton
-				: null;
-
-			navigation.selectOnRight = i < m_ModelOptions.Length - 1
-				? m_ModelOptions[i + 1].OptionButton
-				: null;
-
-			button.navigation = navigation;
 		}
 	}
 
@@ -414,21 +489,15 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 			Button button = m_ColorOptions[i].OptionButton;
 			if (button != null)
 			{
-				// ボタン自体の色変化(Color Tint)は行わず、カタログの指定色をそのままImageに固定発色
 				button.transition = Selectable.Transition.None;
 
-				if (hasPreview && button.targetGraphic is Image buttonImage)
+				if (button.targetGraphic is Image buttonImage)
 				{
-					buttonImage.color = previewColor;
+					buttonImage.color = (m_TintButtonWithCatalogColor && hasPreview) ? previewColor : Color.white;
 				}
 
-				// ゲームパッド選択(Select)およびマウスホバー時に黄色発光枠を表示する汎用コンポーネントを確保
-				if (!button.TryGetComponent<UIFocusGlowOutline>(out _))
-				{
-					button.gameObject.AddComponent<UIFocusGlowOutline>();
-				}
+				EnsureFocusGlow(button);
 
-				// 確定中インジケーター(チェックマーク)が未割り当ての場合、自動生成して補完
 				if (m_ColorOptions[i].SelectedIndicator == null)
 				{
 					GameObject indicator = CreateCheckmarkIndicator(button.transform, "ColorCheckmark");
@@ -444,9 +513,14 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		}
 	}
 
-	/// <summary>
-	/// ボタンの子要素として選択中チェックマーク(✓)のTextMeshProオブジェクトを生成します。
-	/// </summary>
+	private static void EnsureFocusGlow(Selectable selectable)
+	{
+		if (selectable != null && !selectable.TryGetComponent<UIFocusGlowOutline>(out _))
+		{
+			selectable.gameObject.AddComponent<UIFocusGlowOutline>();
+		}
+	}
+
 	private GameObject CreateCheckmarkIndicator(Transform parent, string objectName)
 	{
 		GameObject indicatorObj = new GameObject(objectName, typeof(RectTransform));
@@ -472,8 +546,7 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		tmp.color = Color.white;
 		tmp.raycastTarget = false;
 
-		// 視認性を高めるため黒色のアウトラインを追加
-		if (!indicatorObj.TryGetComponent<Outline>(out var outline))
+		if (!indicatorObj.TryGetComponent<Outline>(out Outline outline))
 		{
 			outline = indicatorObj.AddComponent<Outline>();
 		}
@@ -484,36 +557,35 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		return indicatorObj;
 	}
 
-	private void HandleOpenModelPickerClicked()
+	private void CycleModelOption(int delta)
 	{
-		if (!m_CanCustomize)
+		if (!m_CanCustomize || m_LobbyManager == null)
 		{
 			return;
 		}
 
-		if (m_CurrentMode == EPickerMode.Model)
+		if (m_ModelOptions == null || m_ModelOptions.Length == 0)
 		{
-			ClosePicker();
+			ECharacterType toggled = m_CurrentLocalPlayer.CharacterType == ECharacterType.Man
+				? ECharacterType.Woman
+				: ECharacterType.Man;
+			m_LobbyManager.SetCharacterType(toggled);
 			return;
 		}
 
-		SetPickerMode(EPickerMode.Model);
-	}
-
-	private void HandleOpenColorPickerClicked()
-	{
-		if (!m_CanCustomize)
+		int currentIndex = 0;
+		for (int i = 0; i < m_ModelOptions.Length; i++)
 		{
-			return;
+			if (m_ModelOptions[i].CharacterType == m_CurrentLocalPlayer.CharacterType)
+			{
+				currentIndex = i;
+				break;
+			}
 		}
 
-		if (m_CurrentMode == EPickerMode.Color)
-		{
-			ClosePicker();
-			return;
-		}
-
-		SetPickerMode(EPickerMode.Color);
+		int count = m_ModelOptions.Length;
+		int nextIndex = ((currentIndex + delta) % count + count) % count;
+		m_LobbyManager.SetCharacterType(m_ModelOptions[nextIndex].CharacterType);
 	}
 
 	private void HandleModelSelected(ECharacterType characterType)
@@ -524,11 +596,6 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		}
 
 		m_LobbyManager.SetCharacterType(characterType);
-
-		if (m_CloseOnSelect)
-		{
-			ClosePicker();
-		}
 	}
 
 	private void HandleColorSelected(EHighlightColor colorType)
@@ -539,99 +606,70 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		}
 
 		m_LobbyManager.SetHighlightColor(colorType);
+	}
 
-		if (m_CloseOnSelect)
+	private void ApplyModeVisibility(bool isCustomizing, bool clearEntrySelection)
+	{
+		m_IsCustomizing = isCustomizing;
+
+		if (clearEntrySelection)
 		{
-			ClosePicker();
+			ClearSelectionIfInsideEntryRoot();
+		}
+
+		if (m_EntryRoot != null)
+		{
+			m_EntryRoot.SetActive(!isCustomizing);
+		}
+		else if (m_OpenCustomizeButton != null)
+		{
+			m_OpenCustomizeButton.gameObject.SetActive(!isCustomizing);
+		}
+
+		if (m_CustomizePanelRoot != null)
+		{
+			m_CustomizePanelRoot.SetActive(isCustomizing);
 		}
 	}
 
-	private void SetPickerMode(EPickerMode mode)
+	private void ApplyTeamThemeSprites(ETeamType team)
 	{
-		m_CurrentMode = mode;
+		TeamThemeSprites theme = team == ETeamType.Red ? m_RedTeamTheme : m_BlueTeamTheme;
 
-		bool showWindow = mode != EPickerMode.None;
-		if (m_PickerWindowRoot != null)
+		Image entryImage = m_OpenCustomizeButtonImage != null
+			? m_OpenCustomizeButtonImage
+			: (m_OpenCustomizeButton != null ? m_OpenCustomizeButton.targetGraphic as Image : null);
+
+		if (entryImage != null && theme.EntryButtonSprite != null && entryImage.sprite != theme.EntryButtonSprite)
 		{
-			m_PickerWindowRoot.SetActive(showWindow);
+			entryImage.sprite = theme.EntryButtonSprite;
 		}
 
-		if (m_ModelSelectionPanel != null)
+		if (m_CustomizeBackgroundImage != null &&
+			theme.CustomizeBackgroundSprite != null &&
+			m_CustomizeBackgroundImage.sprite != theme.CustomizeBackgroundSprite)
 		{
-			m_ModelSelectionPanel.SetActive(mode == EPickerMode.Model);
+			m_CustomizeBackgroundImage.sprite = theme.CustomizeBackgroundSprite;
 		}
 
-		if (m_ColorSelectionPanel != null)
+		if (theme.ModelArrowSprite != null)
 		{
-			m_ColorSelectionPanel.SetActive(mode == EPickerMode.Color);
-		}
-
-		if (showWindow)
-		{
-			FocusInitialOptionOnOpen(mode);
-		}
-		else
-		{
-			RestoreFocusAfterClose(EPickerMode.None);
-		}
-	}
-
-	private void FocusInitialOptionOnOpen(EPickerMode mode)
-	{
-		if (EventSystem.current == null)
-		{
-			return;
-		}
-
-		GameObject targetFocus = null;
-
-		if (mode == EPickerMode.Model && m_ModelOptions != null && m_ModelOptions.Length > 0)
-		{
-			// モデル選択: 現在選択中のモデルボタン、または先頭
-			for (int i = 0; i < m_ModelOptions.Length; i++)
+			if (m_PrevModelArrowImage != null && m_PrevModelArrowImage.sprite != theme.ModelArrowSprite)
 			{
-				if (m_ModelOptions[i].SelectedIndicator != null && m_ModelOptions[i].SelectedIndicator.activeSelf)
-				{
-					targetFocus = m_ModelOptions[i].OptionButton != null ? m_ModelOptions[i].OptionButton.gameObject : null;
-					break;
-				}
+				m_PrevModelArrowImage.sprite = theme.ModelArrowSprite;
 			}
-			if (targetFocus == null && m_ModelOptions[0].OptionButton != null)
+
+			if (m_NextModelArrowImage != null && m_NextModelArrowImage.sprite != theme.ModelArrowSprite)
 			{
-				targetFocus = m_ModelOptions[0].OptionButton.gameObject;
-			}
-		}
-		else if (mode == EPickerMode.Color && m_ColorOptions != null && m_ColorOptions.Length > 0)
-		{
-			// カラー選択: 現在選択中のカラーボタン、または先頭
-			for (int i = 0; i < m_ColorOptions.Length; i++)
-			{
-				if (m_ColorOptions[i].SelectedIndicator != null && m_ColorOptions[i].SelectedIndicator.activeSelf)
-				{
-					targetFocus = m_ColorOptions[i].OptionButton != null ? m_ColorOptions[i].OptionButton.gameObject : null;
-					break;
-				}
-			}
-			if (targetFocus == null && m_ColorOptions[0].OptionButton != null)
-			{
-				targetFocus = m_ColorOptions[0].OptionButton.gameObject;
+				m_NextModelArrowImage.sprite = theme.ModelArrowSprite;
 			}
 		}
 
-		if (targetFocus != null)
+		if (m_SelectedColorFrameImage != null &&
+			theme.ColorFrameSprite != null &&
+			m_SelectedColorFrameImage.sprite != theme.ColorFrameSprite)
 		{
-			Selectable selectable = targetFocus.GetComponent<Selectable>();
-
-			if (selectable != null &&
-				selectable.gameObject.activeInHierarchy &&
-				selectable.IsInteractable())
-			{
-				EventSystem.current.SetSelectedGameObject(targetFocus);
-			}
-			else
-			{
-				EventSystem.current.SetSelectedGameObject(null);
-			}
+			m_SelectedColorFrameImage.sprite = theme.ColorFrameSprite;
 		}
 	}
 
@@ -642,9 +680,17 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 			return;
 		}
 
+		Sprite activeTypeSprite = null;
 		for (int i = 0; i < m_ModelOptions.Length; i++)
 		{
 			ModelOptionItem item = m_ModelOptions[i];
+			bool isSelected = item.CharacterType == selectedType;
+
+			if (isSelected && item.TypeDisplaySprite != null)
+			{
+				activeTypeSprite = item.TypeDisplaySprite;
+			}
+
 			if (item.OptionButton != null)
 			{
 				item.OptionButton.interactable = canCustomize;
@@ -652,8 +698,13 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 
 			if (item.SelectedIndicator != null)
 			{
-				item.SelectedIndicator.SetActive(item.CharacterType == selectedType);
+				item.SelectedIndicator.SetActive(isSelected);
 			}
+		}
+
+		if (m_SelectedModelTypeImage != null && activeTypeSprite != null && m_SelectedModelTypeImage.sprite != activeTypeSprite)
+		{
+			m_SelectedModelTypeImage.sprite = activeTypeSprite;
 		}
 	}
 
@@ -664,46 +715,110 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 			return;
 		}
 
+		Transform selectedButtonTransform = null;
 		for (int i = 0; i < m_ColorOptions.Length; i++)
 		{
 			ColorOptionItem item = m_ColorOptions[i];
+			bool isSelected = item.ColorType == selectedColor;
+
 			if (item.OptionButton != null)
 			{
 				item.OptionButton.interactable = canCustomize;
+				if (isSelected)
+				{
+					selectedButtonTransform = item.OptionButton.transform;
+				}
 			}
 
 			if (item.SelectedIndicator != null)
 			{
-				item.SelectedIndicator.SetActive(item.ColorType == selectedColor);
+				item.SelectedIndicator.SetActive(isSelected);
+			}
+		}
+
+		if (m_SelectedColorFrameImage != null)
+		{
+			bool showFrame = selectedButtonTransform != null;
+			if (m_SelectedColorFrameImage.gameObject.activeSelf != showFrame)
+			{
+				m_SelectedColorFrameImage.gameObject.SetActive(showFrame);
+			}
+
+			if (showFrame)
+			{
+				m_SelectedColorFrameImage.transform.position = selectedButtonTransform.position;
 			}
 		}
 	}
 
-	private void RestoreFocusAfterClose(EPickerMode closedMode)
+	private void FocusCustomizeInitialButton()
 	{
-		if (EventSystem.current == null || m_PickerWindowRoot == null)
+		if (EventSystem.current == null)
+		{
+			return;
+		}
+
+		Selectable target = null;
+		if (IsSelectableReady(m_PrevModelButton))
+		{
+			target = m_PrevModelButton;
+		}
+		else if (IsSelectableReady(m_NextModelButton))
+		{
+			target = m_NextModelButton;
+		}
+		else if (m_ColorOptions != null && m_ColorOptions.Length > 0 && IsSelectableReady(m_ColorOptions[0].OptionButton))
+		{
+			target = m_ColorOptions[0].OptionButton;
+		}
+		else if (IsSelectableReady(m_BackButton))
+		{
+			target = m_BackButton;
+		}
+
+		if (target != null)
+		{
+			EventSystem.current.SetSelectedGameObject(null);
+			EventSystem.current.SetSelectedGameObject(target.gameObject);
+		}
+	}
+
+	private static bool IsSelectableReady(Selectable selectable)
+	{
+		return selectable != null && selectable.gameObject.activeInHierarchy && selectable.IsInteractable();
+	}
+
+	private void ClearSelectionIfInsideEntryRoot()
+	{
+		if (EventSystem.current == null)
 		{
 			return;
 		}
 
 		GameObject currentSelected = EventSystem.current.currentSelectedGameObject;
-		if (currentSelected == null || !currentSelected.transform.IsChildOf(m_PickerWindowRoot.transform))
+		if (currentSelected == null)
 		{
 			return;
 		}
 
-		if (closedMode == EPickerMode.Model && m_OpenModelPickerButton != null && m_OpenModelPickerButton.interactable)
+		if ((m_EntryRoot != null && currentSelected.transform.IsChildOf(m_EntryRoot.transform)) ||
+			(m_OpenCustomizeButton != null && currentSelected == m_OpenCustomizeButton.gameObject))
 		{
-			EventSystem.current.SetSelectedGameObject(m_OpenModelPickerButton.gameObject);
+			EventSystem.current.SetSelectedGameObject(null);
 		}
-		else if (closedMode == EPickerMode.Color && m_OpenColorPickerButton != null && m_OpenColorPickerButton.interactable)
+	}
+
+	private void ClearSelectionIfInsideCustomizePanel()
+	{
+		if (EventSystem.current == null || m_CustomizePanelRoot == null)
 		{
-			EventSystem.current.SetSelectedGameObject(m_OpenColorPickerButton.gameObject);
+			return;
 		}
-		else
+
+		GameObject currentSelected = EventSystem.current.currentSelectedGameObject;
+		if (currentSelected != null && currentSelected.transform.IsChildOf(m_CustomizePanelRoot.transform))
 		{
 			EventSystem.current.SetSelectedGameObject(null);
 		}
 	}
 }
-

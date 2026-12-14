@@ -1,12 +1,12 @@
-﻿using System;
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
 /// ゲームパッド選択(Select)およびマウスホバー(PointerEnter)を検知し、
-/// ボタン外周に発光感のある黄色枠線を表示する汎用UIフォーカスコンポーネント。
+/// ボタン外周に単色発光感のある枠線を表示する汎用UIフォーカスコンポーネント。
 /// 任意のSelectable(Button、Toggle等)にアタッチして利用できます。
+/// Image対象時は元スプライトの色に引っ張られない単色発光シェーダー描画を自動利用します。
 /// </summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Selectable))]
@@ -16,6 +16,11 @@ public sealed class UIFocusGlowOutline : MonoBehaviour,
 	IPointerEnterHandler,
 	IPointerExitHandler
 {
+	private const string m_SolidGlowMaterialResourcePath = "UI/UISolidGlowOutline";
+	private const string m_GlowChildObjectName = "__FocusGlowOutline";
+
+	private static Material s_SharedGlowMaterial;
+
 	[Header("発光枠線カラー設定")]
 	[Tooltip("フォーカス時の基本枠線カラー(鮮やかな黄色)")]
 	[SerializeField] private Color m_GlowColor = new Color(1.0f, 0.90f, 0.05f, 1.0f);
@@ -41,10 +46,14 @@ public sealed class UIFocusGlowOutline : MonoBehaviour,
 	[Tooltip("枠線を表示するGraphicを明示指定します(未設定時は自身→targetGraphic→子Graphicの順で自動選択)")]
 	[SerializeField] private Graphic m_TargetGraphicOverride;
 
-	private Outline m_OutlineComponent;
+	private Outline m_FallbackOutlineComponent;
+	private Image m_TargetImage;
+	private Image m_GlowOverlayImage;
+	private UIFocusGlowOutlineMeshEffect m_GlowMeshEffect;
 	private Selectable m_Selectable;
 	private bool m_IsSelected;
 	private bool m_IsPointerHovered;
+	private bool m_IsDirtyVerticesRegistered;
 
 	/// <summary>現在フォーカス(Pad選択またはマウスホバー)中であるか</summary>
 	public bool IsFocused => m_IsSelected || m_IsPointerHovered;
@@ -65,9 +74,14 @@ public sealed class UIFocusGlowOutline : MonoBehaviour,
 		set
 		{
 			m_OutlineDistance = value;
-			if (m_OutlineComponent != null)
+			if (m_GlowMeshEffect != null)
 			{
-				m_OutlineComponent.effectDistance = value;
+				m_GlowMeshEffect.SetOutlineDistance(value);
+			}
+
+			if (m_FallbackOutlineComponent != null)
+			{
+				m_FallbackOutlineComponent.effectDistance = value;
 			}
 		}
 	}
@@ -75,12 +89,13 @@ public sealed class UIFocusGlowOutline : MonoBehaviour,
 	private void Awake()
 	{
 		m_Selectable = GetComponent<Selectable>();
-		EnsureOutlineComponent();
+		EnsureOutlineRenderer();
 	}
 
 	private void OnEnable()
 	{
-		EnsureOutlineComponent();
+		EnsureOutlineRenderer();
+		SyncOverlayImageProperties();
 		UpdateVisualState();
 	}
 
@@ -91,9 +106,25 @@ public sealed class UIFocusGlowOutline : MonoBehaviour,
 		UpdateVisualState();
 	}
 
+	private void OnDestroy()
+	{
+		UnregisterTargetImageCallback();
+		if (m_GlowOverlayImage != null)
+		{
+			Destroy(m_GlowOverlayImage.gameObject);
+			m_GlowOverlayImage = null;
+			m_GlowMeshEffect = null;
+		}
+	}
+
 	private void Update()
 	{
-		if (!m_EnablePulse || !IsFocused || m_OutlineComponent == null || !m_OutlineComponent.enabled)
+		if (!m_EnablePulse || !IsFocused)
+		{
+			return;
+		}
+
+		if (m_Selectable != null && !m_Selectable.interactable)
 		{
 			return;
 		}
@@ -104,7 +135,15 @@ public sealed class UIFocusGlowOutline : MonoBehaviour,
 
 		Color activeColor = m_GlowColor;
 		activeColor.a *= alphaFactor;
-		m_OutlineComponent.effectColor = activeColor;
+
+		if (m_GlowOverlayImage != null && m_GlowOverlayImage.enabled)
+		{
+			m_GlowOverlayImage.color = activeColor;
+		}
+		else if (m_FallbackOutlineComponent != null && m_FallbackOutlineComponent.enabled)
+		{
+			m_FallbackOutlineComponent.effectColor = activeColor;
+		}
 	}
 
 	public void OnSelect(BaseEventData eventData)
@@ -140,68 +179,266 @@ public sealed class UIFocusGlowOutline : MonoBehaviour,
 		UpdateVisualState();
 	}
 
-	private void EnsureOutlineComponent()
+	private void EnsureOutlineRenderer()
 	{
 		if (m_Selectable == null)
 		{
 			m_Selectable = GetComponent<Selectable>();
 		}
 
-		if (m_OutlineComponent == null)
+		Graphic targetGraphic = ResolveOutlineTargetGraphic();
+		if (targetGraphic == null)
 		{
-			GameObject targetObject = ResolveOutlineTargetObject();
-			if (targetObject == null)
-			{
-				return;
-			}
+			return;
+		}
 
-			m_OutlineComponent = targetObject.GetComponent<Outline>();
-			if (m_OutlineComponent == null)
+		if (targetGraphic is Image targetImage)
+		{
+			Material glowMaterial = ResolveSharedGlowMaterial();
+			if (glowMaterial != null)
 			{
-				m_OutlineComponent = targetObject.AddComponent<Outline>();
+				EnsureSolidGlowOverlay(targetImage, glowMaterial);
+				return;
 			}
 		}
 
-		if (m_OutlineComponent != null)
+		EnsureFallbackOutline(targetGraphic.gameObject);
+	}
+
+	private void EnsureSolidGlowOverlay(Image targetImage, Material glowMaterial)
+	{
+		if (m_TargetImage != targetImage)
 		{
-			m_OutlineComponent.effectDistance = m_OutlineDistance;
-			m_OutlineComponent.useGraphicAlpha = true;
+			UnregisterTargetImageCallback();
+			m_TargetImage = targetImage;
+		}
+
+		if (!m_IsDirtyVerticesRegistered && m_TargetImage != null)
+		{
+			m_TargetImage.RegisterDirtyVerticesCallback(HandleTargetImageVerticesDirty);
+			m_IsDirtyVerticesRegistered = true;
+		}
+
+		// 既存のUnity標準Outlineが付いていた場合は二重表示を防ぐため無効化
+		if (targetImage.TryGetComponent<Outline>(out Outline legacyOutline))
+		{
+			legacyOutline.enabled = false;
+		}
+
+		if (m_GlowOverlayImage == null)
+		{
+			Transform existingChild = targetImage.transform.Find(m_GlowChildObjectName);
+			GameObject overlayObj;
+			if (existingChild != null)
+			{
+				overlayObj = existingChild.gameObject;
+			}
+			else
+			{
+				overlayObj = new GameObject(m_GlowChildObjectName, typeof(RectTransform));
+				overlayObj.hideFlags = HideFlags.DontSave;
+				overlayObj.transform.SetParent(targetImage.transform, false);
+			}
+
+			RectTransform rect = overlayObj.GetComponent<RectTransform>();
+			rect.anchorMin = Vector2.zero;
+			rect.anchorMax = Vector2.one;
+			rect.offsetMin = Vector2.zero;
+			rect.offsetMax = Vector2.zero;
+			rect.localRotation = Quaternion.identity;
+			rect.localScale = Vector3.one;
+
+			if (!overlayObj.TryGetComponent<LayoutElement>(out LayoutElement layoutElement))
+			{
+				layoutElement = overlayObj.AddComponent<LayoutElement>();
+			}
+			layoutElement.ignoreLayout = true;
+
+			if (!overlayObj.TryGetComponent<Image>(out m_GlowOverlayImage))
+			{
+				m_GlowOverlayImage = overlayObj.AddComponent<Image>();
+			}
+			m_GlowOverlayImage.raycastTarget = false;
+			m_GlowOverlayImage.material = glowMaterial;
+
+			if (!overlayObj.TryGetComponent<UIFocusGlowOutlineMeshEffect>(out m_GlowMeshEffect))
+			{
+				m_GlowMeshEffect = overlayObj.AddComponent<UIFocusGlowOutlineMeshEffect>();
+			}
+		}
+
+		if (m_GlowMeshEffect != null)
+		{
+			m_GlowMeshEffect.SetOutlineDistance(m_OutlineDistance);
 		}
 	}
 
-	private GameObject ResolveOutlineTargetObject()
+	private void EnsureFallbackOutline(GameObject targetObject)
+	{
+		if (m_FallbackOutlineComponent == null)
+		{
+			m_FallbackOutlineComponent = targetObject.GetComponent<Outline>();
+			if (m_FallbackOutlineComponent == null)
+			{
+				m_FallbackOutlineComponent = targetObject.AddComponent<Outline>();
+			}
+		}
+
+		if (m_FallbackOutlineComponent != null)
+		{
+			m_FallbackOutlineComponent.effectDistance = m_OutlineDistance;
+			m_FallbackOutlineComponent.useGraphicAlpha = true;
+		}
+	}
+
+	private void HandleTargetImageVerticesDirty()
+	{
+		SyncOverlayImageProperties();
+	}
+
+	private void SyncOverlayImageProperties()
+	{
+		if (m_TargetImage == null || m_GlowOverlayImage == null)
+		{
+			return;
+		}
+
+		if (m_GlowOverlayImage.sprite != m_TargetImage.sprite)
+		{
+			m_GlowOverlayImage.sprite = m_TargetImage.sprite;
+		}
+
+		Sprite targetOverride = m_TargetImage.overrideSprite != m_TargetImage.sprite
+			? m_TargetImage.overrideSprite
+			: null;
+		if (m_GlowOverlayImage.overrideSprite != targetOverride)
+		{
+			m_GlowOverlayImage.overrideSprite = targetOverride;
+		}
+
+		if (m_GlowOverlayImage.type != m_TargetImage.type)
+		{
+			m_GlowOverlayImage.type = m_TargetImage.type;
+		}
+
+		if (m_GlowOverlayImage.preserveAspect != m_TargetImage.preserveAspect)
+		{
+			m_GlowOverlayImage.preserveAspect = m_TargetImage.preserveAspect;
+		}
+
+		if (m_GlowOverlayImage.fillCenter != m_TargetImage.fillCenter)
+		{
+			m_GlowOverlayImage.fillCenter = m_TargetImage.fillCenter;
+		}
+
+		if (m_GlowOverlayImage.fillMethod != m_TargetImage.fillMethod)
+		{
+			m_GlowOverlayImage.fillMethod = m_TargetImage.fillMethod;
+		}
+
+		if (m_GlowOverlayImage.fillOrigin != m_TargetImage.fillOrigin)
+		{
+			m_GlowOverlayImage.fillOrigin = m_TargetImage.fillOrigin;
+		}
+
+		if (!Mathf.Approximately(m_GlowOverlayImage.fillAmount, m_TargetImage.fillAmount))
+		{
+			m_GlowOverlayImage.fillAmount = m_TargetImage.fillAmount;
+		}
+
+		if (m_GlowOverlayImage.fillClockwise != m_TargetImage.fillClockwise)
+		{
+			m_GlowOverlayImage.fillClockwise = m_TargetImage.fillClockwise;
+		}
+
+		if (m_GlowOverlayImage.useSpriteMesh != m_TargetImage.useSpriteMesh)
+		{
+			m_GlowOverlayImage.useSpriteMesh = m_TargetImage.useSpriteMesh;
+		}
+
+		if (!Mathf.Approximately(m_GlowOverlayImage.pixelsPerUnitMultiplier, m_TargetImage.pixelsPerUnitMultiplier))
+		{
+			m_GlowOverlayImage.pixelsPerUnitMultiplier = m_TargetImage.pixelsPerUnitMultiplier;
+		}
+
+		if (m_GlowOverlayImage.maskable != m_TargetImage.maskable)
+		{
+			m_GlowOverlayImage.maskable = m_TargetImage.maskable;
+		}
+
+		if (m_GlowOverlayImage.raycastTarget)
+		{
+			m_GlowOverlayImage.raycastTarget = false;
+		}
+	}
+
+	private Graphic ResolveOutlineTargetGraphic()
 	{
 		if (m_TargetGraphicOverride != null)
 		{
-			return m_TargetGraphicOverride.gameObject;
+			return m_TargetGraphicOverride;
 		}
 
 		Graphic selfGraphic = GetComponent<Graphic>();
 		if (selfGraphic != null)
 		{
-			return gameObject;
+			return selfGraphic;
 		}
 
 		if (m_Selectable != null && m_Selectable.targetGraphic != null)
 		{
-			return m_Selectable.targetGraphic.gameObject;
+			return m_Selectable.targetGraphic;
 		}
 
-		Graphic childGraphic = GetComponentInChildren<Graphic>(true);
-		return childGraphic != null ? childGraphic.gameObject : null;
+		return GetComponentInChildren<Graphic>(true);
+	}
+
+	private void UnregisterTargetImageCallback()
+	{
+		if (m_IsDirtyVerticesRegistered && m_TargetImage != null)
+		{
+			m_TargetImage.UnregisterDirtyVerticesCallback(HandleTargetImageVerticesDirty);
+		}
+		m_IsDirtyVerticesRegistered = false;
+	}
+
+	private static Material ResolveSharedGlowMaterial()
+	{
+		if (s_SharedGlowMaterial == null)
+		{
+			s_SharedGlowMaterial = Resources.Load<Material>(m_SolidGlowMaterialResourcePath);
+		}
+		return s_SharedGlowMaterial;
 	}
 
 	private void UpdateVisualState()
 	{
-		if (m_OutlineComponent == null)
+		bool show = IsFocused && (m_Selectable == null || m_Selectable.interactable);
+
+		if (m_GlowOverlayImage != null)
+		{
+			if (show)
+			{
+				SyncOverlayImageProperties();
+			}
+
+			m_GlowOverlayImage.enabled = show;
+			m_GlowOverlayImage.color = show ? m_GlowColor : m_IdleColor;
+
+			if (m_GlowMeshEffect != null)
+			{
+				m_GlowMeshEffect.SetOutlineDistance(m_OutlineDistance);
+			}
+			return;
+		}
+
+		if (m_FallbackOutlineComponent == null)
 		{
 			return;
 		}
 
-		bool show = IsFocused && (m_Selectable == null || m_Selectable.interactable);
-		m_OutlineComponent.enabled = show;
-		m_OutlineComponent.effectColor = show ? m_GlowColor : m_IdleColor;
-		m_OutlineComponent.effectDistance = m_OutlineDistance;
+		m_FallbackOutlineComponent.enabled = show;
+		m_FallbackOutlineComponent.effectColor = show ? m_GlowColor : m_IdleColor;
+		m_FallbackOutlineComponent.effectDistance = m_OutlineDistance;
 	}
 }
-
