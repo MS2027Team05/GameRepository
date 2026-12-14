@@ -282,7 +282,7 @@ public class MatchLoadingOverlayController : MonoBehaviour
 			ShowOverlays(
 				LoadingOverlayVisualController.ELoadingMessageMode.WaitingForPlayers,
 				1f,
-				true);
+				false);
 		}
 		else
 		{
@@ -577,13 +577,13 @@ public class MatchLoadingOverlayController : MonoBehaviour
 		m_PrimaryOverlay?.SetVisualState(
 			LoadingOverlayVisualController.ELoadingMessageMode.WaitingForPlayers,
 			1f,
-			true);
+			false);
 		if (IsSecondaryOverlayAvailable())
 		{
 			m_SecondaryOverlay.SetVisualState(
 				LoadingOverlayVisualController.ELoadingMessageMode.WaitingForPlayers,
 				1f,
-				true);
+				false);
 		}
 	}
 

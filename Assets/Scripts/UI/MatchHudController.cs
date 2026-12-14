@@ -19,6 +19,8 @@ public class MatchHudController : MonoBehaviour
 	[SerializeField] private TMPro.TMP_Text m_BlueScoreText;
 	[SerializeField] private TMPro.TMP_Text m_CountdownText;
 	[Header("得点演出中の文字")]
+	[Tooltip("文字と背景板をまとめてスライド・表示切替する場合の親RectTransform(任意)。")]
+	[SerializeField] private RectTransform m_GoalBannerRoot;
 	[SerializeField] private TMPro.TMP_Text m_GoalMessageText;
 	[Tooltip("得点時に表示する文言を設定します(未設定時はGOAL!!!)。")]
 	[SerializeField] private string m_GoalBannerMessage;
@@ -31,6 +33,8 @@ public class MatchHudController : MonoBehaviour
 	[Tooltip("中央位置から右外側への開始Xオフセットです(0以下で親Rect幅から自動算出)。")]
 	[SerializeField] private float m_GoalSlideStartOffsetX;
 	[Header("リプレイ演出中の文字(任意)")]
+	[Tooltip("リプレイ表記の文字と背景板をまとめて表示切替する場合の親オブジェクト(任意)。")]
+	[SerializeField] private GameObject m_ReplayBannerRoot;
 	[SerializeField] private TMPro.TMP_Text m_ReplayMessageText;
 	[SerializeField] private string m_ReplayMessage;
 	private string m_LastGoalMessage;
@@ -71,6 +75,7 @@ public class MatchHudController : MonoBehaviour
 	private void OnDisable()
 	{
 		HideGoalBanner();
+		if (m_ReplayBannerRoot != null) m_ReplayBannerRoot.SetActive(false);
 		if (m_ReplayMessageText != null) m_ReplayMessageText.enabled = false;
 		m_HasShownReplayMessage = false;
 		if (m_MatchManager == null)
@@ -124,10 +129,16 @@ public class MatchHudController : MonoBehaviour
 
 	private void UpdateReplayMessage()
 	{
-		if (m_ReplayMessageText == null) return;
+		if (m_ReplayMessageText == null && m_ReplayBannerRoot == null) return;
 		bool visible = m_MatchManager != null && m_MatchManager.IsSpawned &&
 			m_MatchManager.MatchState == MatchManager.EMatchState.GoalReplay;
-		if (m_ReplayMessageText.enabled != visible)
+
+		if (m_ReplayBannerRoot != null && m_ReplayBannerRoot.activeSelf != visible)
+		{
+			m_ReplayBannerRoot.SetActive(visible);
+		}
+
+		if (m_ReplayMessageText != null && m_ReplayMessageText.enabled != visible)
 		{
 			m_ReplayMessageText.enabled = visible;
 		}
@@ -138,7 +149,7 @@ public class MatchHudController : MonoBehaviour
 			return;
 		}
 
-		if (!m_HasShownReplayMessage && !string.IsNullOrWhiteSpace(m_ReplayMessage))
+		if (m_ReplayMessageText != null && !m_HasShownReplayMessage && !string.IsNullOrWhiteSpace(m_ReplayMessage))
 		{
 			m_HasShownReplayMessage = true;
 			m_ReplayMessageText.SetText(m_ReplayMessage);
@@ -187,30 +198,53 @@ public class MatchHudController : MonoBehaviour
 
 	private void EnsureGoalMessageBasePos()
 	{
-		if (m_HasGoalMessageBasePos || m_GoalMessageText == null)
+		if (m_HasGoalMessageBasePos)
 		{
 			return;
 		}
 
-		m_GoalMessageBaseAnchoredPos = m_GoalMessageText.rectTransform.anchoredPosition;
+		RectTransform target = ResolveGoalSlideTarget();
+		if (target == null)
+		{
+			return;
+		}
+
+		m_GoalMessageBaseAnchoredPos = target.anchoredPosition;
 		m_HasGoalMessageBasePos = true;
+	}
+
+	private RectTransform ResolveGoalSlideTarget()
+	{
+		if (m_GoalBannerRoot != null)
+		{
+			return m_GoalBannerRoot;
+		}
+
+		return m_GoalMessageText != null ? m_GoalMessageText.rectTransform : null;
 	}
 
 	private void StartGoalBannerSlide()
 	{
-		if (m_GoalMessageText == null)
+		RectTransform rectTransform = ResolveGoalSlideTarget();
+		if (rectTransform == null)
 		{
 			return;
 		}
 
 		EnsureGoalMessageBasePos();
 		m_WasGoalBannerVisible = true;
-		m_GoalMessageText.enabled = true;
+		if (m_GoalBannerRoot != null && !m_GoalBannerRoot.gameObject.activeSelf)
+		{
+			m_GoalBannerRoot.gameObject.SetActive(true);
+		}
+		if (m_GoalMessageText != null)
+		{
+			m_GoalMessageText.enabled = true;
+		}
 
 		m_GoalSlideTween?.Kill();
 		m_GoalSlideTween = null;
 
-		RectTransform rectTransform = m_GoalMessageText.rectTransform;
 		float startOffsetX = ResolveGoalSlideStartOffsetX(rectTransform);
 		float duration = m_GoalSlideDuration > 0.01f ? m_GoalSlideDuration : m_DefaultGoalSlideDuration;
 
@@ -231,15 +265,20 @@ public class MatchHudController : MonoBehaviour
 		m_WasGoalBannerVisible = false;
 		m_LastGoalScoringTeam = ETeamType.None;
 
-		if (m_GoalMessageText == null)
+		RectTransform slideTarget = ResolveGoalSlideTarget();
+		if (slideTarget != null && m_HasGoalMessageBasePos)
 		{
-			return;
+			slideTarget.anchoredPosition = m_GoalMessageBaseAnchoredPos;
 		}
 
-		m_GoalMessageText.enabled = false;
-		if (m_HasGoalMessageBasePos)
+		if (m_GoalBannerRoot != null && m_GoalBannerRoot.gameObject.activeSelf)
 		{
-			m_GoalMessageText.rectTransform.anchoredPosition = m_GoalMessageBaseAnchoredPos;
+			m_GoalBannerRoot.gameObject.SetActive(false);
+		}
+
+		if (m_GoalMessageText != null)
+		{
+			m_GoalMessageText.enabled = false;
 		}
 	}
 
