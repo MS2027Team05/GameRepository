@@ -3322,7 +3322,7 @@ GameObject:
   m_Component:
   - component: {fileID: 370434210}
   m_Layer: 0
-  m_Name: RedGoalViewPoint
+  m_Name: RedGoalViewPoint_Back
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -3337,7 +3337,7 @@ Transform:
   m_GameObject: {fileID: 370434209}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 110, z: -105}
+  m_LocalPosition: {x: 0, y: 109, z: -105}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -9279,6 +9279,37 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1039832648}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1041204781
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1041204782}
+  m_Layer: 0
+  m_Name: BlueGoalViewPoint_Top
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1041204782
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1041204781}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 120, z: 70}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1979494336}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1059413376
 GameObject:
   m_ObjectHideFlags: 0
@@ -10088,7 +10119,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1164171298}
   m_Layer: 0
-  m_Name: BlueGoalViewPoint
+  m_Name: BlueGoalViewPoint_Back
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -10103,7 +10134,7 @@ Transform:
   m_GameObject: {fileID: 1164171297}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: 1, z: -0, w: 0}
-  m_LocalPosition: {x: 0, y: 110, z: 105}
+  m_LocalPosition: {x: 0, y: 109, z: 105}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -12753,6 +12784,37 @@ Transform:
   - {fileID: 1767782871}
   m_Father: {fileID: 1709871220}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1460485259
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1460485260}
+  m_Layer: 0
+  m_Name: RedGoalViewPoint_Top
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1460485260
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1460485259}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
+  m_LocalPosition: {x: 0, y: 120, z: -70}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1979494336}
+  m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
 --- !u!1 &1464453156
 GameObject:
   m_ObjectHideFlags: 0
@@ -15916,8 +15978,12 @@ MonoBehaviour:
   - {fileID: 151210985}
   - {fileID: 605206970}
   - {fileID: 834982951}
-  m_RedGoalAnchor: {fileID: 1164171298}
-  m_BlueGoalAnchor: {fileID: 370434210}
+  m_RedGoalAnchorCandidates:
+  - {fileID: 1164171298}
+  - {fileID: 1041204782}
+  m_BlueGoalAnchorCandidates:
+  - {fileID: 370434210}
+  - {fileID: 1460485260}
   m_MinHoldDuration: 7
   m_GoalTriggerDistance: 50
   m_FollowPositionSmoothTime: 0.35
@@ -15935,8 +16001,8 @@ MonoBehaviour:
   m_OverviewMaxApproachRatio: 0.55
   m_OverviewMinDistanceToBall: 12
   m_OverviewZoomSmoothTime: 0.6
-  m_PostCutRotationLockDuration: 0
-  m_FollowRotationDeadZoneAngle: 0
+  m_PostCutRotationLockDuration: 0.6
+  m_FollowRotationDeadZoneAngle: 6
   m_GoalExitDistance: 16
   m_GoalEnterDelay: 0.3
   m_GoalMinHoldDuration: 2.5
@@ -16625,11 +16691,13 @@ MonoBehaviour:
   m_PlayerActorPrefab: {fileID: 7006392927258131952, guid: e69881fcb9f4faf4ab6bd737d08d390a, type: 3}
   m_BallActorPrefab: {fileID: 0}
   m_ReplayCamera: {fileID: 1908607711}
-  m_RedGoalAnchorOverride: {fileID: 1164171298}
-  m_BlueGoalAnchorOverride: {fileID: 370434210}
   m_GoalCameraFov: 55
   m_CameraPositionSmoothTime: 0.15
   m_CameraLookAtSmoothTime: 0.12
+  m_PostGoalLookLockDelay: 0.1
+  m_CameraVisibilityObstacleMask:
+    serializedVersion: 2
+    m_Bits: 128
   m_PlaybackSpeed: 1
   m_SkipEndWipe: 0
   m_EndWipeDuration: 0.45
@@ -17468,7 +17536,9 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1164171298}
+  - {fileID: 1041204782}
   - {fileID: 370434210}
+  - {fileID: 1460485260}
   - {fileID: 1476295971}
   - {fileID: 1080426497}
   - {fileID: 246616905}
