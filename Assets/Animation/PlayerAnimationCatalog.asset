@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerAnimationCatalog
   m_BodyController: {fileID: 9100000, guid: 26eea6dddf7d6774eb6d4e0ecfecdedf, type: 2}
   m_TentacleController: {fileID: 9100000, guid: d9e63c126fe0d9b4db1f01ef18842281, type: 2}
+  m_AimBlendSettings: {fileID: 11400000, guid: 614d202d04d749fcbbf425826044f789, type: 2}
   m_Animations:
   - m_Animation: 1
     m_BodyState: Base Layer.Idle

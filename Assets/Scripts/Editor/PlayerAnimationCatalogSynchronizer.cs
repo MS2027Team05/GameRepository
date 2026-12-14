@@ -12,6 +12,7 @@ public static class PlayerAnimationCatalogSynchronizer
 	static PlayerAnimationCatalogSynchronizer()
 	{
 		PlayerAnimationCatalog.Validated += QueueCatalog;
+		PlayerAimBlendSettings.Validated += Queue;
 		EditorApplication.projectChanged += Queue;
 		Queue();
 	}
@@ -40,10 +41,10 @@ public static class PlayerAnimationCatalogSynchronizer
 		if (controller == null) return;
 		bool changed = false;
 		foreach (AnimatorControllerLayer layer in controller.layers)
-			changed |= SynchronizeStates(layer.stateMachine, layer.name + ".", catalog, tentacle);
+			changed |= SynchronizeStates(controller, layer.stateMachine, layer.name + ".", catalog, tentacle);
 		if (changed) { EditorUtility.SetDirty(controller); AssetDatabase.SaveAssetIfDirty(controller); }
 	}
-	private static bool SynchronizeStates(AnimatorStateMachine machine, string prefix, PlayerAnimationCatalog catalog, bool tentacle)
+	private static bool SynchronizeStates(AnimatorController controller, AnimatorStateMachine machine, string prefix, PlayerAnimationCatalog catalog, bool tentacle)
 	{
 		bool changed = false;
 		foreach (ChildAnimatorState child in machine.states)
@@ -52,6 +53,14 @@ public static class PlayerAnimationCatalogSynchronizer
 			foreach (PlayerAnimationDefinition definition in catalog.Animations)
 			{
 				if (definition == null) continue;
+				if (!tentacle && definition.Animation == EPlayerAnimation.SpecialMoveStandby &&
+					path == definition.BodyState && definition.BodyClip != null &&
+					catalog.AimBlendSettings != null && catalog.AimBlendSettings.IsConfigured)
+				{
+					changed |= PlayerAimBlendTreeSynchronizer.Synchronize(controller, child.state,
+						definition.BodyClip, catalog.AimBlendSettings);
+					break;
+				}
 				AnimationClip clip;
 				if (path == (tentacle ? definition.TentacleState : definition.BodyState))
 					clip = tentacle ? definition.TentacleClip : definition.BodyClip;
@@ -63,7 +72,7 @@ public static class PlayerAnimationCatalogSynchronizer
 			}
 		}
 		foreach (ChildAnimatorStateMachine child in machine.stateMachines)
-			changed |= SynchronizeStates(child.stateMachine, prefix + child.stateMachine.name + ".", catalog, tentacle);
+			changed |= SynchronizeStates(controller, child.stateMachine, prefix + child.stateMachine.name + ".", catalog, tentacle);
 		return changed;
 	}
 }

@@ -57,6 +57,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		m_BallCarrier = GetComponent<IBallCarrier>();
 		m_StepGround = GetComponent<IGroundDetector>();
 		m_StepCapsule = GetComponent<CapsuleCollider>();
+		m_AimInputReceiver = GetComponent<PlayerInputReceiver>();
 		if (m_SurfaceMover == null) m_SurfaceMover = GetComponent<PlayerSurfaceMover>();
 		if (m_PlayerController == null) m_PlayerController = GetComponent<PlayerController>();
 		if (m_LandingContact == null) m_LandingContact = GetComponent<PlayerLandingContactDetector>();
@@ -69,6 +70,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 
 	public override void OnNetworkSpawn()
 	{
+		ResetAimBlend();
 		m_LocomotionState.OnValueChanged += HandleLocomotionChanged;
 		m_SpecialMoveState.OnValueChanged += HandleSpecialMoveChanged;
 		m_ThrowState.OnValueChanged += HandleThrowChanged;
@@ -92,6 +94,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		Array.Clear(m_Notifications, 0, m_Notifications.Length);
 		m_LastRespawnStartedAt = double.NegativeInfinity;
 		m_ServerPullPoseFrame = -1;
+		ResetAimBlend();
 		RenderAnimations(true); RefreshRestrictions();
 	}
 
@@ -187,6 +190,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 
 	private void LateUpdate()
 	{
+		UpdateAimBlend();
 		RenderAnimations(false);
 		SampleFootsteps();
 		UpdateLandingRecovery();
@@ -228,7 +232,8 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		{
 			if (!target.IsActive) { target.Evaluate(false); continue; }
 			Animator actor = target.Animator;
-			bool changed = target.Render(0, baseState, m_AnimationCatalog, now, force, hasBall);
+			bool changed = target.SetAimBlendInput(m_RenderedAimInput);
+			changed |= target.Render(0, baseState, m_AnimationCatalog, now, force, hasBall);
 			changed |= target.Render(actor.GetLayerIndex("Throw Layer"), throwState, m_AnimationCatalog, now, force, hasBall);
 			changed |= target.Render(actor.GetLayerIndex("Catch Layer"), acquisition, m_AnimationCatalog, now, force, hasBall);
 			changed |= target.Render(actor.GetLayerIndex("Stun Layer"), stun, m_AnimationCatalog, now, force, hasBall);

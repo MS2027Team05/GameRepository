@@ -70,9 +70,11 @@ public sealed class PlayerAnimationCatalog : ScriptableObject
 {
 	[SerializeField] private RuntimeAnimatorController m_BodyController;
 	[SerializeField] private RuntimeAnimatorController m_TentacleController;
+	[SerializeField] private PlayerAimBlendSettings m_AimBlendSettings;
 	[SerializeField] private PlayerAnimationDefinition[] m_Animations;
 	public RuntimeAnimatorController BodyController => m_BodyController;
 	public RuntimeAnimatorController TentacleController => m_TentacleController;
+	public PlayerAimBlendSettings AimBlendSettings => m_AimBlendSettings;
 	public IReadOnlyList<PlayerAnimationDefinition> Animations => m_Animations;
 	public static event Action<PlayerAnimationCatalog> Validated;
 	private readonly Dictionary<EPlayerAnimation, PlayerAnimationDefinition> m_Index = new Dictionary<EPlayerAnimation, PlayerAnimationDefinition>();
