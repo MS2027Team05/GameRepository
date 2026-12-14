@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
@@ -427,8 +427,11 @@ public partial class MatchManager : NetworkBehaviour
 			return;
 		}
 
-		bool areClientsReady = AreAllDisplayClientsSceneReady() || NetworkManager.ServerTime.Time >= m_SceneReadyDeadlineTime;
-		if (m_IsStartRequested && m_PlayerSpawner.IsSpawned && m_PlayerSpawner.IsReady && m_Ball.IsSpawned && areClientsReady)
+		if (m_IsStartRequested &&
+			m_PlayerSpawner.IsSpawned &&
+			m_PlayerSpawner.IsReady &&
+			m_Ball.IsSpawned &&
+			(AreAllDisplayClientsSceneReady() || NetworkManager.ServerTime.Time >= m_SceneReadyDeadlineTime))
 		{
 			m_IsStartRequested = false;
 			BeginRestartPreparation();
@@ -638,8 +641,10 @@ public partial class MatchManager : NetworkBehaviour
 			return true;
 		}
 
-		foreach (var client in NetworkManager.ConnectedClientsList)
+		IReadOnlyList<NetworkClient> connectedClients = NetworkManager.ConnectedClientsList;
+		for (int i = 0; i < connectedClients.Count; i++)
 		{
+			NetworkClient client = connectedClients[i];
 			if (client.ClientId == Unity.Netcode.NetworkManager.ServerClientId && !IsHost)
 			{
 				continue;
@@ -1028,8 +1033,10 @@ public partial class MatchManager : NetworkBehaviour
 	private void CollectActiveDisplayClients(HashSet<ulong> targetSet)
 	{
 		targetSet.Clear();
-		foreach (var client in NetworkManager.ConnectedClientsList)
+		IReadOnlyList<NetworkClient> connectedClients = NetworkManager.ConnectedClientsList;
+		for (int i = 0; i < connectedClients.Count; i++)
 		{
+			NetworkClient client = connectedClients[i];
 			if (client.ClientId != Unity.Netcode.NetworkManager.ServerClientId || IsHost)
 			{
 				targetSet.Add(client.ClientId);
