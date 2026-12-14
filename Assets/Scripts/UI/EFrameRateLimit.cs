@@ -1,4 +1,4 @@
-/// <summary>
+﻿/// <summary>
 /// フレームレート上限の設定種別を表します。
 /// </summary>
 public enum EFrameRateLimit

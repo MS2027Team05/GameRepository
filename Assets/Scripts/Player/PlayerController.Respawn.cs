@@ -1,4 +1,4 @@
-/// <summary>
+﻿/// <summary>
 /// 復帰モーションと試合進行の制限を組み合わせ、入力と物理制御の許可を管理します。
 /// </summary>
 public partial class PlayerController

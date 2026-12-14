@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// 端末に保存されたフレームレート上限設定を起動時および設定変更時に反映するクラス。

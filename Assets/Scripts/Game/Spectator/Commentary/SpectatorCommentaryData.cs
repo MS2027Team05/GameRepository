@@ -1,4 +1,4 @@
-using Unity.Netcode;
+﻿using Unity.Netcode;
 
 /// <summary>
 /// 観戦カメラの実況システムで検知・再生するイベント種別。
