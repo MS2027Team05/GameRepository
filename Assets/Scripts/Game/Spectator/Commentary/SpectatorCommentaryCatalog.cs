@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -293,17 +293,7 @@ public sealed class SpectatorCommentaryCatalog : ScriptableObject
 				m_Templates = new[]
 				{
 					"ここでボールを奪取！{team}が激しいプレッシャーでマイボールにしました！",
-					"スティール成功！{team}が素早くボールを奪い返します！"
-				}
-			},
-			new CommentaryTemplateEntry
-			{
-				m_EventType = ECommentaryEventType.EnemyStun,
-				m_Priority = 55,
-				m_CooldownSeconds = 4.5f,
-				m_DisplayDuration = 3.0f,
-				m_Templates = new[]
-				{
+					"スティール成功！{team}が素早くボールを奪い返します！",
 					"電撃がヒット！{team}が相手プレイヤーの動きを止めました！",
 					"{team}の電撃アクションが命中！主導権を握ります！"
 				}
@@ -318,6 +308,18 @@ public sealed class SpectatorCommentaryCatalog : ScriptableObject
 				{
 					"{team}がゴール前へ迫ります！シュートチャンス！",
 					"ゴール至近距離！{team}、このまま決め切れるか！？"
+				}
+			},
+			new CommentaryTemplateEntry
+			{
+				m_EventType = ECommentaryEventType.BreakawayAttack,
+				m_Priority = 58,
+				m_CooldownSeconds = 8.0f,
+				m_DisplayDuration = 3.2f,
+				m_Templates = new[]
+				{
+					"{team}が相手を振り切って敵陣へ突破！一気にゴールへ迫ります！",
+					"ディフェンスを置き去りにした！{team}が独走状態で攻め上がります！"
 				}
 			},
 			new CommentaryTemplateEntry

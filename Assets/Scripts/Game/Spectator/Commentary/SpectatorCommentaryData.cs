@@ -1,4 +1,4 @@
-﻿using Unity.Netcode;
+using Unity.Netcode;
 
 /// <summary>
 /// 観戦カメラの実況システムで検知・再生するイベント種別。
@@ -23,8 +23,8 @@ public enum ECommentaryEventType : byte
 	PassCut = 21,
 	GoalSave = 22,
 	BallSteal = 23,
-	EnemyStun = 24,
 	GoalChance = 25,
+	BreakawayAttack = 26,
 	AmbientLead = 30,
 	AmbientTied = 31,
 	AmbientFreeBall = 32,
