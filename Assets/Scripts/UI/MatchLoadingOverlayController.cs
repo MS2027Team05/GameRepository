@@ -163,6 +163,13 @@ public class MatchLoadingOverlayController : MonoBehaviour
 	[Tooltip("カット間・終了時の短いワイプに使う片道時間(秒、0以下で既定値0.25秒)")]
 	[SerializeField] private float m_ShortWipeDuration;
 
+	[Header("イージング設定")]
+	[Tooltip("シーン遷移後のローディング解除ワイプに使うイージング(Unset時はBG側SceneTransitionEffectの設定を使用)")]
+	[SerializeField] private Ease m_RevealWipeEase;
+
+	[Tooltip("カットシーン終了時・カット間・リプレイ終了時の短いワイプに使うイージング(Unset時はBG側SceneTransitionEffectの設定を使用)")]
+	[SerializeField] private Ease m_ShortWipeEase;
+
 	[Header("非試合シーン判定設定")]
 	[Tooltip("ローディング自動非表示対象となるメニュー/リザルト系シーン名(未設定時はTitleScene/LobbyScene/ResultScene)")]
 	[SerializeField] private string[] m_NonMatchSceneNames;
@@ -409,10 +416,10 @@ public class MatchLoadingOverlayController : MonoBehaviour
 
 		if (IsSecondaryOverlayAvailable() && m_SecondaryOverlay.TransitionEffect != null)
 		{
-			m_SecondaryOverlay.TransitionEffect.PlayTransitionOut(halfDuration, 0f);
+			m_SecondaryOverlay.TransitionEffect.PlayTransitionOut(halfDuration, 0f, m_ShortWipeEase);
 		}
 
-		m_PrimaryOverlay.TransitionEffect.PlayTransitionOut(halfDuration, 0f, () =>
+		m_PrimaryOverlay.TransitionEffect.PlayTransitionOut(halfDuration, 0f, m_ShortWipeEase, () =>
 		{
 			m_IsTransitionRunning = false;
 			onScreenCovered?.Invoke();
@@ -442,10 +449,10 @@ public class MatchLoadingOverlayController : MonoBehaviour
 
 		if (IsSecondaryOverlayAvailable() && m_SecondaryOverlay.TransitionEffect != null)
 		{
-			m_SecondaryOverlay.TransitionEffect.PlayTransitionIn(halfDuration, 0f);
+			m_SecondaryOverlay.TransitionEffect.PlayTransitionIn(halfDuration, 0f, m_ShortWipeEase);
 		}
 
-		m_PrimaryOverlay.TransitionEffect.PlayTransitionIn(halfDuration, 0f, () =>
+		m_PrimaryOverlay.TransitionEffect.PlayTransitionIn(halfDuration, 0f, m_ShortWipeEase, () =>
 		{
 			m_IsTransitionRunning = false;
 			onCompleted?.Invoke();
@@ -515,12 +522,12 @@ public class MatchLoadingOverlayController : MonoBehaviour
 
 		if (IsSecondaryOverlayAvailable() && m_SecondaryOverlay.TransitionEffect != null)
 		{
-			m_SecondaryOverlay.TransitionEffect.PlayTransitionIn(wipeDuration, 0f);
+			m_SecondaryOverlay.TransitionEffect.PlayTransitionIn(wipeDuration, 0f, m_RevealWipeEase);
 		}
 
 		if (m_PrimaryOverlay != null && m_PrimaryOverlay.TransitionEffect != null)
 		{
-			m_PrimaryOverlay.TransitionEffect.PlayTransitionIn(wipeDuration, 0f, () =>
+			m_PrimaryOverlay.TransitionEffect.PlayTransitionIn(wipeDuration, 0f, m_RevealWipeEase, () =>
 			{
 				m_IsTransitionRunning = false;
 				onWipeCompleted?.Invoke();

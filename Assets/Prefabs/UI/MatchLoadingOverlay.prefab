@@ -134,8 +134,10 @@ MonoBehaviour:
     m_LoadingContentRoot: {fileID: 5915155022112492959}
     m_VisualController: {fileID: 4713330552621803271}
   m_LoadingTextFadeDuration: 0.35
-  m_RevealWipeDuration: 0.8
-  m_ShortWipeDuration: 1.5
+  m_RevealWipeDuration: 1.2
+  m_ShortWipeDuration: 1.2
+  m_RevealWipeEase: 16
+  m_ShortWipeEase: 7
   m_NonMatchSceneNames: []
 --- !u!1 &3706548840944508925
 GameObject:
@@ -1003,9 +1005,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SceneTransitionEffect
   m_OverlayImage: {fileID: 1726034997299767778}
-  m_Duration: 0.8
+  m_Duration: 1.2
   m_StartDelay: 0
-  m_EaseType: 7
+  m_EaseType: 0
   m_PlayOnStart: 0
   m_DeactivateOnComplete: 1
 --- !u!1 &8420628313818227544
@@ -1097,9 +1099,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SceneTransitionEffect
   m_OverlayImage: {fileID: 8332862481269923725}
-  m_Duration: 0.8
+  m_Duration: 1.2
   m_StartDelay: 0
-  m_EaseType: 2
+  m_EaseType: 0
   m_PlayOnStart: 0
   m_DeactivateOnComplete: 1
 --- !u!1 &9072214464590294907

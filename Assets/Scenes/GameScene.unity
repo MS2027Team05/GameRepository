@@ -15980,10 +15980,8 @@ MonoBehaviour:
   - {fileID: 834982951}
   m_RedGoalAnchorCandidates:
   - {fileID: 1164171298}
-  - {fileID: 1041204782}
   m_BlueGoalAnchorCandidates:
   - {fileID: 370434210}
-  - {fileID: 1460485260}
   m_MinHoldDuration: 7
   m_GoalTriggerDistance: 50
   m_FollowPositionSmoothTime: 0.35
@@ -16700,7 +16698,7 @@ MonoBehaviour:
     m_Bits: 128
   m_PlaybackSpeed: 1
   m_SkipEndWipe: 0
-  m_EndWipeDuration: 0.45
+  m_EndWipeDuration: 0.6
   m_AdditionalHiddenCanvases: []
 --- !u!114 &1908607708
 MonoBehaviour:
