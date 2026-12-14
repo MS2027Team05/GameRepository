@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -23,13 +23,13 @@ public sealed class ReplayPlayer : MonoBehaviour
 	[Header("カメラ設定")]
 	[Tooltip("プレイヤー端末(Display 1)でリプレイ再生に使用するカメラです(任意: 未設定時は自動生成)。")]
 	[SerializeField] private Camera m_ReplayCamera;
-	[Tooltip("Redチーム得点時に使用するゴールカメラアンカー上書き(任意: 未設定時はSpectatorCameraDirectorを使用)。")]
-	[SerializeField] private Transform m_RedGoalAnchorOverride;
-	[Tooltip("Blueチーム得点時に使用するゴールカメラアンカー上書き(任意: 未設定時はSpectatorCameraDirectorを使用)。")]
-	[SerializeField] private Transform m_BlueGoalAnchorOverride;
 	[SerializeField] private float m_GoalCameraFov;
 	[SerializeField] private float m_CameraPositionSmoothTime;
 	[SerializeField] private float m_CameraLookAtSmoothTime;
+	[Tooltip("ゴール到達(GoalTime)からカメラの向きを固定するまでの猶予秒数(0以下でゴール瞬間に固定)。")]
+	[SerializeField] private float m_PostGoalLookLockDelay;
+	[Tooltip("最適アングル自動選定時に視線遮蔽として判定する障害物レイヤーです(0のときは標準レイヤーを使用)。")]
+	[SerializeField] private LayerMask m_CameraVisibilityObstacleMask;
 
 	[Header("再生設定")]
 	[Tooltip("リプレイの再生倍率です(0以下で等倍1.0)。")]
@@ -65,6 +65,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 	private readonly List<Renderer> m_HiddenRenderers = new List<Renderer>(64);
 	private readonly List<Canvas> m_HiddenCanvases = new List<Canvas>(16);
 	private readonly List<Behaviour> m_HiddenVisualBehaviours = new List<Behaviour>(16);
+	private readonly List<Transform> m_AnchorCandidateBuffer = new List<Transform>(8);
 
 	private GameObject m_ActorRoot;
 	private GameObject m_BallActorInstance;
@@ -85,6 +86,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 	private bool m_IsFinishingWipe;
 	private bool m_IsPostMatchReplay;
 	private bool m_HasTriggeredGoalEffect;
+	private bool m_IsLookRotationLocked;
 	private float m_PlaybackTime;
 	private int m_FrameCursor;
 	private Vector3 m_CameraVelocity;
@@ -153,6 +155,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 		m_IsFinishingWipe = false;
 		m_IsPostMatchReplay = isPostMatchReplay;
 		m_HasTriggeredGoalEffect = false;
+		m_IsLookRotationLocked = false;
 		IsReplayActive = true;
 		GameSceneUIManager.SetHudHidden(GameSceneUIManager.EPlayerHudHideReason.Replay, true);
 
@@ -203,6 +206,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 		m_IsFinishingWipe = false;
 		m_IsPostMatchReplay = false;
 		m_HasTriggeredGoalEffect = false;
+		m_IsLookRotationLocked = false;
 		IsReplayActive = false;
 		m_CurrentClip = null;
 		m_OnCompletedCallback = null;
@@ -927,21 +931,23 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 	private void ActivateReplayCameras(ETeamType scoringTeam)
 	{
-		m_ActiveGoalAnchor = ResolveGoalAnchor(scoringTeam);
-		m_CameraVelocity = Vector3.zero;
-		m_LookAtVelocity = Vector3.zero;
-
 		if (m_CachedSpectatorDirector == null)
 		{
 			m_CachedSpectatorDirector = FindFirstObjectByType<SpectatorCameraDirector>();
 		}
+
+		m_ActiveGoalAnchor = ResolveGoalAnchor(scoringTeam, m_CurrentClip);
+		m_IsLookRotationLocked = false;
+		m_CameraVelocity = Vector3.zero;
+		m_LookAtVelocity = Vector3.zero;
 
 		if (m_CachedSpectatorDirector != null)
 		{
 			m_CachedSpectatorDirector.SetReplayOverride(
 				true,
 				scoringTeam,
-				m_BallActorInstance != null ? m_BallActorInstance.transform : null);
+				m_BallActorInstance != null ? m_BallActorInstance.transform : null,
+				m_ActiveGoalAnchor);
 		}
 
 		if (SpectatorDisplayManager.IsDisplay1Spectator)
@@ -1009,7 +1015,30 @@ public sealed class ReplayPlayer : MonoBehaviour
 				posSmooth);
 		}
 
+		if (!m_IsLookRotationLocked && m_CurrentClip != null)
+		{
+			float lockDelay = m_PostGoalLookLockDelay > 0.0f ? m_PostGoalLookLockDelay : 0.0f;
+			if (m_PlaybackTime >= m_CurrentClip.GoalTime + lockDelay)
+			{
+				LockReplayLookRotation();
+			}
+		}
+
+		if (m_IsLookRotationLocked)
+		{
+			return;
+		}
+
 		Vector3 targetLookAt = m_BallActorInstance != null ? m_BallActorInstance.transform.position : Vector3.zero;
+		Vector3 toTarget = targetLookAt - m_ActiveDisplay1Camera.transform.position;
+		float toTargetDistSqr = toTarget.sqrMagnitude;
+		// ボールがカメラ直近または真上・真下へ進入した場合も即時に向きを固定して酔いを防ぎます。
+		if (toTargetDistSqr < 12.25f || Mathf.Abs(toTarget.normalized.y) > 0.92f)
+		{
+			LockReplayLookRotation();
+			return;
+		}
+
 		float lookSmooth = m_CameraLookAtSmoothTime > 0.001f
 			? m_CameraLookAtSmoothTime
 			: m_DefaultCameraLookAtSmoothTime;
@@ -1021,6 +1050,17 @@ public sealed class ReplayPlayer : MonoBehaviour
 			lookSmooth);
 
 		ApplyLookAtRotation(m_ActiveDisplay1Camera, m_SmoothedLookAtPoint);
+	}
+
+	private void LockReplayLookRotation()
+	{
+		if (m_IsLookRotationLocked)
+		{
+			return;
+		}
+
+		m_IsLookRotationLocked = true;
+		m_CachedSpectatorDirector?.SetReplayGoalLookLocked(true);
 	}
 
 	private void RestoreCameras()
@@ -1071,30 +1111,37 @@ public sealed class ReplayPlayer : MonoBehaviour
 		return m_AutoCreatedReplayCamera;
 	}
 
-	private Transform ResolveGoalAnchor(ETeamType scoringTeam)
+	private Transform ResolveGoalAnchor(ETeamType scoringTeam, ReplayClipData clip)
 	{
-		if (scoringTeam == ETeamType.Red && m_RedGoalAnchorOverride != null)
+		m_AnchorCandidateBuffer.Clear();
+		CollectReplayAnchorCandidates(scoringTeam, m_AnchorCandidateBuffer);
+
+		if (m_AnchorCandidateBuffer.Count == 1)
 		{
-			return m_RedGoalAnchorOverride;
+			return m_AnchorCandidateBuffer[0];
 		}
 
-		if (scoringTeam == ETeamType.Blue && m_BlueGoalAnchorOverride != null)
+		if (m_AnchorCandidateBuffer.Count > 1)
 		{
-			return m_BlueGoalAnchorOverride;
-		}
-
-		if (m_CachedSpectatorDirector == null)
-		{
-			m_CachedSpectatorDirector = FindFirstObjectByType<SpectatorCameraDirector>();
-		}
-
-		if (m_CachedSpectatorDirector != null)
-		{
-			Transform directorAnchor = m_CachedSpectatorDirector.GetGoalAnchor(scoringTeam);
-			if (directorAnchor != null)
+			if (clip == null || !clip.IsValid)
 			{
-				return directorAnchor;
+				return m_AnchorCandidateBuffer[0];
 			}
+
+			Transform bestAnchor = m_AnchorCandidateBuffer[0];
+			float bestScore = float.MinValue;
+			for (int i = 0; i < m_AnchorCandidateBuffer.Count; i++)
+			{
+				Transform candidate = m_AnchorCandidateBuffer[i];
+				float score = EvaluateGoalAnchorVisibilityScore(candidate, clip);
+				if (score > bestScore)
+				{
+					bestScore = score;
+					bestAnchor = candidate;
+				}
+			}
+
+			return bestAnchor;
 		}
 
 		EnsureGoalControllersCached();
@@ -1117,6 +1164,91 @@ public sealed class ReplayPlayer : MonoBehaviour
 		}
 
 		return null;
+	}
+
+	private void CollectReplayAnchorCandidates(ETeamType scoringTeam, List<Transform> results)
+	{
+		// ゴールカメラ候補アンカーはSpectatorCameraDirector側の配列を正本として共通参照します。
+		if (m_CachedSpectatorDirector != null)
+		{
+			m_CachedSpectatorDirector.CollectGoalAnchorCandidates(scoringTeam, results);
+		}
+	}
+
+	private float EvaluateGoalAnchorVisibilityScore(Transform anchor, ReplayClipData clip)
+	{
+		if (anchor == null || clip == null || clip.FrameCount <= 0)
+		{
+			return float.MinValue;
+		}
+
+		const int sampleCount = 12;
+		float windowEnd = Mathf.Min(clip.Duration, clip.GoalTime + 0.1f);
+		float windowStart = Mathf.Max(0.0f, windowEnd - 2.0f);
+		int obstacleMask = m_CameraVisibilityObstacleMask != 0
+			? m_CameraVisibilityObstacleMask.value
+			: Physics.DefaultRaycastLayers;
+
+		float totalScore = 0.0f;
+		int validSamples = 0;
+		int frameCursor = 0;
+
+		for (int s = 0; s < sampleCount; s++)
+		{
+			float ratio = sampleCount > 1 ? (float)s / (sampleCount - 1) : 1.0f;
+			float sampleTime = Mathf.Lerp(windowStart, windowEnd, ratio);
+
+			while (frameCursor + 1 < clip.FrameCount && clip.GetFrame(frameCursor + 1).m_Time <= sampleTime)
+			{
+				frameCursor++;
+			}
+
+			ReplayBallPose ballPose = clip.GetFrame(frameCursor).m_Ball;
+			if (!ballPose.m_IsValid)
+			{
+				continue;
+			}
+
+			validSamples++;
+			// ゴール直前〜ゴール瞬間の視認性を重視して重み付けします。
+			float weight = Mathf.Lerp(0.5f, 1.5f, ratio);
+			Vector3 toBall = ballPose.m_Position - anchor.position;
+			float dist = toBall.magnitude;
+
+			if (dist < 3.5f)
+			{
+				totalScore -= 8.0f * weight;
+			}
+			else if (dist < 6.0f)
+			{
+				totalScore -= 2.0f * weight;
+			}
+			else if (dist <= 35.0f)
+			{
+				totalScore += 1.0f * weight;
+			}
+
+			if (dist > 0.01f)
+			{
+				Vector3 dir = toBall / dist;
+				if (Mathf.Abs(dir.y) > 0.90f)
+				{
+					totalScore -= 6.0f * weight;
+				}
+			}
+
+			if (Physics.Linecast(anchor.position, ballPose.m_Position, out RaycastHit hit, obstacleMask, QueryTriggerInteraction.Ignore))
+			{
+				if (hit.collider != null &&
+					hit.collider.GetComponentInParent<BallController>() == null &&
+					hit.collider.GetComponentInParent<PlayerController>() == null)
+				{
+					totalScore -= 10.0f * weight;
+				}
+			}
+		}
+
+		return validSamples > 0 ? totalScore : 0.0f;
 	}
 
 	private void SetActorsBillboardCamera(Camera cam)
