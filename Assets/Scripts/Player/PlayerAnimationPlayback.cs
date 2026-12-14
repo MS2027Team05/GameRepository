@@ -21,7 +21,7 @@ public sealed class PlayerAnimationPlayback
 	}
 	public bool SetAimBlendInput(Vector2 input)
 	{
-		if (m_Tentacle || !IsActive) return false;
+		if (!IsActive) return false;
 		if (m_ParameterController != m_Animator.runtimeAnimatorController)
 		{
 			m_ParameterController = m_Animator.runtimeAnimatorController;
@@ -71,8 +71,9 @@ public sealed class PlayerAnimationPlayback
 		bool manualLoop = definition.Loop && clip != null && !clip.isLooping;
 		bool alignDuration = clip != null && !Mathf.Approximately(clip.length, duration);
 		// Blend Tree内の非ループ差分も、中央待機を基準とする共通の位相でサンプルします。
-		bool directionalBlend = !m_Tentacle && !hasBall && state.m_Animation == EPlayerAnimation.SpecialMoveStandby &&
-			catalog.AimBlendSettings != null && catalog.AimBlendSettings.IsConfigured;
+		PlayerAimBlendSettings blendSettings = m_Tentacle ? catalog.TentacleAimBlendSettings : catalog.AimBlendSettings;
+		bool directionalBlend = !hasBall && state.m_Animation == EPlayerAnimation.SpecialMoveStandby &&
+			blendSettings != null && blendSettings.IsConfigured;
 		normalized = definition.Loop ? normalized % 1f : Mathf.Clamp01(normalized);
 		bool wrongState = m_Animator.GetCurrentAnimatorStateInfo(layer).fullPathHash != hash &&
 			(!m_Animator.IsInTransition(layer) || m_Animator.GetNextAnimatorStateInfo(layer).fullPathHash != hash);

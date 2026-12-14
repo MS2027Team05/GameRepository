@@ -2,6 +2,7 @@
 
 /// <summary>
 /// 非所持時の特殊移動待機で使用する方向差分と、入力の補間時間を管理します。
+/// 身体と触手は別アセットを参照し、入力の補間時間は身体側の設定を共通で使用します。
 /// </summary>
 [CreateAssetMenu(menuName = "Game/Player Aim Blend Settings")]
 public sealed class PlayerAimBlendSettings : ScriptableObject

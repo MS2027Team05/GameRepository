@@ -53,12 +53,14 @@ public static class PlayerAnimationCatalogSynchronizer
 			foreach (PlayerAnimationDefinition definition in catalog.Animations)
 			{
 				if (definition == null) continue;
-				if (!tentacle && definition.Animation == EPlayerAnimation.SpecialMoveStandby &&
-					path == definition.BodyState && definition.BodyClip != null &&
-					catalog.AimBlendSettings != null && catalog.AimBlendSettings.IsConfigured)
+				PlayerAimBlendSettings blendSettings = tentacle ? catalog.TentacleAimBlendSettings : catalog.AimBlendSettings;
+				AnimationClip center = tentacle ? definition.TentacleClip : definition.BodyClip;
+				if (definition.Animation == EPlayerAnimation.SpecialMoveStandby &&
+					path == (tentacle ? definition.TentacleState : definition.BodyState) && center != null &&
+					blendSettings != null && blendSettings.IsConfigured)
 				{
 					changed |= PlayerAimBlendTreeSynchronizer.Synchronize(controller, child.state,
-						definition.BodyClip, catalog.AimBlendSettings);
+						center, blendSettings);
 					break;
 				}
 				AnimationClip clip;

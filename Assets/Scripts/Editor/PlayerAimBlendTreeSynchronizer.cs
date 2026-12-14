@@ -3,7 +3,7 @@ using UnityEditor.Animations;
 using UnityEngine;
 
 /// <summary>
-/// 身体側の通常待機だけを方向ブレンドにし、所持用待機と触手は変更しません。
+/// 身体・触手の通常待機を方向ブレンドにし、所持用待機は変更しません。
 /// </summary>
 public static class PlayerAimBlendTreeSynchronizer
 {

@@ -598,8 +598,8 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			// 移動開始に成功したのでリソースを消費
 			m_PlayerResource?.TryConsume(airMoveCost);
 
-			// 空中ではJumpを再生し直さず、Fallへ戻して移動を継続します。
-			m_AnimationController?.PlaySpecialMoveFall();
+			// 空中追加移動と同時に専用Jumpを再生し、終了後は共通定義でFallへ戻します。
+			m_AnimationController?.PlaySpecialMoveAirJump();
 			CompleteFallStart(airTargetPoint, airTargetNormal);
 
 			return true;
@@ -717,7 +717,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		}
 
 		if (m_GravityMover != null && m_GravityMover.IsFalling && m_UsedAimMove) return;
-		if (m_AnimationController == null || !m_AnimationController.BeginSpecialMoveAim()) return;
+		if (m_AnimationController == null || !m_AnimationController.BeginSpecialMoveAim(IsFalling)) return;
 		m_IsMoveActionHeld = true;
 		m_MoveSoundHoldStarted = Time.unscaledTimeAsDouble;
 	}
