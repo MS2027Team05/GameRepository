@@ -1,4 +1,5 @@
 ﻿using SoundSystem;
+using Unity.Profiling;
 using UnityEngine;
 
 /// <summary>試合の開始・ゴール・ボールの移動を、各端末の音に結び付けます。</summary>
@@ -11,7 +12,7 @@ public sealed class MatchSoundController : MonoBehaviour
 	[SerializeField] private SoundManager m_ManagerPrefab;
 	[Tooltip("プレー中に流す曲です。Clipが空の場合は効果音だけで試せます。")]
 	[SerializeField] private SoundData m_MatchMusic;
-	[Tooltip("試合時間に応じて切り替える曲と再開条件です。未設定なら従来の試合曲を使います。")]
+	[Tooltip("試合曲の切り替えと初回カウントダウンの音量設定です。未設定なら従来の試合曲を使います。")]
 	[SerializeField] private MatchMusicSettings m_MusicSettings;
 
 	private MatchManager m_Match;
@@ -26,13 +27,11 @@ public sealed class MatchSoundController : MonoBehaviour
 	private float m_WindGain;
 	private double m_NextWindAttempt;
 	private const double m_WindRetrySeconds = 0.25;
-	private readonly BgmPlayback m_ReplayMusic = new BgmPlayback();
 	private SoundHandle m_CountdownHandle;
 	private int m_LastCountdown = -1;
 	private readonly MatchMusicController m_Music = new MatchMusicController();
 	private bool m_Playing;
-	private MatchMusicSettings m_LastMusicSettings;
-	private int m_MusicRevision;
+	private static readonly ProfilerMarker m_StartSeMarker = new ProfilerMarker("Sound.Match.StartSE");
 
 	private void Awake()
 	{
@@ -47,15 +46,20 @@ public sealed class MatchSoundController : MonoBehaviour
 		m_Ball = ball;
 		m_Match.MatchStateChanged += HandleState;
 		m_Match.GoalScored += HandleGoal;
-		m_Match.RemainingTimeChanged += RefreshMusic;
-		if (m_Match.MatchState == MatchManager.EMatchState.Playing)
-		{
-			StartPlaying(false);
-		}
+		AudioPreloader.PrepareGameSounds();
+		m_Music.Prepare(m_MusicSettings, m_MatchMusic);
+		ApplyState(m_Match.MatchState, false);
 	}
 
-	private void HandleState(MatchManager.EMatchState state)
+	internal bool HasPendingAudioPreload => GameSoundBank.HasPendingPreload ||
+		MatchMusicController.HasPendingPreload(m_MusicSettings, m_MatchMusic);
+
+	private void HandleState(MatchManager.EMatchState state) => ApplyState(state, true);
+
+	private void ApplyState(MatchManager.EMatchState state, bool playCue)
 	{
+		m_Music.HandleState(state, m_Match, m_MusicSettings, m_MatchMusic, m_Manager);
+		m_Music.Update(m_Match, m_MusicSettings, m_MatchMusic, ref m_Manager, transform);
 		if (state != MatchManager.EMatchState.Countdown)
 		{
 			m_LastCountdown = -1;
@@ -66,7 +70,7 @@ public sealed class MatchSoundController : MonoBehaviour
 		{
 			if (!m_Playing)
 			{
-				StartPlaying(true);
+				StartPlaying(playCue);
 			}
 		}
 		else
@@ -77,44 +81,26 @@ public sealed class MatchSoundController : MonoBehaviour
 				m_Manager?.FadeOut(m_BallHandle);
 				SetWindTarget(null);
 			}
-			// 短いリプレイやスキップでも、カウントには試合曲の余韻を持ち込みません。
-			m_Music.Stop(m_Manager, state != MatchManager.EMatchState.Countdown);
 		}
 	}
 
 	private void StartPlaying(bool playCue)
 	{
 		m_Playing = true;
-		if (playCue)
+		using (m_StartSeMarker.Auto())
 		{
-			PreviewStart();
+			if (playCue)
+			{
+				PreviewStart();
+			}
+			if (m_Ball != null) m_BallHandle = GameSoundBank.Play(EGameSound.BallLoop, m_Ball.VisualTransform);
 		}
-		if (m_Ball != null) m_BallHandle = GameSoundBank.Play(EGameSound.BallLoop, m_Ball.VisualTransform);
-		RefreshMusic(m_Match.RemainingTimeSeconds);
-	}
-
-	private void RefreshMusic(int remaining)
-	{
-		if (!m_Playing || ReplayPlayer.IsReplayActive) return;
-		m_LastMusicSettings = m_MusicSettings;
-		m_MusicRevision = m_MusicSettings != null ? m_MusicSettings.Revision : 0;
-		m_Music.Refresh(m_Match, remaining, m_MusicSettings, m_MatchMusic, m_Manager);
-		m_Music.Ensure(ref m_Manager, transform);
 	}
 
 	private void Update()
 	{
 		UpdateCountdownAudio();
-		// 試合時計を止めるデバッグ設定でも再開曲の終了時刻を検出します。
-		if (m_Playing && (m_Music.WaitingForRestartEnd || m_LastMusicSettings != m_MusicSettings ||
-			(m_MusicSettings != null && m_MusicRevision != m_MusicSettings.Revision)))
-		{
-			RefreshMusic(m_Match.RemainingTimeSeconds);
-		}
-		else if (m_Playing && !ReplayPlayer.IsReplayActive)
-		{
-			m_Music.Ensure(ref m_Manager, transform);
-		}
+		m_Music.Update(m_Match, m_MusicSettings, m_MatchMusic, ref m_Manager, transform);
 	}
 
 	private void UpdateCountdownAudio()
@@ -131,30 +117,11 @@ public sealed class MatchSoundController : MonoBehaviour
 		m_CountdownHandle = GameSoundBank.Play(EGameSound.Countdown, transform);
 	}
 
-	internal void StartReplayMusic()
-	{
-		m_Music.Stop(m_Manager, true);
-		StopReplayMusic();
-		m_ReplayMusic.Select(m_MusicSettings != null ? m_MusicSettings.ReplayTrack : null, m_Manager);
-		m_ReplayMusic.Ensure(ref m_Manager, transform);
-	}
+	internal void StartReplayMusic() => m_Music.BeginReplay(m_Manager);
 
-	/// <summary>映像の終端に合わせて曲を絞ります。短い映像でも前半は立ち上がりに使えます。</summary>
-	internal void UpdateReplayMusic(float elapsed, float duration, float speed)
-	{
-		if (m_MusicSettings == null || m_MusicSettings.ReplayTrack == null || speed <= 0f || elapsed >= duration) return;
-		float fadeLength = Mathf.Min(duration * 0.5f, m_MusicSettings.ReplayTrack.FadeOutDuration * speed);
-		if (duration - elapsed > fadeLength) m_ReplayMusic.Ensure(ref m_Manager, transform);
-		if (fadeLength > 0f && m_Manager != null && m_ReplayMusic.Current.IsValid)
-		{
-			m_Manager.SetVolume(m_ReplayMusic.Current, Mathf.Clamp01((duration - elapsed) / fadeLength));
-		}
-	}
+	internal void UpdateReplayMusic(float elapsed, float duration, float speed) => m_Music.UpdateReplay(elapsed, duration, speed, m_Manager);
 
-	internal void StopReplayMusic()
-	{
-		m_ReplayMusic.Stop(m_Manager, false);
-	}
+	internal void StopReplayMusic() => m_Music.EndReplay(m_Manager);
 
 	/// <summary>描画位置が更新されたボールの移動距離から、この端末での風音の強さを求めます。</summary>
 	private void LateUpdate()
@@ -235,13 +202,11 @@ public sealed class MatchSoundController : MonoBehaviour
 		{
 			m_Match.MatchStateChanged -= HandleState;
 			m_Match.GoalScored -= HandleGoal;
-			m_Match.RemainingTimeChanged -= RefreshMusic;
 		}
 		m_Playing = false;
 		m_Music.Stop(m_Manager, true);
 		m_Manager?.Stop(m_BallHandle);
 		SetWindTarget(null);
-		m_ReplayMusic.Stop(m_Manager, true);
 		m_Manager?.Stop(m_CountdownHandle);
 		m_CountdownHandle = default;
 		m_LastCountdown = -1;

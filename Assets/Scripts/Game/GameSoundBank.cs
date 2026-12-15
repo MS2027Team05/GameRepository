@@ -1,4 +1,5 @@
-﻿using SoundSystem;
+﻿using System.Collections.Generic;
+using SoundSystem;
 using UnityEngine;
 
 /// <summary>値を音声設定配列の添字とリプレイ消音マスクのビット位置に使うため、既存項目の順序を維持します。</summary>
@@ -51,6 +52,50 @@ public sealed class GameSoundBank : ScriptableObject
 
 	private static GameSoundBank m_Bank;
 	private static GameSoundBank Bank => m_Bank != null ? m_Bank : (m_Bank = Resources.Load<GameSoundBank>("GameSoundBank"));
+	// 初期配置で使う復帰音を先に準備し、登録済みのSEを順に返します。
+	internal static IEnumerable<SoundData> EnumeratePreloadTracks()
+	{
+		var bank = Bank;
+		if (bank == null || bank.m_Sounds == null)
+		{
+			yield break;
+		}
+
+		int respawn = (int)EGameSound.Respawn;
+		if (respawn < bank.m_Sounds.Length)
+		{
+			yield return bank.m_Sounds[respawn];
+		}
+		for (int i = 0; i < bank.m_Sounds.Length; i++)
+		{
+			if (i != respawn)
+			{
+				yield return bank.m_Sounds[i];
+			}
+		}
+	}
+
+	internal static bool HasPendingPreload
+	{
+		get
+		{
+			// 事前ロード要求済みのバンクだけを確認します。毎フレームResourcesを読み込みません。
+			var bank = m_Bank;
+			if (bank == null || bank.m_Sounds == null)
+			{
+				return false;
+			}
+			for (int i = 0; i < bank.m_Sounds.Length; i++)
+			{
+				if (AudioPreloader.IsLoading(bank.m_Sounds[i]))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
 	internal static float SpecialMoveHoldSeconds => Bank != null ? Bank.m_SpecialMoveHoldSeconds : 0f;
 	internal static float FlightSoundDistance => Bank != null ? Bank.m_FlightSoundDistance : 0f;
 	public static bool UsesGlobalAudience(EGameSound cue) => cue == EGameSound.Countdown || cue == EGameSound.BallLoop ||

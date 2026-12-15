@@ -14,3 +14,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SoundSystem.SoundSettings
   m_InitialPoolSize: 16
   m_MaxPoolSize: 32
+  m_SceneExitSeSeconds: 1
+  m_SceneExitBgmSeconds: 1

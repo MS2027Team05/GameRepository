@@ -173,7 +173,14 @@ public class InGamePauseMenuController : MonoBehaviour
 
 		if (m_LeaveGameButton != null)
 		{
-			m_LeaveGameButton.onClick.AddListener(LeaveGame);
+			m_LeaveGameButton.onClick.AddListener(() =>
+			{
+				var network = NetworkManager.Singleton;
+				if (network != null && network.IsServer && GameSessionResetCoordinator.Instance != null)
+					MenuButtonSound.RunSharedClick(this, m_LeaveGameButton.transform, LeaveGame);
+				else
+					MenuButtonSound.RunAfterClick(this, m_LeaveGameButton, LeaveGame);
+			});
 		}
 	}
 

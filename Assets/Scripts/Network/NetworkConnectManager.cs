@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -214,12 +214,12 @@ public class NetworkConnectManager : NetworkBehaviour
 
 		if (m_ClientButton != null)
 		{
-			m_ClientButton.onClick.AddListener(StartAsClient);
+			m_ClientButton.onClick.AddListener(() => MenuButtonSound.RunAfterClick(this, m_ClientButton, StartAsClient, fadeMusic: false));
 		}
 
 		if (m_ClientSpectatorButton != null)
 		{
-			m_ClientSpectatorButton.onClick.AddListener(StartAsSpectatorClient);
+			m_ClientSpectatorButton.onClick.AddListener(() => MenuButtonSound.RunAfterClick(this, m_ClientSpectatorButton, StartAsSpectatorClient, fadeMusic: false));
 		}
 
 		if (m_QuitButton != null)
@@ -256,7 +256,7 @@ public class NetworkConnectManager : NetworkBehaviour
 		// HostPlayerPanel ボタン
 		if (m_StartLobbyButton != null)
 		{
-			m_StartLobbyButton.onClick.AddListener(ProceedToLobbyScene);
+			m_StartLobbyButton.onClick.AddListener(() => MenuButtonSound.RunSharedClick(this, m_StartLobbyButton.transform, ProceedToLobbyScene));
 		}
 
 		if (m_HostDisconnectButton != null)

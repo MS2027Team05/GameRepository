@@ -1,4 +1,5 @@
-﻿using SoundSystem;
+﻿using System.Collections.Generic;
+using SoundSystem;
 using UnityEngine;
 
 /// <summary>試合シーン以外のBGMをシーン名ごとに設定します。</summary>
@@ -14,6 +15,21 @@ public sealed class SceneMusicSettings : ScriptableObject
 		internal SoundData Music => m_Music;
 	}
 	[SerializeField] private SceneEntry[] m_Scenes;
+
+	internal IEnumerable<SoundData> EnumeratePreloadTracks()
+	{
+		if (m_Scenes == null)
+		{
+			yield break;
+		}
+		foreach (var entry in m_Scenes)
+		{
+			if (entry != null)
+			{
+				yield return entry.Music;
+			}
+		}
+	}
 
 	internal SoundData FindTrack(string sceneName)
 	{

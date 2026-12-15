@@ -40,6 +40,8 @@ namespace SoundSystem
 		internal Transform FollowTarget => m_IsAttached ? m_Target : null;
 		private bool m_FadingOut;
 		internal bool IsFadingOut => m_FadingOut;
+		internal bool IsMusic => m_Music;
+		internal double RemainingFadeOutSeconds => m_FadingOut ? System.Math.Max(0d, m_FadeStart + m_FadeDuration - FadeTime) : 0d;
 		private bool m_SilentBeyondMax;
 		private OcclusionProcessor m_Occlusion;
 		private static AudioListener m_Listener;
@@ -299,14 +301,16 @@ namespace SoundSystem
 			m_FadeDuration = duration;
 		}
 
-		internal bool FadeOutOnSceneExit()
+		internal bool FadeOutOnSceneExit(float? seconds = null)
 		{
-			if (m_Paused || AudioListener.pause || (!m_FadingOut && Data.FadeOutDuration <= 0f)) return false;
+			float duration = seconds ?? Data.FadeOutDuration;
+			if (m_Paused || AudioListener.pause || (seconds.HasValue && duration <= 0f) ||
+				(!m_FadingOut && duration <= 0f)) return false;
 			// 常駐プールで最後の音量変化だけを再生し、元のシーンや追従対象の破棄から切り離します。
 			m_Lifetime = ESoundLifetime.Persistent;
 			m_IsAttached = false;
 			m_Target = null;
-			if (!m_FadingOut) BeginFadeOut(Data.FadeOutDuration);
+			if (!m_FadingOut || (seconds.HasValue && RemainingFadeOutSeconds > duration)) BeginFadeOut(duration);
 			return true;
 		}
 

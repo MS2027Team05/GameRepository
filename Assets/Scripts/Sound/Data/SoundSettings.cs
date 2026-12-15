@@ -15,6 +15,15 @@ namespace SoundSystem
 		[Tooltip("同時に使えるSE音源の上限です。1以上にします。すべて使用中のとき、新しい音は再生されません。")]
 		[SerializeField, Min(1)] private int m_MaxPoolSize;
 
+		[Header("シーン遷移時の音声設定")]
+		[SerializeField, Min(0f), Tooltip("決定音を終了させるまでの最大秒数です。0なら即時停止します。")]
+		private float m_SceneExitSeSeconds;
+		[SerializeField, Min(0f), Tooltip("シーン遷移前にBGMをフェードアウトする秒数です。0なら即時停止します。")]
+		private float m_SceneExitBgmSeconds;
+
+		internal float SceneExitSeSeconds => float.IsFinite(m_SceneExitSeSeconds) ? Mathf.Max(0f, m_SceneExitSeSeconds) : 0f;
+		internal float SceneExitBgmSeconds => float.IsFinite(m_SceneExitBgmSeconds) ? Mathf.Max(0f, m_SceneExitBgmSeconds) : 0f;
+
 		public int InitialPoolSize => m_InitialPoolSize;
 		public int MaxPoolSize => m_MaxPoolSize;
 

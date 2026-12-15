@@ -9,27 +9,15 @@ internal sealed class MatchMusicSettingsEditor : Editor
 	{
 		DrawDefaultInspector();
 		serializedObject.Update();
-		int middle = serializedObject.FindProperty("m_MiddlePercent").intValue;
 		int final = serializedObject.FindProperty("m_FinalPercent").intValue;
-		if (middle > final)
-		{
-			EditorGUILayout.HelpBox("終盤開始を中盤開始以降に設定してください。現在の設定では中盤の長さが0になります。", MessageType.Warning);
-			final = middle;
-		}
 		Rect bar = EditorGUILayout.GetControlRect(false, 12f);
-		DrawSection(bar, 0, middle, new Color(0.25f, 0.65f, 0.45f));
-		DrawSection(bar, middle, final, new Color(0.22f, 0.53f, 0.82f));
+		DrawSection(bar, 0, final, new Color(0.25f, 0.65f, 0.45f));
 		DrawSection(bar, final, 100, new Color(0.88f, 0.49f, 0.23f));
-		EditorGUILayout.LabelField($"序盤 0%　｜　中盤 {middle}%　｜　終盤 {final}%");
-		float restart = serializedObject.FindProperty("m_RestartSeconds").floatValue;
-		EditorGUILayout.HelpBox($"得点後の再開から {restart:0.##} 秒間は再開曲の区間です。", MessageType.None);
+		EditorGUILayout.LabelField($"序盤 0%　｜　終盤 {final}%");
 		EditorGUILayout.Space();
 		EditorGUILayout.LabelField("各曲のフェード時間 (秒)", EditorStyles.boldLabel);
 		DrawFades("m_Opening");
-		DrawFades("m_Middle");
 		DrawFades("m_Final");
-		DrawFades("m_Restart");
-		DrawFades("m_Replay");
 	}
 
 	private static void DrawSection(Rect bar, int start, int end, Color color)

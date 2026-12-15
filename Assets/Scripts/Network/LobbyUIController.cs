@@ -94,6 +94,7 @@ public class LobbyUIController : MonoBehaviour
 		{
 			m_LobbyManager.OnLobbyDataChanged += RefreshAllUI;
 			m_LobbyManager.OnGameSceneLoadStarted += ShowLoadingPanel;
+			m_LobbyManager.OnGameSceneLoadCancelled += RestoreLobbyAfterLoadCancelled;
 			m_LobbyManager.OnDisconnectedFromHost += ShowDisconnectNoticePanel;
 		}
 
@@ -124,6 +125,7 @@ public class LobbyUIController : MonoBehaviour
 		{
 			m_LobbyManager.OnLobbyDataChanged -= RefreshAllUI;
 			m_LobbyManager.OnGameSceneLoadStarted -= ShowLoadingPanel;
+			m_LobbyManager.OnGameSceneLoadCancelled -= RestoreLobbyAfterLoadCancelled;
 			m_LobbyManager.OnDisconnectedFromHost -= ShowDisconnectNoticePanel;
 		}
 
@@ -218,6 +220,10 @@ public class LobbyUIController : MonoBehaviour
 
 	private void HandleTitleDismissed()
 	{
+		if (m_LobbyManager != null && m_LobbyManager.IsGameStarting)
+		{
+			return;
+		}
 		bool isServer = NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
 		bool isPlayerHost = NetworkConnectManager.IsPlayerHost;
 		bool isSpectator = IsLocalPlayerSpectator();
@@ -375,7 +381,40 @@ public class LobbyUIController : MonoBehaviour
 			m_CharacterDisplayRoot.SetActive(false);
 		}
 
+		bool wasLoading = m_LoadingPanel != null && m_LoadingPanel.activeSelf;
 		SetPanelActive(m_LoadingPanel, true);
+		if (!wasLoading)
+		{
+			StartCoroutine(PrepareLoadingAudio());
+		}
+	}
+
+	private System.Collections.IEnumerator PrepareLoadingAudio()
+	{
+		// 白いロード画面を表示してから未準備の音声を再確認します。
+		yield return null;
+		if (m_LobbyManager != null && m_LobbyManager.IsGameStarting)
+		{
+			AudioPreloader.PrepareAll();
+		}
+	}
+
+	private void RestoreLobbyAfterLoadCancelled()
+	{
+		if (m_DisconnectNoticePanel != null && m_DisconnectNoticePanel.activeSelf)
+		{
+			return;
+		}
+		SetupPanelVisibility();
+		RefreshAllUI();
+		if (m_TitleOverlay != null && m_TitleOverlay.IsTitleActive)
+		{
+			SetInitialSelectedButton(m_TitleStartButton);
+		}
+		else
+		{
+			SetLobbyInitialSelectedButton();
+		}
 	}
 
 	private void ShowDisconnectNoticePanel()
@@ -487,12 +526,12 @@ public class LobbyUIController : MonoBehaviour
 		// ホスト操作
 		if (m_StartGameButton != null)
 		{
-			m_StartGameButton.onClick.AddListener(() => m_LobbyManager?.StartGame());
+			m_StartGameButton.onClick.AddListener(() => m_LobbyManager?.StartGameFromButton(m_StartGameButton.transform, false));
 		}
 
 		if (m_LeaveLobbyButton != null)
 		{
-			m_LeaveLobbyButton.onClick.AddListener(() => m_LobbyManager?.LeaveLobby());
+			m_LeaveLobbyButton.onClick.AddListener(() => MenuButtonSound.RunAfterClick(this, m_LeaveLobbyButton, () => m_LobbyManager?.LeaveLobby()));
 		}
 
 		if (m_SkipTutorialToggle != null)
@@ -541,7 +580,7 @@ public class LobbyUIController : MonoBehaviour
 
 		if (m_DebugForceStartButton != null)
 		{
-			m_DebugForceStartButton.onClick.AddListener(() => m_LobbyManager?.ForceStartGameDebug());
+			m_DebugForceStartButton.onClick.AddListener(() => m_LobbyManager?.StartGameFromButton(m_DebugForceStartButton.transform, true));
 		}
 
 		if (m_DebugModeToggle != null)
@@ -557,7 +596,7 @@ public class LobbyUIController : MonoBehaviour
 
 	private void RefreshAllUI()
 	{
-		if (m_LobbyManager == null || NetworkManager.Singleton == null)
+		if (m_LobbyManager == null || NetworkManager.Singleton == null || m_LobbyManager.IsGameStarting)
 		{
 			return;
 		}

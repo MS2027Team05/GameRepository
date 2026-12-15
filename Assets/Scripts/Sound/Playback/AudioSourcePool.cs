@@ -157,6 +157,29 @@ namespace SoundSystem
 			}
 		}
 
+		internal bool HasActiveVoices => m_Available.Count < m_Voices.Count;
+
+		// クロスフェード中の旧曲も含め、すべてのBGM音源の終了を待てるようにします。
+		internal double FadeOutForTransition(float seconds)
+		{
+			CollectFinished();
+			double remaining = 0d;
+			for (int i = 0; i < m_Voices.Count; i++)
+			{
+				SoundVoice voice = m_Voices[i];
+				if (!voice.InUse) continue;
+				if (!voice.FadeOutOnSceneExit(seconds))
+				{
+					Return(i);
+					continue;
+				}
+
+				if (voice.IsMusic) SoundManager.ReportBgmDebug(voice.Source.clip, "遷移フェードアウト開始");
+				remaining = System.Math.Max(remaining, voice.RemainingFadeOutSeconds);
+			}
+			return remaining;
+		}
+
 		internal void StopAll()
 		{
 			for (int i = 0; i < m_Voices.Count; i++)
@@ -170,7 +193,9 @@ namespace SoundSystem
 
 		private void Return(int slot)
 		{
-			VoiceReturned?.Invoke(new SoundHandle(m_Owner, slot, m_Voices[slot].Generation));
+			SoundVoice voice = m_Voices[slot];
+			if (voice.IsMusic) SoundManager.ReportBgmDebug(voice.Source.clip, "再生終了");
+			VoiceReturned?.Invoke(new SoundHandle(m_Owner, slot, voice.Generation));
 			m_Voices[slot].Reset();
 			m_Available.Push(slot);
 		}

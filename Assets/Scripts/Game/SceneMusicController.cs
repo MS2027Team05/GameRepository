@@ -1,4 +1,5 @@
-﻿using SoundSystem;
+﻿using System.Collections;
+using SoundSystem;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -24,7 +25,14 @@ internal sealed class SceneMusicController : MonoBehaviour
 		SceneManager.activeSceneChanged += OnActiveSceneChanged;
 	}
 
-	private void Start() => Refresh(SceneManager.GetActiveScene());
+	private IEnumerator Start()
+	{
+		Refresh(SceneManager.GetActiveScene());
+		m_Manager = GameSoundBank.GetOrCreateManager();
+		// 起動画面の描画を先に行い、音声の準備要求を複数フレームへ分散します。
+		yield return null;
+		yield return AudioPreloader.PrepareAtStartup(m_Settings);
+	}
 	private void Update() => m_Music.Ensure(ref m_Manager, null);
 	private void OnActiveSceneChanged(Scene previous, Scene next) => Refresh(next);
 
