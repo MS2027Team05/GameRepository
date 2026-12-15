@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
@@ -19,7 +19,7 @@ public sealed class UIFocusGlowOutline : MonoBehaviour,
 	private const string m_SolidGlowMaterialResourcePath = "UI/UISolidGlowOutline";
 	private const string m_GlowChildObjectName = "__FocusGlowOutline";
 
-	private static Material s_SharedGlowMaterial;
+	private static Material m_SharedGlowMaterial;
 
 	[Header("発光枠線カラー設定")]
 	[Tooltip("フォーカス時の基本枠線カラー(鮮やかな黄色)")]
@@ -404,11 +404,11 @@ public sealed class UIFocusGlowOutline : MonoBehaviour,
 
 	private static Material ResolveSharedGlowMaterial()
 	{
-		if (s_SharedGlowMaterial == null)
+		if (m_SharedGlowMaterial == null)
 		{
-			s_SharedGlowMaterial = Resources.Load<Material>(m_SolidGlowMaterialResourcePath);
+			m_SharedGlowMaterial = Resources.Load<Material>(m_SolidGlowMaterialResourcePath);
 		}
-		return s_SharedGlowMaterial;
+		return m_SharedGlowMaterial;
 	}
 
 	private void UpdateVisualState()

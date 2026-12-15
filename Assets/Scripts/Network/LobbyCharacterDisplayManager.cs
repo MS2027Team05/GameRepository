@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
@@ -11,12 +11,35 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 {
 	public struct SlotDisplayInfo
 	{
-		public bool IsOccupied;
-		public ETeamType Team;
-		public int SlotIndex;
-		public LobbyPlayerData PlayerData;
-		public Vector3 WorldPosition;
-		public Transform CustomizeCameraAnchor;
+		private readonly bool m_IsOccupied;
+		private readonly ETeamType m_Team;
+		private readonly int m_SlotIndex;
+		private readonly LobbyPlayerData m_PlayerData;
+		private readonly Vector3 m_WorldPosition;
+		private readonly Transform m_CustomizeCameraAnchor;
+
+		public bool IsOccupied => m_IsOccupied;
+		public ETeamType Team => m_Team;
+		public int SlotIndex => m_SlotIndex;
+		public LobbyPlayerData PlayerData => m_PlayerData;
+		public Vector3 WorldPosition => m_WorldPosition;
+		public Transform CustomizeCameraAnchor => m_CustomizeCameraAnchor;
+
+		public SlotDisplayInfo(
+			bool isOccupied,
+			ETeamType team,
+			int slotIndex,
+			LobbyPlayerData playerData,
+			Vector3 worldPosition,
+			Transform customizeCameraAnchor)
+		{
+			m_IsOccupied = isOccupied;
+			m_Team = team;
+			m_SlotIndex = slotIndex;
+			m_PlayerData = playerData;
+			m_WorldPosition = worldPosition;
+			m_CustomizeCameraAnchor = customizeCameraAnchor;
+		}
 	}
 
 	[Serializable]
@@ -419,15 +442,13 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 				continue;
 			}
 
-			results.Add(new SlotDisplayInfo
-			{
-				IsOccupied = slot.IsOccupied,
-				Team = team,
-				SlotIndex = i,
-				PlayerData = slot.LastPlayerData,
-				WorldPosition = slot.GetTargetWorldPosition(modelFootPivotOffset, displayScale),
-				CustomizeCameraAnchor = slot.CustomizeCameraAnchor,
-			});
+			results.Add(new SlotDisplayInfo(
+				slot.IsOccupied,
+				team,
+				i,
+				slot.LastPlayerData,
+				slot.GetTargetWorldPosition(modelFootPivotOffset, displayScale),
+				slot.CustomizeCameraAnchor));
 		}
 	}
 
