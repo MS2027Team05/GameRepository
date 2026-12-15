@@ -76,6 +76,12 @@ public class PlayerResourceGaugeUI : MonoBehaviour
 		m_RightNormalFullHeight = m_RightNormalMask.rect.height;
 		m_RightOrangeFullHeight = m_RightOrangeMask.rect.height;
 
+		// 各ゲージの縦横比をマテリアルに設定
+		SetAspectRatio(m_LeftNormalMaterial, m_LeftNormalImage);
+		SetAspectRatio(m_LeftOrangeMaterial, m_LeftOrangeImage);
+		SetAspectRatio(m_RightNormalMaterial, m_RightNormalImage);
+		SetAspectRatio(m_RightOrangeMaterial, m_RightOrangeImage);
+
 		// ゲージ画像の表示領域の縦横比を取得
 		float aspectRatio =
 			m_LeftNormalImage.rectTransform.rect.width /
@@ -126,6 +132,21 @@ public class PlayerResourceGaugeUI : MonoBehaviour
 		image.material = material;
 
 		return material;
+	}
+
+	private void SetAspectRatio(Material material, Image image)
+	{
+		if (material == null || image == null)
+			return;
+
+		Rect rect = image.rectTransform.rect;
+
+		if (rect.height <= 0f)
+			return;
+
+		float aspectRatio = rect.width / rect.height;
+
+		material.SetFloat("_AspectRatio", aspectRatio);
 	}
 
 	private void Update()

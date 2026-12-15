@@ -10,7 +10,7 @@ Shader "UI/ArcGauge"
         _CenterUV ("Arc Center UV", Vector) = (0.5,0.5,0,0)
         _StartAngle ("Start Angle", Float) = 90
         _SweepAngle ("Sweep Angle", Float) = 152
-        _AspectRatio ("Rect Aspect Ratio", Float) = 0.6666667
+        _AspectRatio ("Rect Aspect Ratio", Float) = 1
 
         _StencilComp ("Stencil Comparison", Float) = 8
         _Stencil ("Stencil ID", Float) = 0
@@ -96,6 +96,47 @@ Shader "UI/ArcGauge"
                 return o;
             }
 
+            // 楕円の円弧上における移動速度
+            float GetArcSpeed(float angle, float aspect)
+            {
+                float rad = angle * 0.0174532925;
+
+                float sinValue = sin(rad);
+                float cosValue = cos(rad);
+
+                return sqrt(
+                    aspect * aspect * sinValue * sinValue +
+                    cosValue * cosValue
+                );
+            }
+
+            // 指定角度間の円弧の長さを数値積分で求める
+            float CalculateArcLength(
+                float startAngle,
+                float endAngle,
+                float aspect)
+            {
+                if (endAngle <= startAngle)
+                    return 0.0;
+
+                const int STEPS = 32;
+
+                float angleRange = endAngle - startAngle;
+                float step = angleRange / STEPS;
+
+                float totalLength = 0.0;
+
+                for (int j = 0; j < STEPS; j++)
+                {
+                    float sampleAngle =
+                        startAngle + (j + 0.5) * step;
+
+                    totalLength += GetArcSpeed(sampleAngle, aspect);
+                }
+
+                return totalLength * step * 0.0174532925;
+            }
+
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 color =
@@ -103,9 +144,6 @@ Shader "UI/ArcGauge"
                     * i.color;
 
                 float2 direction = i.uv - _CenterUV.xy;
-
-                // RectTransformの縦横比を考慮
-                direction.x *= _AspectRatio;
 
                 float angle =
                     atan2(direction.y, direction.x)
@@ -132,13 +170,29 @@ Shader "UI/ArcGauge"
                 // エネルギー割合を取得
                 float energyRatio = saturate(_Fill);
 
-                // 表示する円弧の角度を計算
-                float visibleAngle = sweep * energyRatio;
+                if (energyRatio <= 0.0 || delta > sweep)
+                    discard;
 
-                // 開始位置からの角度が、表示範囲内か判定
-                float visibleDelta = delta - (sweep - visibleAngle);
+                // 円弧全体の長さ
+                float totalArcLength = CalculateArcLength(
+                    0.0,
+                    sweep,
+                    _AspectRatio
+                );
 
-                if (visibleDelta < 0.0 || delta > sweep)
+                // 現在位置から円弧終端までの長さ
+                float remainingArcLength = CalculateArcLength(
+                    delta,
+                    sweep,
+                    _AspectRatio
+                );
+
+                // エネルギー割合に対応する表示可能な長さ
+                float visibleArcLength =
+                    totalArcLength * energyRatio;
+
+                // 終端側から必要な長さだけ表示する
+                if (remainingArcLength > visibleArcLength)
                     discard;
 
                 #ifdef UNITY_UI_CLIP_RECT
