@@ -10,14 +10,12 @@ public partial class BallController
 	{
 		public Vector3 m_Origin;
 		public Vector3 m_Direction;
-		public float m_ObstacleDistance;
 		public double m_StartedAt;
 		public float m_FirstMovementTime;
-		public float m_PreviousTravel;
 	}
 
+	private readonly BallFlightPrediction m_FlightPrediction = new BallFlightPrediction();
 	private ThrowFlightVisual? m_ThrowFlight;
-	private int m_ThrowObstacleMask;
 	private const float m_MaxMovementWait = 0.15f;
 	private const float m_MaxBlendDuration = 0.45f;
 
@@ -31,23 +29,15 @@ public partial class BallController
 			!holder.TryTakeThrowAim(out Vector3 direction, out Vector3? target)) return;
 
 		if (target.HasValue) direction = ResolveThrowDirection(origin, direction, target.Value);
+		if (!TryGetRespawnSphere(out _, out float radius, out _)) radius = 0f;
+		m_FlightPrediction.Build(m_BallPhysics, origin, direction, m_ShootPower, radius,
+			m_MaxMovementWait + m_MaxBlendDuration);
 		m_ThrowFlight = new ThrowFlightVisual
 		{
 			m_Origin = origin,
 			m_Direction = direction,
-			m_StartedAt = Time.timeAsDouble,
-			m_ObstacleDistance = FindThrowObstacle(origin, direction)
+			m_StartedAt = Time.timeAsDouble
 		};
-	}
-
-	// 壁の向こうまで表示が先行しないよう、射出時に一度だけ球の通り道を調べます。
-	private float FindThrowObstacle(Vector3 origin, Vector3 direction)
-	{
-		if (!TryGetRespawnSphere(out _, out float radius, out _)) return float.PositiveInfinity;
-		if (m_ThrowObstacleMask == 0) m_ThrowObstacleMask = LayerMask.GetMask("Default", "Ground", "BallSurface");
-		float maxDistance = m_ShootPower * (m_MaxMovementWait + m_MaxBlendDuration);
-		return Physics.SphereCast(origin, radius, direction, out RaycastHit hit, maxDistance,
-			m_ThrowObstacleMask, QueryTriggerInteraction.Ignore) ? hit.distance : float.PositiveInfinity;
 	}
 
 	/// <summary>
@@ -83,11 +73,8 @@ public partial class BallController
 		float blend = 0f;
 		if (flight.m_FirstMovementTime > 0f)
 		{
-			// 反射して進行方向が変わったら、直線の予測を続けず本体の動きを使います。
 			float duration = Mathf.Clamp(flight.m_FirstMovementTime * 4f, 0.16f, m_MaxBlendDuration);
 			blend = Mathf.SmoothStep(0f, 1f, (elapsed - flight.m_FirstMovementTime) / duration);
-			if (travel < flight.m_PreviousTravel - 0.01f) blend = 1f;
-			flight.m_PreviousTravel = travel;
 		}
 		else if (elapsed > m_MaxMovementWait)
 		{
@@ -101,19 +88,7 @@ public partial class BallController
 			return;
 		}
 
-		float deceleration = m_BallPhysics != null ? m_BallPhysics.FlightDeceleration : 0f;
-		float distance = (m_ShootPower - 0.5f * deceleration * elapsed) * elapsed;
-		Vector3 projected = flight.m_Origin + flight.m_Direction * distance;
-		Vector3 position = Vector3.Lerp(projected, actual, blend);
-		if (float.IsFinite(flight.m_ObstacleDistance))
-		{
-			// 壁で先に止まってから本体へ逆戻りしないよう、残り距離の6割までに先行を抑えます。
-			float wall = flight.m_ObstacleDistance;
-			float limit = Mathf.Lerp(Mathf.Clamp(travel, 0f, wall), wall, 0.6f);
-			float excess = Vector3.Dot(position - flight.m_Origin, flight.m_Direction) - limit;
-			if (excess > 0f) position -= flight.m_Direction * excess;
-		}
-		m_VisualRoot.position = position;
+		m_VisualRoot.position = m_FlightPrediction.Evaluate(elapsed, flight.m_FirstMovementTime, blend, actual);
 		m_ThrowFlight = flight;
 	}
 
