@@ -259,6 +259,7 @@ MonoBehaviour:
   m_EnablePulse: 1
   m_PulseSpeed: 5
   m_PulseIntensity: 0.18
+  m_TargetGraphicOverride: {fileID: 0}
 --- !u!1 &123013183
 GameObject:
   m_ObjectHideFlags: 0
@@ -810,6 +811,7 @@ MonoBehaviour:
   m_EnablePulse: 1
   m_PulseSpeed: 5
   m_PulseIntensity: 0.18
+  m_TargetGraphicOverride: {fileID: 0}
 --- !u!1 &404412827
 GameObject:
   m_ObjectHideFlags: 0
@@ -1352,6 +1354,7 @@ MonoBehaviour:
   m_EnablePulse: 1
   m_PulseSpeed: 5
   m_PulseIntensity: 0.18
+  m_TargetGraphicOverride: {fileID: 0}
 --- !u!1 &566722279
 GameObject:
   m_ObjectHideFlags: 0
@@ -1629,6 +1632,7 @@ MonoBehaviour:
   m_EnablePulse: 1
   m_PulseSpeed: 5
   m_PulseIntensity: 0.18
+  m_TargetGraphicOverride: {fileID: 0}
 --- !u!1 &647854287
 GameObject:
   m_ObjectHideFlags: 0
@@ -1769,6 +1773,7 @@ MonoBehaviour:
   m_EnablePulse: 1
   m_PulseSpeed: 5
   m_PulseIntensity: 0.18
+  m_TargetGraphicOverride: {fileID: 0}
 --- !u!1 &702992950
 GameObject:
   m_ObjectHideFlags: 0
@@ -2372,6 +2377,7 @@ MonoBehaviour:
   m_EnablePulse: 1
   m_PulseSpeed: 5
   m_PulseIntensity: 0.18
+  m_TargetGraphicOverride: {fileID: 0}
 --- !u!1 &914261787
 GameObject:
   m_ObjectHideFlags: 0
@@ -2512,6 +2518,7 @@ MonoBehaviour:
   m_EnablePulse: 1
   m_PulseSpeed: 5
   m_PulseIntensity: 0.18
+  m_TargetGraphicOverride: {fileID: 0}
 --- !u!1 &941482081
 GameObject:
   m_ObjectHideFlags: 0
@@ -2652,6 +2659,7 @@ MonoBehaviour:
   m_EnablePulse: 1
   m_PulseSpeed: 5
   m_PulseIntensity: 0.18
+  m_TargetGraphicOverride: {fileID: 0}
 --- !u!1 &960849253
 GameObject:
   m_ObjectHideFlags: 0
@@ -3066,6 +3074,7 @@ MonoBehaviour:
   m_EnablePulse: 1
   m_PulseSpeed: 5
   m_PulseIntensity: 0.18
+  m_TargetGraphicOverride: {fileID: 0}
 --- !u!1 &1083494003
 GameObject:
   m_ObjectHideFlags: 0
@@ -4094,6 +4103,7 @@ MonoBehaviour:
   m_EnablePulse: 1
   m_PulseSpeed: 5
   m_PulseIntensity: 0.18
+  m_TargetGraphicOverride: {fileID: 0}
 --- !u!1 &1562938655
 GameObject:
   m_ObjectHideFlags: 0
@@ -4666,6 +4676,7 @@ MonoBehaviour:
   m_EnablePulse: 1
   m_PulseSpeed: 5
   m_PulseIntensity: 0.18
+  m_TargetGraphicOverride: {fileID: 0}
 --- !u!1 &1741520707
 GameObject:
   m_ObjectHideFlags: 0
@@ -4853,6 +4864,7 @@ MonoBehaviour:
   m_EnablePulse: 1
   m_PulseSpeed: 5
   m_PulseIntensity: 0.18
+  m_TargetGraphicOverride: {fileID: 0}
 --- !u!1 &1841345832
 GameObject:
   m_ObjectHideFlags: 0
