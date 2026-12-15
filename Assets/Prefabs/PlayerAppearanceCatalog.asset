@@ -63,6 +63,8 @@ MonoBehaviour:
     m_WomanMaterial: {fileID: 2100000, guid: 450c097ef4df4724da2bcb0c27009e98, type: 2}
   m_RedTeamMaterial: {fileID: 2100000, guid: 7340e023a7497d4418a61add8538555c, type: 2}
   m_BlueTeamMaterial: {fileID: 2100000, guid: 3f4aba630f13053419b234b7768eca15, type: 2}
+  m_RedTeamBodyColor: 9
+  m_BlueTeamBodyColor: 1
   m_RedTeamDisplayColor: {r: 1, g: 0, b: 0, a: 1}
   m_BlueTeamDisplayColor: {r: 0, g: 0, b: 1, a: 1}
   m_DefaultTeamDisplayColor: {r: 0, g: 0, b: 0, a: 0}

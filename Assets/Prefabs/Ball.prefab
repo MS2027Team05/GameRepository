@@ -254,6 +254,7 @@ GameObject:
   - component: {fileID: 7969707258151822165}
   - component: {fileID: 2053310451881934135}
   - component: {fileID: 22302541817656807}
+  - component: {fileID: 6906041537526087311}
   m_Layer: 8
   m_Name: Ball
   m_TagString: Untagged
@@ -814,3 +815,20 @@ MonoBehaviour:
   m_MaxSampleCount: 64
   m_TeleportDistance: 10
   m_BoltLength: 2
+--- !u!114 &6906041537526087311
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7223661482325723954}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e72a49c01d8347f5a681e2c4f9b03d14, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BallVisualScaleController
+  m_BallController: {fileID: 7636002575303798792}
+  m_UnheldScaleMultiplier: 1.65
+  m_HeldScaleMultiplier: 1
+  m_ExpandDuration: 0.24
+  m_ShrinkDuration: 0.15

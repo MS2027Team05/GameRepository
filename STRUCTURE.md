@@ -6,7 +6,7 @@
 
 ### 1. 試合進行・リスタート・得点演出
 - **エントリーポイント**: `Game/MatchManager` がサーバー権限で試合状態 (`Waiting` / `PreparingRestart` / `OpeningCutscene` / `Countdown` / `Playing` / `GoalCelebration` / `GoalReplay` / `Finished`)・制限時間・チーム得点・全端末のシーン読込完了待機およびデバッグ用時間/燃料無制限設定を統括します。
-- **ローディング同期とオープニングカットシーン**: `UI/MatchLoadingOverlayController` が `GameScene` 開始時から全端末の読込完了・初期配置完了までローディング待機幕を維持し、`Opening/OpeningCutscenePlayer` が `SceneTransitionEffect` のワイプ解除とともにプレイヤー視点 (Display 1) および観戦視点 (Display 1/2) で `Unity Splines` ベースのカメラ演出を再生した後に `Countdown` へ移行します。
+- **ローディング同期とオープニングカットシーン**: `UI/MatchLoadingOverlayController` (演出表示は `UI/LoadingOverlayVisualController` に分離) が `LobbyScene` からの遷移開始時にシーンを跨いでローディング進捗と待機幕を維持し、ローカル読込完了後は他プレイヤー待機文言へ切り替えたうえで全端末の読込完了・初期配置完了まで待機します。その後 `Opening/OpeningCutscenePlayer` が `SceneTransitionEffect` のワイプ解除とともにプレイヤー視点 (Display 1) および観戦視点 (Display 1/2) で `Unity Splines` ベースのカメラ演出を再生した後に `Countdown` へ移行します。
 - **スポーンとリスタート**: `Network/PlayerSpawner` が陣営別・配置番号別の自陣ゴール付近/中央付近スポーン地点 (`RedGoalSpawn` / `RedCenterSpawn` / `BlueGoalSpawn` / `BlueCenterSpawn`) を保持し、初期配置は両チーム自陣ゴール付近、得点後は得点側を自陣ゴール付近・失点側を中央付近へ `PlayerController.PrepareForRestart` で再配置します。Owner 側は `PlayerController.Respawn` による姿勢・カメラ・アニメーション初期化に加えて `IPlayerResource.ResetToFull` で燃料を100%へ戻し、完了応答後に `Countdown` へ遷移します。
 - **得点演出とHUD**: `MatchManager.TryAddGoalScore` で得点確定後に全端末へ通知し、各端末の `GoalController` が配置済み ParticleSystem を再生します。全端末での粒子消滅完了を受けて次フェーズへ移行し、`UI/MatchHudController` が同期状態に応じた得点メッセージやカウントダウンを表示します。
 
@@ -65,7 +65,8 @@ GameRepository/
 │   │   │   ├── BallController.ThrowRelease.cs # 手離れ姿勢・射出位置と描画の引き渡し
 │   │   │   ├── BallController.ThrowFlight.cs  # Clientの飛翔予測・正式座標への合流管理
 │   │   │   ├── BallHoldAttachment.cs        # 描画専用階層(VisualRoot)の所持ジョイント付け替え・復元
-│   │   │   ├── BallOutOfBoundsRespawner.cs  # 場外/埋まり検知・安全な復帰位置の探索
+│   │   │   ├── BallVisualScaleController.cs # ボール未所持/所持/引き寄せ時のVisualRootスケール補間制御
+│   │   │   ├── BallOutOfBoundsRespawner.cs  # 場外/埋まり検知・安全な復帰位置の探索・初期位置復帰
 │   │   │   ├── Physics/                     # Free Flight・Homing・Surface物理制御
 │   │   │   │   ├── BallPhysicsController.cs # [EntryPoint] ボール物理状態統括 (Air/Collision/Homing/Surface・障害物判定・診断)
 │   │   │   │   ├── BallBounce.cs            # ボールの跳ね返り挙動制御
@@ -125,11 +126,12 @@ GameRepository/
 │   │   │   ├── LobbyManager.cs              # [EntryPoint] ロビー通信同期・ゲーム開始制御
 │   │   │   ├── LobbyTeamSelectPanelController.cs # 途中参加・未所属時・席替え用チーム/観戦選択UI制御
 │   │   │   ├── LobbyUIController.cs         # ロビーUI表示・ロール別パネル制御
-│   │   │   ├── LobbyAppearancePickerUI.cs   # ロビー内キャラ・カラー選択UI制御
+│   │   │   ├── LobbyAppearancePickerUI.cs   # ロビー内ローカルプレイヤー追従型のモデル種別選択UI制御
+│   │   │   ├── LobbyPlayerNameOverlayUI.cs  # ロビー最大4名の2Dネームプレート表示・座標追従制御
 │   │   │   ├── LobbyCharacterDisplayManager.cs # ロビー内3Dモデル表示・台座同期
 │   │   │   ├── LobbyPlayerDisplay.cs        # 表示特化キャラクター外見・頭上ネーム・リプレイアニメ制御
 │   │   │   ├── LobbyPlayerData.cs           # ロビー参加プレイヤー同期データ構造体
-│   │   │   ├── LocalPlayerProfilePreferences.cs # 端末別設定(キャラ・色・チーム・IP・感度)永続化
+│   │   │   ├── LocalPlayerProfilePreferences.cs # 端末別設定(キャラ・色・チーム・IP・感度・FPS上限)永続化
 │   │   │   ├── SessionPlayerDataStore.cs    # ロビー設定・試合結果/個人表彰のシーン間引継ぎ管理
 │   │   │   ├── PlayerSpawner.cs             # [EntryPoint] 陣営別プレイヤースポーン・リスタート統括
 │   │   │   ├── SpectatorDisplayManager.cs   # Display 1/2 観戦カメラ・UI出力統括
@@ -175,18 +177,23 @@ GameRepository/
 │   │   │   ├── PlayerOutOfBoundsRespawner.cs# [EntryPoint] 範囲外検知・復帰要求
 │   │   │   └── PlayerEdgeDiagnostics.cs     # 接地境界脱落時の診断HUD描画
 │   │   └── UI/                      # 汎用・画面別UI制御
+│   │       ├── GameSceneUIManager.cs        # [EntryPoint] ローカルPlayerへのHUD接続および観戦/リプレイ/カットシーン別表示制御
 │   │       ├── UIInputReceiver.cs           # UI系統入力検知・InputAction分離
 │   │       ├── UIFocusGlowOutline.cs        # 汎用UIフォーカス発光枠線制御
+│   │       ├── UIFocusGlowOutlineMeshEffect.cs # 単色発光枠線用メッシュ拡張・UV供給エフェクト
 │   │       ├── PlayerResourceGaugeUI.cs     # リソースゲージ表示更新
 │   │       ├── PlayerActionHelpUI.cs        # 入力デバイス(マウス/PAD)連動の右下操作補助UI制御
 │   │       ├── PlayerWorldTargetUI.cs       # ボール・ゴール・味方プレイヤーの画面上補助マーカーUI制御
 │   │       ├── PlayerUIResolutionManager.cs # 画面解像度比率に応じたプレイヤーUIスケール調整
 │   │       ├── InGamePauseMenuController.cs # [EntryPoint] Escメニュー・設定連携・ロビー復帰
 │   │       ├── MatchHudController.cs        # 試合時間・得点・状態メッセージ表示
+│   │       ├── BallStolenAlertBannerUI.cs   # ボール引き剥がし時の被奪取側チームHUD警告バナー制御
 │   │       ├── ResultAwardItemUI.cs         # リザルト個人表彰1項目表示
 │   │       ├── ResultUIController.cs        # [EntryPoint] リザルト画面制御・外見/表彰表示・復帰制御
-│   │       ├── SettingsPanelController.cs   # 設定画面(感度・音量・描画設定)制御
-│   │       ├── MatchLoadingOverlayController.cs # GameScene初期ロード待機幕・カット間ワイプ連携制御
+│   │       ├── SettingsPanelController.cs   # 設定画面(感度・音量・FPS上限・描画設定)制御
+│   │       ├── FrameRateLimitApplier.cs     # 起動時・設定変更時のFPS上限(60/144/無制限)適用
+│   │       ├── LoadingOverlayVisualController.cs # ローディング文字ウェーブ演出・文言切替・プログレスバー表示制御
+│   │       ├── MatchLoadingOverlayController.cs # Lobby->Game間の共通ロード待機幕・他プレイヤー待機切替・カット間ワイプ連携制御
 │   │       └── SceneTransitionEffect.cs     # 画面トランジション演出制御
 │   ├── Settings/                    # プロジェクト設定・URP描画設定
 │   ├── Shader/                      # カスタムシェーダー格納 (アウトライン・遮蔽シルエット等)

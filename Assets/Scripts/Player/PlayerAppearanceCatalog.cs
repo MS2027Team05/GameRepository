@@ -36,6 +36,10 @@ public sealed class PlayerAppearanceCatalog : ScriptableObject
 	[SerializeField] private Material m_RedTeamMaterial;
 	[SerializeField] private Material m_BlueTeamMaterial;
 
+	[Header("チーム別固定ボディカラー設定")]
+	[SerializeField] private EHighlightColor m_RedTeamBodyColor;
+	[SerializeField] private EHighlightColor m_BlueTeamBodyColor;
+
 	[Header("チーム表示色設定(ロビー頭上ネーム・台座演出用)")]
 	[SerializeField] private Color m_RedTeamDisplayColor;
 	[SerializeField] private Color m_BlueTeamDisplayColor;
@@ -160,6 +164,22 @@ public sealed class PlayerAppearanceCatalog : ScriptableObject
 
 		previewColor = Color.white;
 		return false;
+	}
+
+	/// <summary>
+	/// 所属チームに対応する固定ボディカラーを取得します。
+	/// </summary>
+	public EHighlightColor GetTeamBodyColor(ETeamType team)
+	{
+		switch (team)
+		{
+			case ETeamType.Red:
+				return m_RedTeamBodyColor;
+			case ETeamType.Blue:
+				return m_BlueTeamBodyColor;
+			default:
+				return EHighlightColor.Black;
+		}
 	}
 
 	/// <summary>

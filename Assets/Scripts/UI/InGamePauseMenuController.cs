@@ -330,13 +330,6 @@ public class InGamePauseMenuController : MonoBehaviour
 		}
 
 		m_SettingsPanel.Open();
-
-		// ゲームパッド操作用に設定パネル内の最初の操作可能UI要素を選択
-		Selectable firstSelectable = m_SettingsPanel.GetComponentInChildren<Selectable>();
-		if (firstSelectable != null)
-		{
-			SetSelectedUIObject(firstSelectable.gameObject);
-		}
 	}
 
 	/// <summary>

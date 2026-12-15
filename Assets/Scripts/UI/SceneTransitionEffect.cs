@@ -118,34 +118,59 @@ public class SceneTransitionEffect : MonoBehaviour
 	/// </summary>
 	public void PlayTransitionIn(float durationOverride, float startDelayOverride, Action onComplete = null)
 	{
-		EnsureInitialized();
-		if (m_OverlayImage == null)
+		PlayTransitionIn(durationOverride, startDelayOverride, Ease.Unset, onComplete);
+	}
+
+	/// <summary>
+	/// 所要時間・開始遅延・イージングを指定してトランジションイン演出を開始します。
+	/// </summary>
+	public void PlayTransitionIn(float durationOverride, float startDelayOverride, Ease easeOverride, Action onComplete = null)
+	{
+		if (!PrepareTransitionInVisuals())
 		{
 			onComplete?.Invoke();
 			return;
 		}
 
-		m_CurrentTween?.Kill();
-
 		float duration = durationOverride > 0f ? durationOverride : m_Duration;
 		float delay = startDelayOverride >= 0f ? startDelayOverride : m_StartDelay;
+		Ease ease = ResolveEase(easeOverride);
+
+		m_CurrentTween = m_OverlayImage.DOFillAmount(0f, duration)
+			.SetDelay(delay)
+			.SetEase(ease)
+			.OnComplete(() => CompleteTransitionIn(onComplete));
+	}
+
+	private Ease ResolveEase(Ease easeOverride)
+	{
+		return easeOverride != Ease.Unset ? easeOverride : m_EaseType;
+	}
+
+	private bool PrepareTransitionInVisuals()
+	{
+		EnsureInitialized();
+		if (m_OverlayImage == null)
+		{
+			return false;
+		}
+
+		m_CurrentTween?.Kill();
 
 		// 初期状態として全画面を暗転で覆う
 		m_OverlayImage.gameObject.SetActive(true);
 		m_OverlayImage.fillOrigin = (int)Image.OriginHorizontal.Right;
 		m_OverlayImage.fillAmount = 1f;
+		return true;
+	}
 
-		m_CurrentTween = m_OverlayImage.DOFillAmount(0f, duration)
-			.SetDelay(delay)
-			.SetEase(m_EaseType)
-			.OnComplete(() =>
-			{
-				if (m_DeactivateOnComplete)
-				{
-					m_OverlayImage.gameObject.SetActive(false);
-				}
-				onComplete?.Invoke();
-			});
+	private void CompleteTransitionIn(Action onComplete)
+	{
+		if (m_DeactivateOnComplete && m_OverlayImage != null)
+		{
+			m_OverlayImage.gameObject.SetActive(false);
+		}
+		onComplete?.Invoke();
 	}
 
 	/// <summary>
@@ -161,6 +186,14 @@ public class SceneTransitionEffect : MonoBehaviour
 	/// </summary>
 	public void PlayTransitionOut(float durationOverride, float startDelayOverride, Action onComplete = null)
 	{
+		PlayTransitionOut(durationOverride, startDelayOverride, Ease.Unset, onComplete);
+	}
+
+	/// <summary>
+	/// 所要時間・開始遅延・イージングを指定してトランジションアウト演出を開始します。
+	/// </summary>
+	public void PlayTransitionOut(float durationOverride, float startDelayOverride, Ease easeOverride, Action onComplete = null)
+	{
 		EnsureInitialized();
 		if (m_OverlayImage == null)
 		{
@@ -172,6 +205,7 @@ public class SceneTransitionEffect : MonoBehaviour
 
 		float duration = durationOverride > 0f ? durationOverride : m_Duration;
 		float delay = startDelayOverride >= 0f ? startDelayOverride : m_StartDelay;
+		Ease ease = ResolveEase(easeOverride);
 
 		m_OverlayImage.gameObject.SetActive(true);
 		m_OverlayImage.fillOrigin = (int)Image.OriginHorizontal.Left;
@@ -179,7 +213,7 @@ public class SceneTransitionEffect : MonoBehaviour
 
 		m_CurrentTween = m_OverlayImage.DOFillAmount(1f, duration)
 			.SetDelay(delay)
-			.SetEase(m_EaseType)
+			.SetEase(ease)
 			.OnComplete(() =>
 			{
 				onComplete?.Invoke();

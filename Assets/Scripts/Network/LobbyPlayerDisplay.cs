@@ -29,6 +29,7 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 	private Transform m_TargetBillboardTransform;
 	private Vector3 m_InitialNameScale;
 	private bool m_HasCachedScale;
+	private bool m_IsNameVisible = true;
 
 	private void Awake()
 	{
@@ -38,7 +39,7 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 
 	private void LateUpdate()
 	{
-		if (m_NameText == null || !m_NameText.gameObject.activeInHierarchy)
+		if (m_NameText == null || !m_NameText.gameObject.activeInHierarchy || !m_IsNameVisible)
 		{
 			return;
 		}
@@ -86,6 +87,34 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 	public void SetBillboardCameraOverride(Camera overrideCamera)
 	{
 		m_OverrideCamera = overrideCamera;
+	}
+
+	/// <summary>
+	/// 頭上3Dネームテキストの表示/非表示を切り替えます(2D UIネーム表示時はfalseにします)。
+	/// </summary>
+	public void SetNameTextVisible(bool visible)
+	{
+		m_IsNameVisible = visible;
+		ResolveReferences();
+
+		if (m_NameText != null)
+		{
+			m_NameText.gameObject.SetActive(visible);
+		}
+
+		if (m_NameBillboardRoot != null && m_NameBillboardRoot != transform)
+		{
+			m_NameBillboardRoot.gameObject.SetActive(visible);
+		}
+	}
+
+	/// <summary>
+	/// 表示モデルの統一スケールを設定します。
+	/// </summary>
+	public void SetDisplayScale(float scale)
+	{
+		float validScale = scale > 0.001f ? scale : 1.0f;
+		transform.localScale = Vector3.one * validScale;
 	}
 
 	/// <summary>

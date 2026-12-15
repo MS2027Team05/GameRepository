@@ -24,6 +24,9 @@ public class LobbyManager : NetworkBehaviour
 	[SerializeField] private string m_TitleSceneName;
 	[SerializeField] private string m_TutorialSceneName;
 
+	[Header("外見設定")]
+	[SerializeField] private PlayerAppearanceCatalog m_AppearanceCatalog;
+
 	[Header("人数設定")]
 	[FormerlySerializedAs("defaultRequiredPlayers")]
 	[SerializeField] private int m_DefaultRequiredPlayers;
@@ -244,6 +247,7 @@ public class LobbyManager : NetworkBehaviour
 			initialData = new LobbyPlayerData(clientId, defaultName);
 		}
 
+		initialData.HighlightColor = ResolveTeamHighlightColor(initialData.Team);
 		m_LobbyPlayers.Add(initialData);
 	}
 
@@ -327,10 +331,10 @@ public class LobbyManager : NetworkBehaviour
 
 		ulong localClientId = NetworkManager.Singleton.LocalClientId;
 		ECharacterType charType = LocalPlayerProfilePreferences.GetCharacterType();
-		EHighlightColor highlightColor = LocalPlayerProfilePreferences.GetHighlightColor();
 		ETeamType assignedTeam = NetworkConnectManager.IsSpectatorClient
 			? ETeamType.Spectator
 			: LocalPlayerProfilePreferences.GetAssignedTeam();
+		EHighlightColor highlightColor = ResolveTeamHighlightColor(assignedTeam);
 
 		RequestUpdateCachedAppearanceServerRpc(localClientId, charType, highlightColor, assignedTeam);
 	}
@@ -454,7 +458,7 @@ public class LobbyManager : NetworkBehaviour
 	}
 
 	/// <summary>
-	/// 指定したカラーをローカルプレイヤーに設定します。
+	/// 指定したカラーをローカルプレイヤーに設定します(チーム固定カラー仕様時は所属チームの色を適用します)。
 	/// </summary>
 	public void SetHighlightColor(EHighlightColor highlightColor)
 	{
@@ -463,8 +467,9 @@ public class LobbyManager : NetworkBehaviour
 			return;
 		}
 
-		LocalPlayerProfilePreferences.SetHighlightColor(highlightColor);
-		RequestUpdateHighlightColorServerRpc(NetworkManager.Singleton.LocalClientId, highlightColor);
+		EHighlightColor fixedColor = ResolveTeamHighlightColor(localPlayer.Team);
+		LocalPlayerProfilePreferences.SetHighlightColor(fixedColor);
+		RequestUpdateHighlightColorServerRpc(NetworkManager.Singleton.LocalClientId, fixedColor);
 	}
 
 	public void ToggleReady()
@@ -701,6 +706,7 @@ public class LobbyManager : NetworkBehaviour
 			{
 				var data = m_LobbyPlayers[i];
 				data.Team = targetTeam;
+				data.HighlightColor = ResolveTeamHighlightColor(targetTeam);
 				// 観戦者の場合は最初からReady状態として扱う
 				data.IsReady = (targetTeam == ETeamType.Spectator);
 				if (SessionPlayerDataStore.Instance != null)
@@ -708,6 +714,7 @@ public class LobbyManager : NetworkBehaviour
 					data = SessionPlayerDataStore.Instance.NormalizeDefaultPlayerName(data);
 				}
 				m_LobbyPlayers[i] = data;
+				SessionPlayerDataStore.Instance?.SavePlayerData(data);
 				break;
 			}
 		}
@@ -747,8 +754,8 @@ public class LobbyManager : NetworkBehaviour
 				if (assignedTeam == ETeamType.Spectator)
 				{
 					data.CharacterType = charType;
-					data.HighlightColor = highlightColor;
 					data.Team = ETeamType.Spectator;
+					data.HighlightColor = ResolveTeamHighlightColor(ETeamType.Spectator);
 					data.IsReady = true;
 					if (SessionPlayerDataStore.Instance != null)
 					{
@@ -764,18 +771,20 @@ public class LobbyManager : NetworkBehaviour
 				}
 
 				data.CharacterType = charType;
-				data.HighlightColor = highlightColor;
 
 				if (data.Team == ETeamType.None && assignedTeam != ETeamType.None && !IsTeamFull(assignedTeam))
 				{
 					data.Team = assignedTeam;
 				}
 
+				data.HighlightColor = ResolveTeamHighlightColor(data.Team);
+
 				if (SessionPlayerDataStore.Instance != null)
 				{
 					data = SessionPlayerDataStore.Instance.NormalizeDefaultPlayerName(data);
 				}
 				m_LobbyPlayers[i] = data;
+				SessionPlayerDataStore.Instance?.SavePlayerData(data);
 				break;
 			}
 		}
@@ -842,7 +851,7 @@ public class LobbyManager : NetworkBehaviour
 					return;
 				}
 
-				data.HighlightColor = highlightColor;
+				data.HighlightColor = ResolveTeamHighlightColor(data.Team);
 				m_LobbyPlayers[i] = data;
 				SessionPlayerDataStore.Instance?.SavePlayerData(data);
 				break;
@@ -1031,6 +1040,21 @@ public class LobbyManager : NetworkBehaviour
 			SceneManager.LoadScene(m_TitleSceneName);
 			MenuButtonSound.NotifySceneExit();
 		}
+	}
+
+	private EHighlightColor ResolveTeamHighlightColor(ETeamType team)
+	{
+		if (m_AppearanceCatalog != null)
+		{
+			return m_AppearanceCatalog.GetTeamBodyColor(team);
+		}
+
+		return team switch
+		{
+			ETeamType.Red => EHighlightColor.Red,
+			ETeamType.Blue => EHighlightColor.Blue,
+			_ => EHighlightColor.Black,
+		};
 	}
 
 	public static string GetLocalIPv4Address()

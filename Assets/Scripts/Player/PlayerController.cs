@@ -71,6 +71,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	// プレイヤーの各状態(直交する軸ごとに管理し、同時成立時の上書きを防止する)
 	public bool IsFalling => m_GravityMover != null && m_GravityMover.IsFalling;
 	public bool IsChargingSubAction => m_IsSubActionHeld && !m_IsPassModeTapHeld;
+	public bool IsAimHolding => CanPerformActions && !IsStunned && (m_IsSubActionHeld || m_IsMoveActionHeld);
 	public bool IsStunned => m_IsStunned;
 	public bool IsIdle => !IsFalling && !IsChargingSubAction && !IsStunned;
 	public bool IsMatchActionEnabled => m_IsMatchActionEnabled;
@@ -93,6 +94,8 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	// 試合進行によるアクション許可フラグ(カウントダウン中・演出中はfalse)
 	private bool m_IsMatchActionEnabled = true;
+	// ゴール演出中など入力無効時でも既存の空中移動だけを継続するフラグ
+	private bool m_KeepAerialMomentumWhileDisabled;
 
 	// 新フロー: L1サブアクション押下・チャージ管理用フラグ
 	private bool m_IsSubActionHeld;
@@ -229,6 +232,11 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	private void HandleLanded()
 	{
 		CompleteLanding(m_GravityMover is GravityMover mover ? mover.LastLandingPoint : transform.position);
+		if (m_KeepAerialMomentumWhileDisabled)
+		{
+			m_KeepAerialMomentumWhileDisabled = false;
+			RefreshActionAvailability();
+		}
 	}
 
 	private void CompleteLanding(Vector3 point)
@@ -239,7 +247,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			m_IsFlightActive = false;
 			m_IsMoveActionHeld = false;
 			m_IsMoveActionPending = false;
-			CancelBallAcquisition();
 			CancelPendingBallThrow();
 			CancelActiveSubAction();
 			EmitMovementSound(EGameSound.Landing, point);
@@ -305,6 +312,10 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		if (!CanPerformActions)
 		{
 			UpdateSurfaceMoveInput();
+			if (m_KeepAerialMomentumWhileDisabled && m_IsFlightActive && IsFalling && !IsStunned && m_AimGuide != null)
+			{
+				UpdateMovingEffectPositions(m_AimGuide.TargetLandingPoint);
+			}
 			m_ActionHelpUI?.Hide();
 			return;
 		}
@@ -899,11 +910,14 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		}
 	}
 
-	private void CancelAllActiveActionsAndEffects()
+	private void CancelAllActiveActionsAndEffects(bool preserveFlightState = false)
 	{
 		CancelBallAcquisition();
 		CancelPendingBallThrow();
-		m_IsFlightActive = false;
+		if (!preserveFlightState)
+		{
+			m_IsFlightActive = false;
+		}
 		CancelPendingMoveAction(false);
 
 		if (m_IsPassModeActive)
@@ -913,8 +927,11 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 		CancelActiveSubAction();
 		m_AimGuide?.CancelGroundTakeoff();
-		m_AimGuide?.EndLandingTracking();
-		DeactivateMovingEffect();
+		if (!preserveFlightState)
+		{
+			m_AimGuide?.EndLandingTracking();
+			DeactivateMovingEffect();
+		}
 	}
 
 	/// <summary>
@@ -1353,28 +1370,44 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	/// </summary>
 	/// <param name="actionEnabled">行動を許可する場合はtrue</param>
 	[Rpc(SendTo.Owner)]
-	public void SetMatchActionEnabledOwnerRpc(bool actionEnabled)
+	public void SetMatchActionEnabledOwnerRpc(bool actionEnabled, bool keepAerialMomentum)
 	{
-		SetMatchActionEnabled(actionEnabled);
+		SetMatchActionEnabled(actionEnabled, keepAerialMomentum);
 	}
 
-	private void SetMatchActionEnabled(bool actionEnabled)
+	private void SetMatchActionEnabled(bool actionEnabled, bool keepAerialMomentum = false)
 	{
 		if (!IsOwner) return;
 		m_IsMatchActionEnabled = actionEnabled;
-		if (!actionEnabled) StopActionAudio();
 
 		if (!actionEnabled)
 		{
-			CancelAllActiveActionsAndEffects();
-			m_AimGuide?.SetConstantReticleActive(false);
-			// 停止処理が速度を書き込めるよう、一時的に物理制御を戻してから最後に固定します。
-			if (m_MatchRigidbody != null)
+			bool keepFlight = keepAerialMomentum && IsFalling && !m_IsStunned;
+			m_KeepAerialMomentumWhileDisabled = keepFlight;
+
+			if (!keepFlight)
 			{
-				m_MatchRigidbody.isKinematic = false;
+				StopActionAudio();
 			}
-			m_GravityMover?.StopFalling();
+
+			CancelAllActiveActionsAndEffects(preserveFlightState: keepFlight);
+			m_AimGuide?.SetConstantReticleActive(false);
+
+			if (!keepFlight)
+			{
+				// 停止処理が速度を書き込めるよう、一時的に物理制御を戻してから最後に固定します。
+				if (m_MatchRigidbody != null)
+				{
+					m_MatchRigidbody.isKinematic = false;
+				}
+				m_GravityMover?.StopFalling();
+			}
+
 			m_SurfaceMover?.SetMoveInput(Vector2.zero, transform);
+		}
+		else
+		{
+			m_KeepAerialMomentumWhileDisabled = false;
 		}
 		RefreshActionAvailability();
 	}
@@ -1403,6 +1436,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		}
 
 		ClearPendingStun();
+		m_KeepAerialMomentumWhileDisabled = false;
 
 		CancelAllActiveActionsAndEffects();
 		(m_BallCarrier as PlayerBallCarrier)?.ResetActionState();

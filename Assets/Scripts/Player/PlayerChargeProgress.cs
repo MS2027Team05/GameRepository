@@ -33,6 +33,7 @@ public class PlayerChargeProgress : MonoBehaviour
 
 	// Owner判定用
 	private bool m_OwnerChecked;
+	private int m_LastActiveCount = -1;
 
 	private void Awake()
 	{
@@ -157,12 +158,15 @@ public class PlayerChargeProgress : MonoBehaviour
 			m_Segments[i] =
 				segment.GetComponent<Image>();
 
-			// 白いSpriteを設定
+			// 白いSpriteを設定し、不要なRaycast判定を無効化
 			m_Segments[i].sprite = GetWhiteSprite();
+			m_Segments[i].raycastTarget = false;
 
 			// 色を初期化
 			m_Segments[i].color = m_InactiveColor;
 		}
+
+		m_LastActiveCount = 0;
 	}
 
 	/// <summary>
@@ -204,14 +208,19 @@ public class PlayerChargeProgress : MonoBehaviour
 		int activeCount = Mathf.RoundToInt(
 			progress * m_SegmentCount);
 
+		if (activeCount == m_LastActiveCount)
+		{
+			return;
+		}
+
+		m_LastActiveCount = activeCount;
+
 		for (int i = 0; i < m_Segments.Length; i++)
 		{
 			Image segment = m_Segments[i];
 
 			if (segment == null)
 				continue;
-
-			segment.enabled = true;
 
 			segment.color =
 				i < activeCount

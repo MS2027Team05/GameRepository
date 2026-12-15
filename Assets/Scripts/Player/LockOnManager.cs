@@ -71,6 +71,19 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 	private GameObject m_PreviousTarget;
 	private float m_NextDebugSearchLogTime;
 
+	// UI・ターゲット参照キャッシュ(毎フレームのGetComponent/Canvas更新を抑制)
+	private Canvas m_SearchCircleCanvas;
+	private RectTransform m_SearchCircleCanvasRect;
+	private int m_CachedSearchCirclePixelWidth = -1;
+	private int m_CachedSearchCirclePixelHeight = -1;
+	private float m_CachedReticleSearchRadius = -1.0f;
+	private RenderMode m_CachedSearchCircleRenderMode;
+	private GameObject m_CachedTargetComponentOwner;
+	private Collider m_CachedTargetCollider;
+	private Renderer m_CachedTargetRenderer;
+	private Vector3 m_LastMarkerScreenPos;
+	private float m_LastMarkerSize = -1.0f;
+
 	/// <summary>
 	/// ロックオンのデバッグログを出力
 	/// </summary>
@@ -193,21 +206,14 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		// カメラもGameSceneUIManagerから受け取る
 		SetTargetCamera(targetCamera);
 
+		CacheSearchCircleCanvas();
+		InvalidateSearchCircleLayoutCache();
+		m_LastMarkerSize = -1.0f;
+
 		// 接続時の初期表示状態
-		if (m_LockOnTargetMarker != null)
-		{
-			m_LockOnTargetMarker.gameObject.SetActive(false);
-		}
-
-		if (m_LockOnUI != null)
-		{
-			m_LockOnUI.SetActive(false);
-		}
-
-		if (m_LockOnSearchCircle != null)
-		{
-			m_LockOnSearchCircle.gameObject.SetActive(false);
-		}
+		SetObjectActiveIfChanged(m_LockOnTargetMarker != null ? m_LockOnTargetMarker.gameObject : null, false);
+		SetObjectActiveIfChanged(m_LockOnUI, false);
+		SetObjectActiveIfChanged(m_LockOnSearchCircle != null ? m_LockOnSearchCircle.gameObject : null, false);
 
 		UpdateLockOnSearchCircleSize();
 	}
@@ -252,8 +258,11 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 			return;
 		}
 
-		UpdateLockOnSearchCircleSize();
 		UpdateLockOnDisplayUI();
+		if (m_LockOnSearchCircle != null && m_LockOnSearchCircle.gameObject.activeSelf)
+		{
+			UpdateLockOnSearchCircleSize();
+		}
 		UpdateLockOnMarker();
 	}
 
@@ -280,15 +289,8 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 	{
 		bool isLockedOn = CurrentTarget != null;
 
-		if (m_AimRerticle != null)
-		{
-			m_AimRerticle.SetActive(!isLockedOn);
-		}
-
-		if (m_LockOnUI != null)
-		{
-			m_LockOnUI.SetActive(isLockedOn);
-		}
+		SetObjectActiveIfChanged(m_AimRerticle, !isLockedOn);
+		SetObjectActiveIfChanged(m_LockOnUI, isLockedOn);
 
 		// ロックオン探索円の表示切り替え
 		if (m_LockOnSearchCircle != null)
@@ -298,7 +300,32 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 				m_ElectricAction != null &&
 				m_ElectricAction.IsCharging;
 
-			m_LockOnSearchCircle.gameObject.SetActive(shouldShowSearchCircle);
+			SetObjectActiveIfChanged(m_LockOnSearchCircle.gameObject, shouldShowSearchCircle);
+		}
+	}
+
+	private void CacheSearchCircleCanvas()
+	{
+		m_SearchCircleCanvas = m_LockOnSearchCircle != null
+			? m_LockOnSearchCircle.GetComponentInParent<Canvas>()
+			: null;
+		m_SearchCircleCanvasRect = m_SearchCircleCanvas != null
+			? m_SearchCircleCanvas.transform as RectTransform
+			: null;
+	}
+
+	private void InvalidateSearchCircleLayoutCache()
+	{
+		m_CachedSearchCirclePixelWidth = -1;
+		m_CachedSearchCirclePixelHeight = -1;
+		m_CachedReticleSearchRadius = -1.0f;
+	}
+
+	private static void SetObjectActiveIfChanged(GameObject target, bool active)
+	{
+		if (target != null && target.activeSelf != active)
+		{
+			target.SetActive(active);
 		}
 	}
 
@@ -313,25 +340,33 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 			return;
 		}
 
-		Canvas canvas =
-			m_LockOnSearchCircle.GetComponentInParent<Canvas>();
-
-		if (canvas == null)
+		if (m_SearchCircleCanvas == null || m_SearchCircleCanvasRect == null)
 		{
-			return;
+			CacheSearchCircleCanvas();
 		}
 
-		RectTransform canvasRect =
-			canvas.transform as RectTransform;
-
-		if (canvasRect == null)
+		if (m_SearchCircleCanvas == null || m_SearchCircleCanvasRect == null)
 		{
 			return;
 		}
 
 		// カメラの画面サイズ
-		float pixelWidth = m_TargetCamera.pixelWidth;
-		float pixelHeight = m_TargetCamera.pixelHeight;
+		int pixelWidth = m_TargetCamera.pixelWidth;
+		int pixelHeight = m_TargetCamera.pixelHeight;
+		RenderMode renderMode = m_SearchCircleCanvas.renderMode;
+
+		if (pixelWidth == m_CachedSearchCirclePixelWidth &&
+			pixelHeight == m_CachedSearchCirclePixelHeight &&
+			Mathf.Approximately(m_ReticleSearchRadius, m_CachedReticleSearchRadius) &&
+			renderMode == m_CachedSearchCircleRenderMode)
+		{
+			return;
+		}
+
+		m_CachedSearchCirclePixelWidth = pixelWidth;
+		m_CachedSearchCirclePixelHeight = pixelHeight;
+		m_CachedReticleSearchRadius = m_ReticleSearchRadius;
+		m_CachedSearchCircleRenderMode = renderMode;
 
 		float shortSide =
 			Mathf.Min(pixelWidth, pixelHeight);
@@ -346,13 +381,13 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 
 		// Canvasの座標に変換するカメラ
 		Camera uiCamera =
-			canvas.renderMode == RenderMode.ScreenSpaceOverlay
+			renderMode == RenderMode.ScreenSpaceOverlay
 			? null
-			: canvas.worldCamera;
+			: m_SearchCircleCanvas.worldCamera;
 
 		// 画面中央をCanvas座標に変換
 		if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-			canvasRect,
+			m_SearchCircleCanvasRect,
 			screenCenter,
 			uiCamera,
 			out Vector2 localCenter))
@@ -365,7 +400,7 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 			screenCenter + new Vector2(searchRadiusPixels, 0f);
 
 		if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-			canvasRect,
+			m_SearchCircleCanvasRect,
 			screenRight,
 			uiCamera,
 			out Vector2 localRight))
@@ -466,27 +501,34 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		GameObject bestTarget = null;
 		ELockOnTargetType bestType = ELockOnTargetType.None;
 		float bestScore = float.MaxValue;
+		PlayerNetworkProfile[] players = FindObjectsByType<PlayerNetworkProfile>(FindObjectsSortMode.None);
+		BallController activeBall = ResolveActiveBall();
 
 		if (m_CurrentSearchMode == ELockOnSearchMode.NonBallHolder)
 		{
-			// ボールを検索
+			// ボールを検索(味方が所持中のボールは除外)
 			FindBallCandidate(
+				players,
 				ref bestTarget,
 				ref bestType,
 				ref bestScore);
 
-			// 敵プレイヤーも検索
+			// ボール所持中の敵プレイヤーのみを検索
 			FindPlayerCandidates(
 				false,
+				players,
+				activeBall,
 				ref bestTarget,
 				ref bestType,
 				ref bestScore);
 		}
 		else
 		{
-			// 味方を検索
+			// ボール未所持の味方を検索
 			FindPlayerCandidates(
 				true,
+				players,
+				activeBall,
 				ref bestTarget,
 				ref bestType,
 				ref bestScore);
@@ -528,9 +570,10 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 	}
 
 	/// <summary>
-	/// ボールを検索
+	/// ボールを検索(味方が所持中のボールは除外)
 	/// </summary>
 	private void FindBallCandidate(
+		PlayerNetworkProfile[] players,
 		ref GameObject bestTarget,
 		ref ELockOnTargetType bestType,
 		ref float bestScore)
@@ -551,7 +594,8 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		foreach (BallController ball in balls)
 		{
 			if (ball == null ||
-				!ball.gameObject.activeInHierarchy)
+				!ball.gameObject.activeInHierarchy ||
+				IsBallHeldByAlly(ball, players))
 			{
 				continue;
 			}
@@ -566,19 +610,20 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 	}
 
 	/// <summary>
-	/// 味方または敵プレイヤーを検索
+	/// 味方(ボール未所持のみ)または敵プレイヤー(ボール所持中のみ)を検索
 	/// </summary>
 	private void FindPlayerCandidates(
 		bool allies,
+		PlayerNetworkProfile[] players,
+		BallController activeBall,
 		ref GameObject bestTarget,
 		ref ELockOnTargetType bestType,
 		ref float bestScore)
 	{
-		PlayerNetworkProfile[] players =
-			FindObjectsByType<PlayerNetworkProfile>(FindObjectsSortMode.None);
-		BallController activeBall = allies
-			? FindFirstObjectByType<BallController>()
-			: null;
+		if (players == null || players.Length == 0)
+		{
+			return;
+		}
 
 		ETeamType myTeam =
 			m_PlayerProfile != null
@@ -609,17 +654,12 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 				continue;
 			}
 
-			// パス対象として味方を検索する際は、既にボールを所持している味方を除外します。
-			// ネットワーク同期済みのBallControllerが存在する場合はその正本で判定します。
-			if (allies)
+			bool isHoldingBall = IsPlayerHoldingBall(profile, activeBall);
+
+			// 味方はパス対象のため未所持のみ、敵は電撃スタン対象のためボール所持中のみ許可します。
+			if (allies ? isHoldingBall : !isHoldingBall)
 			{
-				bool isHoldingBall = activeBall != null && activeBall.IsSpawned
-					? (activeBall.HasHolder && activeBall.CurrentHolderId == profile.OwnerClientId)
-					: (profile.TryGetComponent(out PlayerBallCarrier allyCarrier) && allyCarrier.HasBall);
-				if (isHoldingBall)
-				{
-					continue;
-				}
+				continue;
 			}
 
 			ConsiderCandidate(
@@ -631,6 +671,76 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 				ref bestType,
 				ref bestScore);
 		}
+	}
+
+	private static BallController ResolveActiveBall()
+	{
+		if (MatchManager.Instance != null && MatchManager.Instance.MatchBall != null)
+		{
+			return MatchManager.Instance.MatchBall;
+		}
+
+		return FindFirstObjectByType<BallController>();
+	}
+
+	private static bool IsPlayerHoldingBall(PlayerNetworkProfile profile, BallController activeBall)
+	{
+		if (profile == null)
+		{
+			return false;
+		}
+
+		if (activeBall != null && activeBall.IsSpawned && profile.IsSpawned)
+		{
+			return activeBall.HasHolder && activeBall.CurrentHolderId == profile.OwnerClientId;
+		}
+
+		return profile.TryGetComponent(out PlayerBallCarrier carrier) && carrier.HasBall;
+	}
+
+	private bool IsBallHeldByAlly(BallController ball, PlayerNetworkProfile[] players)
+	{
+		if (ball == null)
+		{
+			return false;
+		}
+
+		ETeamType myTeam = m_PlayerProfile != null ? m_PlayerProfile.Team : ETeamType.None;
+		if (myTeam == ETeamType.None)
+		{
+			return false;
+		}
+
+		if (ball.IsSpawned)
+		{
+			if (!ball.HasHolder)
+			{
+				return false;
+			}
+
+			if (ball.CurrentHolder != null &&
+				ball.CurrentHolder.TryGetComponent(out PlayerNetworkProfile directHolderProfile))
+			{
+				return directHolderProfile.Team == myTeam;
+			}
+
+			if (players != null)
+			{
+				for (int i = 0; i < players.Length; i++)
+				{
+					PlayerNetworkProfile profile = players[i];
+					if (profile != null && profile.IsSpawned && profile.OwnerClientId == ball.CurrentHolderId)
+					{
+						return profile.Team == myTeam;
+					}
+				}
+			}
+
+			return false;
+		}
+
+		PlayerNetworkProfile parentProfile = ball.GetComponentInParent<PlayerNetworkProfile>();
+		return parentProfile != null && parentProfile.Team == myTeam;
 	}
 
 	/// <summary>
@@ -805,20 +915,23 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 	/// </summary>
 	private Vector3 GetTargetPosition(GameObject target)
 	{
-		Collider collider =
-			target.GetComponentInChildren<Collider>();
-
-		if (collider != null)
+		if (m_CachedTargetComponentOwner != target)
 		{
-			return collider.bounds.center;
+			m_CachedTargetComponentOwner = target;
+			m_CachedTargetCollider = target.GetComponentInChildren<Collider>();
+			m_CachedTargetRenderer = m_CachedTargetCollider == null
+				? target.GetComponentInChildren<Renderer>()
+				: null;
 		}
 
-		Renderer renderer =
-			target.GetComponentInChildren<Renderer>();
-
-		if (renderer != null)
+		if (m_CachedTargetCollider != null)
 		{
-			return renderer.bounds.center;
+			return m_CachedTargetCollider.bounds.center;
+		}
+
+		if (m_CachedTargetRenderer != null)
+		{
+			return m_CachedTargetRenderer.bounds.center;
 		}
 
 		return target.transform.position;
@@ -831,11 +944,7 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 	{
 		CurrentTarget = null;
 		m_CurrentTargetType = ELockOnTargetType.None;
-
-		if (m_LockOnTargetMarker != null)
-		{
-			m_LockOnTargetMarker.gameObject.SetActive(false);
-		}
+		SetObjectActiveIfChanged(m_LockOnTargetMarker != null ? m_LockOnTargetMarker.gameObject : null, false);
 
 		m_AimGuide?.SetLockOnActive(false);
 	}
@@ -851,11 +960,7 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		CurrentTarget = null;
 		m_CurrentTargetType = ELockOnTargetType.None;
 		m_PreviousTarget = null;
-
-		if (m_LockOnTargetMarker != null)
-		{
-			m_LockOnTargetMarker.gameObject.SetActive(false);
-		}
+		SetObjectActiveIfChanged(m_LockOnTargetMarker != null ? m_LockOnTargetMarker.gameObject : null, false);
 
 		m_AimGuide?.SetLockOnActive(false);
 
@@ -876,7 +981,7 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		// ターゲットが存在しない場合は非表示
 		if (CurrentTarget == null)
 		{
-			m_LockOnTargetMarker.gameObject.SetActive(false);
+			SetObjectActiveIfChanged(m_LockOnTargetMarker.gameObject, false);
 			return;
 		}
 
@@ -902,10 +1007,6 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 			m_MarkerMinSize,
 			distanceRatio);
 
-		// マーカーの大きさを更新
-		m_LockOnTargetMarker.sizeDelta =
-			new Vector2(markerSize, markerSize);
-
 		// ワールド座標をスクリーン座標に変換
 		Vector3 screenPosition =
 			m_TargetCamera.WorldToScreenPoint(worldPosition);
@@ -913,7 +1014,7 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		// カメラの背面にいる場合は非表示
 		if (screenPosition.z <= 0f)
 		{
-			m_LockOnTargetMarker.gameObject.SetActive(false);
+			SetObjectActiveIfChanged(m_LockOnTargetMarker.gameObject, false);
 			return;
 		}
 
@@ -923,12 +1024,22 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		if (!cameraRect.Contains(
 			new Vector2(screenPosition.x, screenPosition.y)))
 		{
-			m_LockOnTargetMarker.gameObject.SetActive(false);
+			SetObjectActiveIfChanged(m_LockOnTargetMarker.gameObject, false);
 			return;
 		}
 
-		// マーカーを対象の画面位置に配置
-		m_LockOnTargetMarker.gameObject.SetActive(true);
-		m_LockOnTargetMarker.position = screenPosition;
+		// マーカーを対象の画面位置に配置(値変化時のみ更新してCanvas再構築を抑制)
+		SetObjectActiveIfChanged(m_LockOnTargetMarker.gameObject, true);
+		if (Mathf.Abs(markerSize - m_LastMarkerSize) > 0.01f)
+		{
+			m_LastMarkerSize = markerSize;
+			m_LockOnTargetMarker.sizeDelta = new Vector2(markerSize, markerSize);
+		}
+
+		if ((screenPosition - m_LastMarkerScreenPos).sqrMagnitude > 0.001f)
+		{
+			m_LastMarkerScreenPos = screenPosition;
+			m_LockOnTargetMarker.position = screenPosition;
+		}
 	}
 }
