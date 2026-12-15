@@ -8,7 +8,7 @@ public partial class PlayerController
 		if (IsSpawned && !IsOwner) return;
 		CancelActiveSubAction();
 		CancelPendingBallThrow();
-		if (m_IsMoveActionHeld || m_IsMoveActionPending) CancelPendingMoveAction();
+		if (m_IsMoveActionHeld || m_IsMoveActionPending || m_HasPendingAirMove) CancelPendingMoveAction();
 	}
 
 	private void CancelBallAcquisition()

@@ -13,6 +13,10 @@ public partial class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 	// 想定設定値: 10.0f (地上歩行移動速度)
 	[SerializeField] private float m_GroundMoveSpeed;
 
+	[Tooltip("地上の特殊移動構え中の移動速度(m/s)。0なら通常の地上移動速度を使います。")]
+	[Min(0f)]
+	[SerializeField] private float m_GroundAimMoveSpeed;
+
 	// 想定設定値: 15.0f (地上加減速のレスポンス)
 	[SerializeField] private float m_GroundAcceleration;
 
@@ -30,6 +34,7 @@ public partial class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 	private IGroundDetector m_GroundDetector;
 	private ICameraEffect m_CameraEffect;
 	private IPlayerFacingSource m_FacingSource;
+	private PlayerAnimationController m_AnimationController;
 	private Vector2 m_MoveInput;
 	private Transform m_CameraTransform;
 	private float m_SpeedMultiplier = 1.0f;
@@ -77,6 +82,7 @@ public partial class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 		m_GroundDetector = GetComponent<IGroundDetector>();
 		m_CameraEffect = GetComponent<ICameraEffect>();
 		m_FacingSource = GetComponent<IPlayerFacingSource>();
+		m_AnimationController = GetComponent<PlayerAnimationController>();
 	}
 
 	/// <summary>
@@ -143,6 +149,10 @@ public partial class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 		Vector3 targetVelocity = Vector3.zero;
 		Vector3 moveDir = Vector3.zero;
 		Vector3 requestedMoveDirection = Vector3.zero;
+		float moveSpeed = m_GroundMoveSpeed > 0f ? m_GroundMoveSpeed : 10.0f;
+		if (m_GroundAimMoveSpeed > 0f && m_AnimationController != null && m_AnimationController.IsGroundSpecialMoveAiming)
+			moveSpeed = m_GroundAimMoveSpeed;
+		float targetSpeed = moveSpeed * m_SpeedMultiplier;
 
 		if (m_MoveInput.sqrMagnitude > 0.001f && TryResolveMovementBasis(groundNormal, out Vector3 forwardOnPlane, out Vector3 rightOnPlane))
 		{
@@ -191,8 +201,7 @@ public partial class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 				m_LastMoveDirection = moveDir;
 			}
 
-			float speed = m_GroundMoveSpeed > 0f ? m_GroundMoveSpeed : 10.0f;
-			targetVelocity = moveDir * (speed * m_SpeedMultiplier);
+			targetVelocity = moveDir * targetSpeed;
 		}
 
 		// 姿勢回転: ロール(斜めの傾き)のない垂直90度姿勢を適用
@@ -213,7 +222,6 @@ public partial class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 			Vector3.Dot(m_PreviousGroundNormal, groundNormal) < 0.9999f;
 		if (groundNormalChanged && m_MoveInput.sqrMagnitude > 0.001f && moveDir.sqrMagnitude > 0.001f)
 		{
-			float targetSpeed = (m_GroundMoveSpeed > 0f ? m_GroundMoveSpeed : 10.0f) * m_SpeedMultiplier;
 			float preservedSpeed = Mathf.Min(m_LastPlaneSpeed, targetSpeed);
 			float currentForwardSpeed = Vector3.Dot(planeVel, moveDir);
 

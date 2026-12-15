@@ -64,6 +64,7 @@ public partial class PlayerController
 		ClearPendingStun();
 		if (IsFalling || m_IsFlightActive)
 		{
+			if (m_HasPendingAirMove) CancelPendingMoveAction();
 			m_IsStunnedOnFlying = true;
 			m_PendingStunExpiresAt = Time.timeAsDouble + duration;
 		}

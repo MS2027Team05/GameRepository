@@ -382,7 +382,7 @@ MonoBehaviour:
     m_BlendDuration: 0
     m_Completion: 2
     m_NextAnimation: 8
-    m_NotifyFrame: 0
+    m_NotifyFrame: 20
   - m_Animation: 27
     m_BodyState: Catch Layer.Catch_Air
     m_BodyClip: {fileID: 1827226128182048838, guid: 56a99055b31380a4386b4ad69c07e387, type: 3}

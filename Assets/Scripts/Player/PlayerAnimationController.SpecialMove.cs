@@ -3,10 +3,10 @@
 /// </summary>
 public sealed partial class PlayerAnimationController
 {
-	public bool IsSpecialMoveAiming => Current(EPlayerAnimationChannel.SpecialMove) == EPlayerAnimation.SpecialMoveAim ||
-		Current(EPlayerAnimationChannel.SpecialMove) == EPlayerAnimation.SpecialMoveStandby ||
-		Current(EPlayerAnimationChannel.SpecialMove) == EPlayerAnimation.SpecialMoveAirAim ||
-		Current(EPlayerAnimationChannel.SpecialMove) == EPlayerAnimation.SpecialMoveAirStandby;
+	public bool IsGroundSpecialMoveAiming => Current(EPlayerAnimationChannel.SpecialMove) is
+		EPlayerAnimation.SpecialMoveAim or EPlayerAnimation.SpecialMoveStandby;
+	public bool IsSpecialMoveAiming => IsGroundSpecialMoveAiming || Current(EPlayerAnimationChannel.SpecialMove) is
+		EPlayerAnimation.SpecialMoveAirAim or EPlayerAnimation.SpecialMoveAirStandby;
 	public bool IsSpecialMoveAimComplete => IsSpecialMoveAiming &&
 		(Current(EPlayerAnimationChannel.SpecialMove) == EPlayerAnimation.SpecialMoveStandby ||
 			Current(EPlayerAnimationChannel.SpecialMove) == EPlayerAnimation.SpecialMoveAirStandby ||
@@ -18,7 +18,7 @@ public sealed partial class PlayerAnimationController
 			airborne ? EPlayerAnimation.SpecialMoveAirAim : EPlayerAnimation.SpecialMoveAim);
 	}
 	public void PlaySpecialMoveJump() => Request(EPlayerAnimationChannel.SpecialMove, EPlayerAnimation.SpecialMoveJump);
-	public void PlaySpecialMoveAirJump() => Request(EPlayerAnimationChannel.SpecialMove, EPlayerAnimation.SpecialMoveAirJump);
+	public bool PlaySpecialMoveAirJump() => Request(EPlayerAnimationChannel.SpecialMove, EPlayerAnimation.SpecialMoveAirJump);
 	public void PlaySpecialMoveFall() => Request(EPlayerAnimationChannel.SpecialMove, EPlayerAnimation.SpecialMoveFall);
 	public void PlaySpecialMoveLanding()
 	{

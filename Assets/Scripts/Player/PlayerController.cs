@@ -100,6 +100,9 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	private bool m_IsMoveActionHeld;
 	// Aim終了前の解放を記録し、終了後に一度だけ移動を実行する。
 	private bool m_IsMoveActionPending;
+	private bool m_HasPendingAirMove;
+	private Vector3 m_PendingAirTargetPoint;
+	private Vector3 m_PendingAirTargetNormal;
 	private Vector3 m_ReleasedMoveAimDirection;
 	private Quaternion m_ReleasedMoveAimRotation;
 
@@ -162,6 +165,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		}
 		InitializeBallThrow();
 		InitializeRespawnControl();
+		if (m_AnimationController != null) m_AnimationController.AnimationMarkerReached += HandleAirMoveLaunchMarker;
 	}
 
 	public override void OnNetworkSpawn()
@@ -229,6 +233,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	private void CompleteLanding(Vector3 point)
 	{
+		m_HasPendingAirMove = false;
 		if (m_IsFlightActive)
 		{
 			m_IsFlightActive = false;
@@ -540,7 +545,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		if (isAirborne)
 		{
 			// 既に1回使用済みなら不発
-			if (m_UsedAimMove)
+			if (m_UsedAimMove || m_HasPendingAirMove || HasPendingAirStun || m_AnimationController == null)
 			{
 				return false;
 			}
@@ -551,7 +556,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 				aimDirection,
 				out Vector3 airTargetPoint,
 				out Vector3 airTargetNormal,
-				out Vector3 airMoveDirection))
+				out _))
 			{
 				return false;
 			}
@@ -571,37 +576,10 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 				return false;
 			}
 
-			// 新しい着地点をGravityMoverに設定
-			m_GravityMover.SetFallingTarget(
-				airTargetPoint,
-				airTargetNormal);
-
-			// 空中追加移動を開始
-			if (!m_GravityMover.StartFalling(airMoveDirection))
-			{
-				// 開始に失敗した場合は使用回数を消費しない
-				return false;
-			}
-
-			// 移動開始に成功した場合のみ着地点マーカーを更新
-			// BeginLandingTracking内では最初の法線が維持される。
-			m_AimGuide.BeginLandingTracking(
-				airTargetPoint,
-				airTargetNormal);
-
-			// 実際に空中追加移動が開始された場合のみ使用済みにする
-			m_UsedAimMove = true;
-
-			// 空中移動回数を使い切ったので、エイムを非表示にする。
-			m_AimGuide.SetAdditionalMoveAimVisible(false);
-
-			// 移動開始に成功したのでリソースを消費
-			m_PlayerResource?.TryConsume(airMoveCost);
-
-			// 空中追加移動と同時に専用Jumpを再生し、終了後は共通定義でFallへ戻します。
-			m_AnimationController?.PlaySpecialMoveAirJump();
-			CompleteFallStart(airTargetPoint, airTargetNormal);
-
+			if (!m_AnimationController.PlaySpecialMoveAirJump()) return false;
+			m_PendingAirTargetPoint = airTargetPoint;
+			m_PendingAirTargetNormal = airTargetNormal;
+			m_HasPendingAirMove = true;
 			return true;
 		}
 
@@ -639,6 +617,32 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		m_AimGuide.StartGroundTakeoff(() =>
 			CompleteGroundTakeoff(groundTargetPoint, groundTargetNormal, moveCost));
 		return true;
+	}
+
+	/// <summary>
+	/// Air JumpのFBX上の100Fで、確定済みの着地点へ空中追加移動を開始します。
+	/// </summary>
+	private void HandleAirMoveLaunchMarker(EPlayerAnimationChannel channel, EPlayerAnimation animation)
+	{
+		if (!m_HasPendingAirMove || channel != EPlayerAnimationChannel.SpecialMove || animation != EPlayerAnimation.SpecialMoveAirJump) return;
+		m_HasPendingAirMove = false;
+
+		if (!CanPerformActions || IsStunned || HasPendingAirStun || !IsFalling || m_UsedAimMove || m_AimGuide == null) return;
+		Vector3 toTarget = m_PendingAirTargetPoint - transform.position;
+		if (toTarget.sqrMagnitude <= 0.0001f) return;
+		float cost = m_PlayerResource != null ? m_PlayerResource.CalculateMoveCost(toTarget.magnitude) : 0f;
+		if (m_PlayerResource != null && !m_PlayerResource.CanAfford(cost))
+		{
+			EmitMovementSound(EGameSound.LowEnergy);
+			return;
+		}
+
+		m_GravityMover.SetFallingTarget(m_PendingAirTargetPoint, m_PendingAirTargetNormal);
+		if (!m_GravityMover.StartFalling(toTarget.normalized)) return;
+		m_UsedAimMove = true;
+		m_PlayerResource?.TryConsume(cost);
+		m_AimGuide.SetAdditionalMoveAimVisible(false);
+		CompleteFallStart(m_PendingAirTargetPoint, m_PendingAirTargetNormal);
 	}
 
 	/// <summary>
@@ -711,7 +715,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		}
 
 		if (m_AnimationController != null && m_AnimationController.IsAcquisitionBusy) return;
-		if (m_AimGuide == null || m_AimGuide.IsTakingOff || m_IsMoveActionHeld || m_IsMoveActionPending)
+		if (m_AimGuide == null || m_AimGuide.IsTakingOff || m_IsMoveActionHeld || m_IsMoveActionPending || m_HasPendingAirMove)
 		{
 			return;
 		}
@@ -777,6 +781,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	{
 		m_IsMoveActionHeld = false;
 		m_IsMoveActionPending = false;
+		m_HasPendingAirMove = false;
 		if (resumeFlight && m_GravityMover != null && m_GravityMover.IsFalling)
 		{
 			m_AnimationController?.PlaySpecialMoveFall();
@@ -932,7 +937,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			return;
 		}
 
-		if (m_IsMoveActionHeld || m_IsMoveActionPending) CancelPendingMoveAction();
+		if (m_IsMoveActionHeld || m_IsMoveActionPending || m_HasPendingAirMove) CancelPendingMoveAction();
 
 		// パスモード中の左クリックは、パス実行用の短押しとして扱う
 		if (m_IsPassModeActive)
@@ -1457,6 +1462,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		StopActionAudio();
 		m_IsMoveActionHeld = false;
 		m_IsMoveActionPending = false;
+		m_HasPendingAirMove = false;
 		m_HasPendingBallThrow = false;
 		m_PendingBallThrow = default;
 		m_ThrowFacingRotation = null;
@@ -1486,6 +1492,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	public override void OnDestroy()
 	{
+		if (m_AnimationController != null) m_AnimationController.AnimationMarkerReached -= HandleAirMoveLaunchMarker;
 		if (m_AnimationController != null) m_AnimationController.ThrowReleaseReached -= HandleThrowReleaseReached;
 		if (m_AnimationController != null) m_AnimationController.RespawnAnimationChanged -= RefreshActionAvailability;
 		if (m_AnimationController != null) m_AnimationController.LandingRecoveryChanged -= RefreshActionAvailability;

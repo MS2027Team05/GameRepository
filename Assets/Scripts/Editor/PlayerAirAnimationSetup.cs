@@ -81,7 +81,8 @@ public static class PlayerAirAnimationSetup
 			definition.FindPropertyRelative("m_BlendDuration").floatValue = original.BlendDuration;
 			definition.FindPropertyRelative("m_Completion").intValue = (int)(index == 1 ? EPlayerAnimationCompletion.Hold : EPlayerAnimationCompletion.Next);
 			definition.FindPropertyRelative("m_NextAnimation").intValue = (int)(index == 0 ? EPlayerAnimation.SpecialMoveAirStandby : index == 2 ? EPlayerAnimation.SpecialMoveFall : EPlayerAnimation.None);
-			definition.FindPropertyRelative("m_NotifyFrame").intValue = original.NotifyFrame;
+			// Air JumpはFBXの80Fから始まるため、100Fに対応する通知はクリップ内の20Fです。
+			definition.FindPropertyRelative("m_NotifyFrame").intValue = animations[index] == EPlayerAnimation.SpecialMoveAirJump ? 20 : original.NotifyFrame;
 
 			SetMesh(serializedMeshes, statePath, meshes[index].Mesh, meshes[index].Bounds, visibilityClip: tentacleClips[index]);
 			SetMesh(serializedMeshes, ballStatePath, ballMeshes[index].Mesh, ballMeshes[index].Bounds, visibilityClip: ballTentacleClips[index]);
