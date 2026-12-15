@@ -11,6 +11,7 @@ public partial class PlayerBallCarrier
 	{
 		public BallController m_Ball;
 		public uint m_Version;
+		public uint m_Generation;
 		public double m_ReleaseAt;
 		public Vector3 m_Direction;
 		public bool m_UseTargetPoint;
@@ -20,7 +21,7 @@ public partial class PlayerBallCarrier
 	private ScheduledThrow m_ScheduledThrow;
 	// 所持を失うと予約は消えますが、同じ要求を再取得後に受理しないよう受付番号は残します。
 	private uint? m_LastAcceptedThrowVersion;
-	private double m_HeldSinceServerTime;
+	private bool m_AwaitingThrowResult;
 	internal PlayerAnimationController ThrowAnimation => m_AcquisitionAnimation;
 
 	// 投球ごとの番号でアニメーションと照準を対応付けます。別の投球や追尾パスには流用しません。
@@ -59,7 +60,8 @@ public partial class PlayerBallCarrier
 		if (startedAt < 0d) return false;
 		// 本人はHostからの返信を待たず、自分が送る照準を描画に使えます。
 		RememberThrowAim(version, direction, useTargetPoint, targetPoint);
-		RequestShootServerRpc(direction, useTargetPoint, targetPoint, startedAt, version);
+		m_AwaitingThrowResult = true;
+		RequestShootServerRpc(direction, useTargetPoint, targetPoint, startedAt, version, m_ClientAcquisitionGeneration);
 		return true;
 	}
 
@@ -106,6 +108,8 @@ public partial class PlayerBallCarrier
 	internal void CancelScheduledThrow()
 	{
 		m_ThrowDirection = default;
+		if (!m_AwaitingThrowResult) return;
+		m_AwaitingThrowResult = false;
 		if (IsSpawned && IsOwner && !IsServer && HasBall) CancelScheduledThrowServerRpc(m_ThrowAimVersion);
 	}
 
@@ -114,6 +118,37 @@ public partial class PlayerBallCarrier
 	{
 		if (m_ScheduledThrow.m_Ball == null || m_ScheduledThrow.m_Version != version) return;
 		m_ScheduledThrow = default;
+	}
+
+	/// <summary>
+	/// 所持を失ったときやリスタート時に、実行前の予約を破棄してOwnerの予測を終了します。
+	/// </summary>
+	private void RejectPendingThrowServer()
+	{
+		ScheduledThrow request = m_ScheduledThrow;
+		m_ScheduledThrow = default;
+		if (IsSpawned && IsServer && request.m_Ball != null)
+		{
+			NotifyThrowResultRpc(request.m_Version, request.m_Generation, false);
+		}
+	}
+
+	/// <summary>
+	/// 予約の受付時には応答せず、射出成功または中止が決まった時点で本人にだけ通知します。
+	/// 手離れ通知が先に終わった場合も、拒否時には同じ投球の表示を取り消します。
+	/// </summary>
+	[Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
+	private void NotifyThrowResultRpc(uint version, uint generation, bool succeeded)
+	{
+		if (!m_AwaitingThrowResult || version != m_ThrowAimVersion || generation != m_ClientAcquisitionGeneration) return;
+		m_AwaitingThrowResult = false;
+		if (ThrowAnimation == null || ThrowAnimation.ThrowVersion != version) return;
+		if (!succeeded)
+		{
+			m_ThrowDirection = default;
+			m_LocalPickupSuppressUntil = 0f;
+		}
+		m_PlayerController?.ResolveScheduledThrow(succeeded);
 	}
 
 	// 番号がuintの上限から0へ戻る場合も、直前の投球と順序を比較します。
@@ -125,14 +160,19 @@ public partial class PlayerBallCarrier
 		ThrowAnimation != null && IsNewerThrow(ThrowAnimation.ThrowVersion, version);
 
 	/// <summary>
-	/// 手離れまでの長さはHostのカタログから取得します。
-	/// 端末間の時計のずれで、モーション開始から手離れまでの時間を超えて待たないようにします。
+	/// 取得番号で今回の所持を、投球番号でその間の操作を識別します。
+	/// 電撃の引き寄せ開始でも取得番号が進むため、所持確定前の予約は受け付けません。
+	/// Clientの推定時刻は射出時刻の計算にだけ使います。
 	/// </summary>
-	private void ScheduleThrowServer(BallController ball, Vector3 direction, bool useTargetPoint, Vector3 targetPoint, double startedAt, uint version)
+	private void ScheduleThrowServer(BallController ball, Vector3 direction, bool useTargetPoint, Vector3 targetPoint,
+		double startedAt, uint version, uint generation)
 	{
-		if (m_ScheduledThrow.m_Ball != null || ball.CurrentHolder != this ||
-			startedAt < m_HeldSinceServerTime || IsThrowSuperseded(version)) return;
-		if (m_LastAcceptedThrowVersion.HasValue && !IsNewerThrow(version, m_LastAcceptedThrowVersion.Value)) return;
+		if (m_ScheduledThrow.m_Ball != null || ball.CurrentHolder != this || !HasBall || HasPullReservation ||
+			generation != m_ServerAcquisitionGeneration || IsThrowSuperseded(version))
+		{
+			NotifyThrowResultRpc(version, generation, false);
+			return;
+		}
 
 		double now = NetworkManager.ServerTime.Time;
 		m_LastAcceptedThrowVersion = version;
@@ -140,6 +180,7 @@ public partial class PlayerBallCarrier
 		{
 			m_Ball = ball,
 			m_Version = version,
+			m_Generation = generation,
 			m_ReleaseAt = System.Math.Min(startedAt, now) + ThrowNotifyDelay,
 			m_Direction = direction,
 			m_UseTargetPoint = useTargetPoint,
@@ -158,18 +199,25 @@ public partial class PlayerBallCarrier
 		if (ball == null || !IsSpawned || !IsServer || NetworkManager.ServerTime.Time < m_ScheduledThrow.m_ReleaseAt) return;
 
 		ScheduledThrow request = m_ScheduledThrow;
+		// 射出中にも所持解除が通知されるので、未実行の予約と区別できるよう先に取り出します。
 		m_ScheduledThrow = default;
+		bool succeeded = TryExecuteScheduledThrow(request);
+		NotifyThrowResultRpc(request.m_Version, request.m_Generation, succeeded);
+	}
 
+	private bool TryExecuteScheduledThrow(ScheduledThrow request)
+	{
+		BallController ball = request.m_Ball;
 		if (!ball.IsSpawned || ball.CurrentHolder != this || !HasBall || ball.IsStealing || ball.IsMatchPaused ||
-			IsThrowSuperseded(request.m_Version)) return;
-		if (m_PlayerController != null && (!m_PlayerController.CanPerformActions || m_PlayerController.IsStunned)) return;
-		if (m_AcquisitionAnimation != null && (m_AcquisitionAnimation.IsStunPlaying || m_AcquisitionAnimation.IsRespawning)) return;
+			request.m_Generation != m_ServerAcquisitionGeneration || IsThrowSuperseded(request.m_Version)) return false;
+		if (m_PlayerController != null && (!m_PlayerController.CanPerformActions || m_PlayerController.IsStunned)) return false;
+		if (m_AcquisitionAnimation != null && (m_AcquisitionAnimation.IsStunPlaying || m_AcquisitionAnimation.IsRespawning)) return false;
 
 		// 予約の時計とリモート再生の時計には差があるため、照準計算と親子解除を同じ手離れ姿勢で行います。
 		bool sampled = m_AcquisitionAnimation != null && m_AcquisitionAnimation.TrySampleThrowRelease();
 		try
 		{
-			ShootServer(ball, request.m_Direction, request.m_UseTargetPoint, request.m_TargetPoint);
+			return ShootServer(ball, request.m_Direction, request.m_UseTargetPoint, request.m_TargetPoint);
 		}
 		finally
 		{

@@ -132,7 +132,6 @@ public partial class PlayerBallCarrier :
 		m_ServerPullBall = null;
 		m_HasBall = false;
 		m_LastAcceptedThrowVersion = null;
-		m_HeldSinceServerTime = 0d;
 		ResetActionState();
 	}
 
@@ -141,7 +140,8 @@ public partial class PlayerBallCarrier :
 	/// </summary>
 	public void ResetActionState()
 	{
-		m_ScheduledThrow = default;
+		RejectPendingThrowServer();
+		m_AwaitingThrowResult = false;
 		m_ThrowDirection = default;
 		CancelAcquisition();
 		m_IsPassCharging = false;
@@ -333,7 +333,7 @@ public partial class PlayerBallCarrier :
 		}
 
 		SuppressPickupAfterThrow();
-		RequestShootServerRpc(direction.normalized, false, Vector3.zero, -1d, 0);
+		RequestShootServerRpc(direction.normalized, false, Vector3.zero, -1d, 0, 0);
 	}
 
 	/// <summary>
@@ -347,42 +347,47 @@ public partial class PlayerBallCarrier :
 		}
 
 		SuppressPickupAfterThrow();
-		RequestShootServerRpc(fallbackDirection.normalized, true, targetPoint, -1d, 0);
+		RequestShootServerRpc(fallbackDirection.normalized, true, targetPoint, -1d, 0, 0);
 	}
 
 	/// <summary>
 	/// Hostで所持権を確認し、通常シュートの方向または照準座標を処理します。
 	/// </summary>
 	[ServerRpc]
-	private void RequestShootServerRpc(Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint, double startedAt, uint version)
+	private void RequestShootServerRpc(Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint,
+		double startedAt, uint version, uint generation)
 	{
-		if (!double.IsFinite(startedAt) || !IsValidThrowAim(shootDirection, useTargetPoint, targetPoint))
+		// 手離れ通知からの即時射出だけが -1 を使います。予約の成否はOwnerへ一度だけ返します。
+		bool scheduled = startedAt != -1d;
+		// 射出後に届いた重複要求を「所持していない」と判定して、成功を拒否で上書きしないようにします。
+		if (scheduled && m_LastAcceptedThrowVersion.HasValue &&
+			!IsNewerThrow(version, m_LastAcceptedThrowVersion.Value)) return;
+
+		if (!double.IsFinite(startedAt) || (scheduled && startedAt < 0d) ||
+			!IsValidThrowAim(shootDirection, useTargetPoint, targetPoint))
 		{
+			if (scheduled) NotifyThrowResultRpc(version, generation, false);
+			return;
+		}
+
+		if (!TryGetOwnedBallServer(out BallController ballController))
+		{
+			if (scheduled) NotifyThrowResultRpc(version, generation, false);
+			else Debug.LogWarning("[PlayerBallCarrier] シュート対象のボールが見つかりません。");
 			return;
 		}
 
 		shootDirection.Normalize();
-
-		if (!TryGetOwnedBallServer(
-			out BallController ballController))
+		if (scheduled)
 		{
-			Debug.LogWarning(
-				"[PlayerBallCarrier] " +
-				"シュート対象のボールが見つかりません。");
-
-			return;
-		}
-
-		if (startedAt >= 0d)
-		{
-			ScheduleThrowServer(ballController, shootDirection, useTargetPoint, targetPoint, startedAt, version);
+			ScheduleThrowServer(ballController, shootDirection, useTargetPoint, targetPoint, startedAt, version, generation);
 			return;
 		}
 
 		ShootServer(ballController, shootDirection, useTargetPoint, targetPoint);
 	}
 
-	private static void ShootServer(BallController ballController, Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint)
+	private static bool ShootServer(BallController ballController, Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint)
 	{
 		bool succeeded = useTargetPoint
 			? ballController.TryShootAt(targetPoint, shootDirection)
@@ -393,6 +398,7 @@ public partial class PlayerBallCarrier :
 				"[PlayerBallCarrier] " +
 				"ボールのシュート処理に失敗しました。");
 		}
+		return succeeded;
 	}
 
 	/// <summary>
@@ -522,13 +528,10 @@ public partial class PlayerBallCarrier :
 		}
 
 		m_HasBall = hasBall;
-		// 前の所持中に送られ、再取得後に初めて届いた投球要求を区別します。
-		if (hasBall && IsSpawned && IsServer) m_HeldSinceServerTime = NetworkManager.ServerTime.Time;
-
 		if (!hasBall)
 		{
-			// 同じボールを取り直しても以前の投球予約を実行しません。
-			m_ScheduledThrow = default;
+			// 正常射出では予約を先に取り出しているため、ここに残るのは未実行の予約だけです。
+			RejectPendingThrowServer();
 			m_ThrowDirection = default;
 			CancelPassCharge();
 			if (IsOwner && m_AcquisitionAnimation != null &&

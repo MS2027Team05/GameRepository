@@ -66,7 +66,28 @@ public partial class PlayerController
 	private bool CanReleasePendingBallThrow()
 	{
 		return (!IsSpawned || IsOwner) && CanPerformActions && !IsStunned &&
-			m_BallCarrier != null && m_BallCarrier.HasBall;
+			m_BallCarrier != null && (m_PendingBallThrow.m_IsScheduled || m_BallCarrier.HasBall);
+	}
+
+	/// <summary>
+	/// Hostの射出が手離れ通知より早ければ、入力待ちだけを解消してフォロースルーを続けます。
+	/// 拒否された場合は手離れ通知の前後を問わず、投球姿勢と照準を解除します。
+	/// </summary>
+	internal void ResolveScheduledThrow(bool succeeded)
+	{
+		if (!succeeded)
+		{
+			CancelPendingBallThrow();
+			return;
+		}
+		if (m_PendingBallThrow.m_IsScheduled) CompleteScheduledThrow();
+	}
+
+	private void CompleteScheduledThrow()
+	{
+		m_HasPendingBallThrow = false;
+		m_PendingBallThrow = default;
+		(m_BallCarrier as PlayerBallCarrier)?.SuppressPickupAfterThrow();
 	}
 
 	private void HandleThrowReleaseReached()
@@ -77,16 +98,17 @@ public partial class PlayerController
 			CancelPendingBallThrow();
 			return;
 		}
+		if (m_PendingBallThrow.m_IsScheduled)
+		{
+			CompleteScheduledThrow();
+			return;
+		}
+
 		PendingBallThrow request = m_PendingBallThrow;
 		// 発射による所持状態変更の通知より先に予約を解除し、重複発射を防ぎます。
 		m_HasPendingBallThrow = false;
 		m_PendingBallThrow = default;
-		if (request.m_IsScheduled)
-		{
-			// 予約済みの投球はHostが射出するので、ここでは再取得だけを抑制します。
-			(m_BallCarrier as PlayerBallCarrier)?.SuppressPickupAfterThrow();
-		}
-		else if (request.m_HomingTarget != null)
+		if (request.m_HomingTarget != null)
 		{
 			m_BallCarrier.ShootHoming(request.m_HomingTarget, ELockOnTargetType.AllyPlayer);
 		}

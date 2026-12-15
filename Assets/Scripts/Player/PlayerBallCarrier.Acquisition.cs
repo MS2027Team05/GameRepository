@@ -90,8 +90,10 @@ public partial class PlayerBallCarrier
 	private void ApplyAcquisitionStageOwnerRpc(EBallAcquisitionPhase phase, double startedAt, uint generation, bool pull, uint electricVersion)
 	{
 		if (generation < m_ClientAcquisitionGeneration || m_AcquisitionAnimation == null) return;
-		if (pull && (m_AcquisitionElectric == null || electricVersion != m_AcquisitionElectric.ElectricRequestVersion)) return;
+		if (generation != m_ClientAcquisitionGeneration) m_AwaitingThrowResult = false;
+		// 電撃操作が切り替わって再生を省く場合も、投球の照合にはHostが発行した最新の番号を使います。
 		m_ClientAcquisitionGeneration = generation;
+		if (pull && (m_AcquisitionElectric == null || electricVersion != m_AcquisitionElectric.ElectricRequestVersion)) return;
 		if (!pull && phase != EBallAcquisitionPhase.None) m_PlayerController?.PrepareForBallAcquisition();
 		m_AcquisitionAnimation.PlayAcquisitionStage(phase, startedAt);
 	}

@@ -1462,7 +1462,8 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	/// <param name="hasBall">ボールを所持している場合はtrue</param>
 	public void NotifyBallStateChanged(bool hasBall)
 	{
-		if (!hasBall && m_HasPendingBallThrow) CancelPendingBallThrow();
+		// 予約投球は正常な射出でも手離れ通知より先に所持を失うため、Hostの結果で判定します。
+		if (!hasBall && m_HasPendingBallThrow && !m_PendingBallThrow.m_IsScheduled) CancelPendingBallThrow();
 		// サブアクション中にボール状態が変化した場合はチャージをキャンセルした上で速度補正を更新する
 		if (m_IsSubActionHeld ||
 			IsChargingSubAction)
