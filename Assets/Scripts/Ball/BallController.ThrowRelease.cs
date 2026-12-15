@@ -24,7 +24,6 @@ public partial class BallController
 		bool sampled = animation != null && !animation.IsOwner && animation.IsThrowPlaying && animation.TrySampleThrowRelease();
 		try
 		{
-			TraceHostShot("HostHomingBeforeDetach");
 			return DetachFromHolder(true);
 		}
 		finally
@@ -45,7 +44,20 @@ public partial class BallController
 		m_ReleaseVisualPose = new Pose(transform.TransformPoint(VisualDefaultLocalPosition),
 			transform.rotation * VisualDefaultLocalRotation);
 		ApplyReleaseVisualPose();
-		TraceBallSnapshot("ReleasePoseBeforeInterpolation");
+	}
+
+	/// <summary>
+	/// 所持者IDの変更通知ではHasHolderがまだ古い場合があります。
+	/// ここでは親子解除と投球番号を確認し、射出の成否は全項目の反映後にLateUpdateで判定します。
+	/// </summary>
+	private void BeginDetachedThrowVisual(PlayerBallCarrier holder)
+	{
+		if (IsServer || !IsSpawned || transform.parent != null || m_ThrowFlight.HasValue) return;
+
+		// 同じフレームなら親子解除メッセージの座標、別フレームなら補間前に保存した座標を使います。
+		Vector3 origin = !m_WasAttachedToHolder && m_ReleaseVisualPose.HasValue
+			? m_ReleaseVisualPose.Value.position : transform.TransformPoint(VisualDefaultLocalPosition);
+		BeginThrowFlightVisual(holder, origin);
 	}
 
 	/// <summary>
@@ -79,12 +91,9 @@ public partial class BallController
 		// 取得時に所持情報だけが先に届いた場合も、別の親へ取り付けません。
 		if (m_VisualRoot.parent != transform)
 		{
-			TraceBallSnapshot("VisualReleaseBeforeRestore",
-				System.FormattableString.Invariant($"gapM={Vector3.Distance(m_VisualRoot.position, transform.TransformPoint(VisualDefaultLocalPosition)):F4}"));
 			m_HoldAttachment.Restore();
 		}
 		ApplyReleaseVisualPose();
-		TraceVisualRestored();
 		if (m_ReleaseVisualPose.HasValue) BeginThrowFlightVisual(holder, m_ReleaseVisualPose.Value.position);
 		return true;
 	}

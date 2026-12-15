@@ -10,7 +10,6 @@ internal sealed class BallFlightPrediction
 	// 最初の直線と、通常の壁で最大2回反射した後の直線を保持します。
 	private readonly Segment[] m_Segments = new Segment[3];
 	private int m_Count;
-	private int m_ObstacleMask;
 	private float m_Deceleration;
 
 	private struct Segment
@@ -30,10 +29,10 @@ internal sealed class BallFlightPrediction
 	public void Build(BallPhysicsController physics, Vector3 origin, Vector3 direction,
 		float speed, float radius, float duration)
 	{
-		if (m_ObstacleMask == 0) m_ObstacleMask = LayerMask.GetMask("Default", "Ground", "BallSurface");
 		m_Deceleration = physics != null ? physics.FlightDeceleration : 0f;
 		m_Count = 0;
 		float time = 0f;
+		Collider previousWall = null;
 		while (m_Count < m_Segments.Length)
 		{
 			Segment segment = new Segment
@@ -45,15 +44,15 @@ internal sealed class BallFlightPrediction
 				m_Distance = DistanceAt(speed, duration - time)
 			};
 			RaycastHit hit = default;
-			bool blocked = radius > 0f && Physics.SphereCast(origin, radius, direction, out hit,
-				segment.m_Distance, m_ObstacleMask, QueryTriggerInteraction.Ignore);
+			bool blocked = physics != null && radius > 0f && physics.TryFindThrowObstacle(
+				origin, radius, direction, segment.m_Distance, previousWall, out hit);
 			if (blocked)
 			{
 				segment.m_Distance = hit.distance;
 				segment.m_HitNormal = hit.normal;
 			}
 			m_Segments[m_Count++] = segment;
-			if (!blocked || physics == null || m_Count == m_Segments.Length || hit.distance <= 0f) return;
+			if (!blocked || m_Count == m_Segments.Length || hit.distance <= 0f) return;
 
 			// 等減速時の速度と平均速度から、壁に到達する時刻を求めます。
 			float impactSpeed = Mathf.Sqrt(Mathf.Max(0f, speed * speed - 2f * m_Deceleration * hit.distance));
@@ -61,6 +60,7 @@ internal sealed class BallFlightPrediction
 			time += 2f * hit.distance / (speed + impactSpeed);
 			if (time >= duration) return;
 
+			previousWall = hit.collider;
 			origin += direction * hit.distance;
 			speed = velocity.magnitude;
 			direction = velocity / speed;

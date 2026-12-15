@@ -42,7 +42,6 @@ public partial class PlayerController
 		m_PendingBallThrow = request;
 		m_HasPendingBallThrow = true;
 		m_ThrowFacingRotation = aimRotation;
-		ThrowTimingDiagnostics.Log(this, "InputThrow", $"homing={homingTarget != null} targetPoint={request.m_UseTargetPoint}");
 		if (m_AnimationController == null || !m_AnimationController.BeginThrowPlay())
 		{
 			CancelPendingBallThrow();
@@ -52,7 +51,6 @@ public partial class PlayerController
 		{
 			m_PendingBallThrow.m_IsScheduled = carrier.TryScheduleThrow(
 				request.m_Direction, request.m_UseTargetPoint, request.m_TargetPoint);
-			ThrowTimingDiagnostics.Log(this, "ScheduleResult", $"scheduled={m_PendingBallThrow.m_IsScheduled}");
 		}
 	}
 
@@ -73,7 +71,6 @@ public partial class PlayerController
 
 	private void HandleThrowReleaseReached()
 	{
-		ThrowTimingDiagnostics.Log(this, "OwnerReleaseHandler", $"pending={m_HasPendingBallThrow} scheduled={m_PendingBallThrow.m_IsScheduled}");
 		if (!m_HasPendingBallThrow) return;
 		if (!CanReleasePendingBallThrow())
 		{
@@ -106,7 +103,6 @@ public partial class PlayerController
 
 	private void CancelPendingBallThrow()
 	{
-		if (m_HasPendingBallThrow) ThrowTimingDiagnostics.Log(this, "PendingThrowCancelled");
 		if (m_PendingBallThrow.m_IsScheduled && m_BallCarrier is PlayerBallCarrier carrier)
 		{
 			carrier.CancelScheduledThrow();

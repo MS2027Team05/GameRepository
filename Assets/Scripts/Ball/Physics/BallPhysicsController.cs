@@ -304,6 +304,33 @@ public partial class BallPhysicsController : NetworkBehaviour
 	public bool IsHoming => m_MotionState == EBallMotionState.Homing;
 
 	/// <summary>
+	/// Clientの飛翔予測でも、ボールの衝突設定に従って最も近い障害物を探します。
+	/// HostのSurface処理と同時には動かないため、確保済みのヒット配列を再利用します。
+	/// </summary>
+	internal bool TryFindThrowObstacle(Vector3 origin, float radius, Vector3 direction,
+		float distance, Collider previousWall, out RaycastHit nearest)
+	{
+		nearest = default;
+		int count = Physics.SphereCastNonAlloc(origin, radius, direction, m_SurfaceObstacleHits,
+			distance, m_BallCollisionMask, QueryTriggerInteraction.Ignore);
+		float closest = float.PositiveInfinity;
+		for (int i = 0; i < count; i++)
+		{
+			RaycastHit hit = m_SurfaceObstacleHits[i];
+			if (hit.distance >= closest) continue;
+			Collider other = hit.collider;
+			if (other == null || other.attachedRigidbody == m_Rigidbody) continue;
+			// 反射の始点で、今離れた面を再度拾うことがあります。
+			if (other == previousWall && hit.distance <= 0f) continue;
+			if (m_BallCollider != null && Physics.GetIgnoreCollision(m_BallCollider, other)) continue;
+
+			nearest = hit;
+			closest = hit.distance;
+		}
+		return nearest.collider != null;
+	}
+
+	/// <summary>
 	/// 静止した通常の壁だけ、Hostと同じ係数で表示用の反射速度を求めます。
 	/// 吸着やSurfaceへの移行はHostの接触情報が必要なため、Clientでは決定しません。
 	/// </summary>

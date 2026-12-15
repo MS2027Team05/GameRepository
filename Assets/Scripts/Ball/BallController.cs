@@ -269,8 +269,6 @@ public partial class BallController : NetworkBehaviour
 	{
 		UpdateBallVisual();
 		UpdateThrowFlightVisual();
-		// 親子解除直後の補間値ではなく、このフレームで実際に描画する座標を記録します。
-		TraceBallFrame();
 	}
 
 	private void UpdateBallVisual()
@@ -373,7 +371,6 @@ public partial class BallController : NetworkBehaviour
 			HandleHolderStateChanged;
 		m_CurrentHolderNetworkObjectId.OnValueChanged -= HandleHolderObjectChanged;
 		ClearHolderAttachment();
-		ResetBallTimingTrace();
 	}
 
 	/// <summary>
@@ -765,7 +762,6 @@ public partial class BallController : NetworkBehaviour
 			m_BallPhysics.BeginHoming(targetPosition, m_ShootPower);
 		}
 
-		TraceHostShot("HostHomingStarted");
 		// 味方へのロックオンパス(useTransform=true)とそれ以外のシュート/投げを区別して通知します。
 		PlayBallSoundRpc(EGameSound.BallThrow, m_LastReleaseOrigin, previousHolderClientId, passerTeam, GameSoundBank.Audience(EGameSound.BallThrow));
 		BeginFlightAudio(previousHolderClientId, passerTeam);
@@ -840,7 +836,6 @@ public partial class BallController : NetworkBehaviour
 			previousHolderClientId,
 			previousHolderTransform);
 
-		TraceHostShot("HostShotBeforeDetach");
 		if (!DetachFromHolder(true))
 		{
 			ClearRepickupLock();
@@ -862,7 +857,6 @@ public partial class BallController : NetworkBehaviour
 		m_Rigidbody.linearVelocity =
 			shootDirection *
 			m_ShootPower;
-		TraceHostShot("HostShotVelocityApplied");
 
 		m_LastPasserTeam = passerTeam;
 		m_LastPasserClientId = previousHolderClientId;
@@ -1230,7 +1224,6 @@ public partial class BallController : NetworkBehaviour
 		bool previousValue,
 		bool newValue)
 	{
-		TraceHolderState(previousValue, newValue);
 		ApplyHolderState(
 			newValue);
 
@@ -1241,7 +1234,6 @@ public partial class BallController : NetworkBehaviour
 	/// </summary>
 	private void HandleHolderObjectChanged(ulong previousValue, ulong newValue)
 	{
-		TraceHolderObject(previousValue, newValue);
 		RefreshHolderAttachment();
 	}
 
@@ -1368,12 +1360,10 @@ public partial class BallController : NetworkBehaviour
 			m_NetworkTransform != null && m_NetworkTransform.CanCommitToTransform)
 		{
 			m_NetworkTransform.Teleport(transform.position, transform.rotation, transform.localScale);
-			TraceHostShot("HostReleasePoseSynchronized");
 		}
 
 		ResetReleaseVisual();
 		m_HoldAttachment.Restore();
-		TraceVisualRestored();
 		ClearHolderAttachment();
 
 		m_Rigidbody.isKinematic =
@@ -1425,18 +1415,14 @@ public partial class BallController : NetworkBehaviour
 	{
 		if (m_AppliedHolder != null)
 		{
-			// 親子解除と所持解除が同じフレームに届いたときも、旧所持者の照準を参照できます。
-			if (!IsServer && transform.parent == null && !HasHolder)
-			{
-				BeginThrowFlightVisual(m_AppliedHolder, transform.TransformPoint(VisualDefaultLocalPosition));
-			}
+			// 所持者IDが先に更新される場合も、照準を消す前に手離れ位置を引き継ぎます。
+			BeginDetachedThrowVisual(m_AppliedHolder);
 			m_AppliedHolder.SetBallState(false);
 		}
 
 		m_AppliedHolder = null;
 		ResetReleaseVisual();
 		m_HoldAttachment?.Restore();
-		TraceVisualRestored();
 	}
 
 	/// <summary>
@@ -1447,7 +1433,6 @@ public partial class BallController : NetworkBehaviour
 		if (UpdateReleaseVisual(holder)) return;
 
 		m_HoldAttachment.Attach(holder.BallHoldPoint);
-		TraceVisualAttached(holder);
 	}
 
 	/// <summary>

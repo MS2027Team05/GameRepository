@@ -90,7 +90,6 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		m_StunState.OnValueChanged -= HandleStunChanged;
 		Array.Clear(m_States, 0, m_States.Length);
 		Array.Clear(m_Notifications, 0, m_Notifications.Length);
-		ResetThrowTimingTrace();
 		m_LastRespawnStartedAt = double.NegativeInfinity;
 		m_ServerPullPoseFrame = -1;
 		RenderAnimations(true); RefreshRestrictions();
@@ -127,7 +126,6 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 	{
 		if (channel != EPlayerAnimationChannel.Respawn && state.m_Animation != EPlayerAnimation.None && state.m_StartedAt < m_LastRespawnStartedAt) return;
 		m_States[(int)channel] = state;
-		TraceThrowState(channel, state);
 		if (channel == EPlayerAnimationChannel.Respawn && state.m_Animation == EPlayerAnimation.Respawn)
 		{
 			m_LastRespawnStartedAt = state.m_StartedAt;
@@ -190,7 +188,6 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 	private void LateUpdate()
 	{
 		RenderAnimations(false);
-		TraceThrowFrame();
 		SampleFootsteps();
 		UpdateLandingRecovery();
 		RefreshRestrictions();

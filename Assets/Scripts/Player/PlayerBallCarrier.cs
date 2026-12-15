@@ -131,6 +131,8 @@ public partial class PlayerBallCarrier :
 	{
 		m_ServerPullBall = null;
 		m_HasBall = false;
+		m_LastAcceptedThrowVersion = null;
+		m_HeldSinceServerTime = 0d;
 		ResetActionState();
 	}
 
@@ -339,9 +341,7 @@ public partial class PlayerBallCarrier :
 	/// </summary>
 	public void ShootAt(Vector3 targetPoint, Vector3 fallbackDirection)
 	{
-		if (!IsOwner || !m_HasBall || fallbackDirection.sqrMagnitude <= 0.000001f ||
-			float.IsNaN(fallbackDirection.sqrMagnitude) || float.IsInfinity(fallbackDirection.sqrMagnitude) ||
-			float.IsNaN(targetPoint.sqrMagnitude) || float.IsInfinity(targetPoint.sqrMagnitude))
+		if (!IsOwner || !m_HasBall || !IsValidThrowAim(fallbackDirection, true, targetPoint))
 		{
 			return;
 		}
@@ -356,10 +356,7 @@ public partial class PlayerBallCarrier :
 	[ServerRpc]
 	private void RequestShootServerRpc(Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint, double startedAt, uint version)
 	{
-		ThrowTimingDiagnostics.Log(this, "ShotRpcReceived", System.FormattableString.Invariant($"scheduled={startedAt >= 0d} requestedStartMs={startedAt * 1000d:F3}"));
-		float directionSquared = shootDirection.sqrMagnitude;
-		if (directionSquared <= 0.000001f || float.IsNaN(directionSquared) || float.IsInfinity(directionSquared) ||
-			(useTargetPoint && (float.IsNaN(targetPoint.sqrMagnitude) || float.IsInfinity(targetPoint.sqrMagnitude))))
+		if (!double.IsFinite(startedAt) || !IsValidThrowAim(shootDirection, useTargetPoint, targetPoint))
 		{
 			return;
 		}
@@ -525,6 +522,8 @@ public partial class PlayerBallCarrier :
 		}
 
 		m_HasBall = hasBall;
+		// 前の所持中に送られ、再取得後に初めて届いた投球要求を区別します。
+		if (hasBall && IsSpawned && IsServer) m_HeldSinceServerTime = NetworkManager.ServerTime.Time;
 
 		if (!hasBall)
 		{
