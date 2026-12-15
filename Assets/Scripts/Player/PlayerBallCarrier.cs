@@ -131,6 +131,7 @@ public partial class PlayerBallCarrier :
 	{
 		m_ServerPullBall = null;
 		m_HasBall = false;
+		m_LastAcceptedThrowVersion = null;
 		ResetActionState();
 	}
 
@@ -139,6 +140,9 @@ public partial class PlayerBallCarrier :
 	/// </summary>
 	public void ResetActionState()
 	{
+		RejectPendingThrowServer();
+		m_AwaitingThrowResult = false;
+		m_ThrowDirection = default;
 		CancelAcquisition();
 		m_IsPassCharging = false;
 		m_PassChargeRatio = 0.0f;
@@ -328,14 +332,8 @@ public partial class PlayerBallCarrier :
 			return;
 		}
 
-		m_LocalPickupSuppressUntil =
-			Time.time +
-			m_LocalPickupSuppressDuration;
-
-		RequestShootServerRpc(
-			direction.normalized,
-			false,
-			Vector3.zero);
+		SuppressPickupAfterThrow();
+		RequestShootServerRpc(direction.normalized, false, Vector3.zero, -1d, 0, 0);
 	}
 
 	/// <summary>
@@ -343,45 +341,54 @@ public partial class PlayerBallCarrier :
 	/// </summary>
 	public void ShootAt(Vector3 targetPoint, Vector3 fallbackDirection)
 	{
-		if (!IsOwner || !m_HasBall || fallbackDirection.sqrMagnitude <= 0.000001f ||
-			float.IsNaN(fallbackDirection.sqrMagnitude) || float.IsInfinity(fallbackDirection.sqrMagnitude) ||
-			float.IsNaN(targetPoint.sqrMagnitude) || float.IsInfinity(targetPoint.sqrMagnitude))
+		if (!IsOwner || !m_HasBall || !IsValidThrowAim(fallbackDirection, true, targetPoint))
 		{
 			return;
 		}
 
-		m_LocalPickupSuppressUntil =
-			Time.time +
-			m_LocalPickupSuppressDuration;
-
-		RequestShootServerRpc(fallbackDirection.normalized, true, targetPoint);
+		SuppressPickupAfterThrow();
+		RequestShootServerRpc(fallbackDirection.normalized, true, targetPoint, -1d, 0, 0);
 	}
 
 	/// <summary>
 	/// Hostで所持権を確認し、通常シュートの方向または照準座標を処理します。
 	/// </summary>
 	[ServerRpc]
-	private void RequestShootServerRpc(Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint)
+	private void RequestShootServerRpc(Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint,
+		double startedAt, uint version, uint generation)
 	{
-		float directionSquared = shootDirection.sqrMagnitude;
-		if (directionSquared <= 0.000001f || float.IsNaN(directionSquared) || float.IsInfinity(directionSquared) ||
-			(useTargetPoint && (float.IsNaN(targetPoint.sqrMagnitude) || float.IsInfinity(targetPoint.sqrMagnitude))))
+		// 手離れ通知からの即時射出だけが -1 を使います。予約の成否はOwnerへ一度だけ返します。
+		bool scheduled = startedAt != -1d;
+		// 射出後に届いた重複要求を「所持していない」と判定して、成功を拒否で上書きしないようにします。
+		if (scheduled && m_LastAcceptedThrowVersion.HasValue &&
+			!IsNewerThrow(version, m_LastAcceptedThrowVersion.Value)) return;
+
+		if (!double.IsFinite(startedAt) || (scheduled && startedAt < 0d) ||
+			!IsValidThrowAim(shootDirection, useTargetPoint, targetPoint))
 		{
+			if (scheduled) NotifyThrowResultRpc(version, generation, false);
+			return;
+		}
+
+		if (!TryGetOwnedBallServer(out BallController ballController))
+		{
+			if (scheduled) NotifyThrowResultRpc(version, generation, false);
+			else Debug.LogWarning("[PlayerBallCarrier] シュート対象のボールが見つかりません。");
 			return;
 		}
 
 		shootDirection.Normalize();
-
-		if (!TryGetOwnedBallServer(
-			out BallController ballController))
+		if (scheduled)
 		{
-			Debug.LogWarning(
-				"[PlayerBallCarrier] " +
-				"シュート対象のボールが見つかりません。");
-
+			ScheduleThrowServer(ballController, shootDirection, useTargetPoint, targetPoint, startedAt, version, generation);
 			return;
 		}
 
+		ShootServer(ballController, shootDirection, useTargetPoint, targetPoint);
+	}
+
+	private static bool ShootServer(BallController ballController, Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint)
+	{
 		bool succeeded = useTargetPoint
 			? ballController.TryShootAt(targetPoint, shootDirection)
 			: ballController.TryShoot(shootDirection);
@@ -391,6 +398,7 @@ public partial class PlayerBallCarrier :
 				"[PlayerBallCarrier] " +
 				"ボールのシュート処理に失敗しました。");
 		}
+		return succeeded;
 	}
 
 	/// <summary>
@@ -520,9 +528,11 @@ public partial class PlayerBallCarrier :
 		}
 
 		m_HasBall = hasBall;
-
 		if (!hasBall)
 		{
+			// 正常射出では予約を先に取り出しているため、ここに残るのは未実行の予約だけです。
+			RejectPendingThrowServer();
+			m_ThrowDirection = default;
 			CancelPassCharge();
 			if (IsOwner && m_AcquisitionAnimation != null &&
 				(m_AcquisitionAnimation.AcquisitionPhase == EBallAcquisitionPhase.LiftUp ||

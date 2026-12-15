@@ -2,24 +2,24 @@
 using UnityEngine;
 
 /// <summary>
-/// 未所持のボールが有効範囲外へ出た場合に、
+/// 未所持のボールが有効範囲外へ出た場合、または球中心がSurface内部に入った場合に、
 /// Host側で安全な場内位置へ復帰させます。
 /// </summary>
 /// <remarks>
 /// 主な処理の流れ:
-/// 1. 場内にいる間は最後に有効だったWorld位置を保存します。
-/// 2. 未所持のボールが範囲外へ出たことをHost側で検出します。
+/// 1. 場内かつSurface外部にいる間は最後に有効だったWorld位置を保存します。
+/// 2. 未所持のボールの場外・埋まりをHost側で検出します。
 /// 3. 最後の有効位置の周囲から、指定Ground Layer上の最も近い復帰候補を探します。
 /// 4. Ball Colliderの半径とContact Offsetを考慮してSurface外側へ配置します。
 /// 5. 近くに有効なGroundが見つからない場合は初期スポーン地点へ戻します。
 ///
-/// 所持中のボールはプレイヤー側の移動に従うため、この自動復帰の対象外です。
+/// 所持中・引き寄せ中のボールは自動復帰および正常位置の記録の対象外です。
 /// </remarks>
 [RequireComponent(typeof(BallController))]
 public class BallOutOfBoundsRespawner : NetworkBehaviour
 {
 	[Header("場外復帰")]
-	[Tooltip("有効にすると、設定範囲外へ出た未所持のボールを安全な場内位置へ戻します。")]
+	[Tooltip("有効にすると、場外またはSurface内部に入った未所持のボールを安全な場内位置へ戻します。")]
 	[SerializeField] private bool m_IsRespawnEnabled;
 
 	[Header("場外判定範囲(ワールド座標)")]
@@ -66,7 +66,8 @@ public class BallOutOfBoundsRespawner : NetworkBehaviour
 		m_NextRespawnAttemptTime = 0.0f;
 		m_AreBoundsValid = AreBoundsValid() && !IsOutsideBounds(transform.position);
 		m_LastValidPosition = transform.position;
-		m_HasLastValidPosition = m_AreBoundsValid;
+		// 最初の詳細判定で外部と確認するまでは正常位置として扱いません。
+		m_HasLastValidPosition = false;
 
 		if (m_IsRespawnEnabled &&
 			(m_RespawnGroundMask.value == 0 ||
@@ -88,19 +89,29 @@ public class BallOutOfBoundsRespawner : NetworkBehaviour
 	private void FixedUpdate()
 	{
 		if (!m_IsRespawnEnabled || !IsSpawned || !IsServer || !m_AreBoundsValid ||
-			m_BallController.HasHolder || m_BallController.IsMatchPaused)
+			m_BallController.HasHolder || m_BallController.IsMatchPaused || m_BallController.IsStealing)
 		{
 			return;
 		}
 
 		if (!IsOutsideBounds(transform.position))
 		{
-			m_LastValidPosition = transform.position;
-			m_HasLastValidPosition = true;
-			m_NextRespawnAttemptTime = 0.0f;
-			return;
+			if (!TryIsEmbedded(out bool isEmbedded))
+			{
+				// 判定不能な位置は保存せず、次のFixedUpdateで再判定します。
+				return;
+			}
+
+			if (!isEmbedded)
+			{
+				m_LastValidPosition = transform.position;
+				m_HasLastValidPosition = true;
+				m_NextRespawnAttemptTime = 0.0f;
+				return;
+			}
 		}
 
+		// 場外または埋まりが確定した場合は既存の復帰処理を使用します。
 		if (Time.fixedTime < m_NextRespawnAttemptTime)
 		{
 			return;
@@ -130,8 +141,60 @@ public class BallOutOfBoundsRespawner : NetworkBehaviour
 
 		if (!m_BallController.RespawnAtPosition(respawnPosition))
 		{
-			Debug.LogWarning("[BallOutOfBoundsRespawner] ボールの場外復帰に失敗しました。次回再試行します。", this);
+			Debug.LogWarning("[BallOutOfBoundsRespawner] ボールの場外・埋まり復帰に失敗しました。次回再試行します。", this);
 		}
+	}
+
+	/// <summary>
+	/// 実際の球中心が衝突対象のBallSurface内部に存在するか確認します。
+	/// 内部・外部を確定できない場合はfalseを返します。
+	/// </summary>
+	private bool TryIsEmbedded(out bool isEmbedded)
+	{
+		isEmbedded = false;
+		if (!m_BallController.TryGetRespawnSphere(out _, out _, out SphereCollider sphere))
+		{
+			return false;
+		}
+
+		// 復帰時の初期回転ではなく、現在のCollider姿勢から球中心を取得します。
+		Vector3 center = sphere.transform.TransformPoint(sphere.center);
+		if (float.IsNaN(center.sqrMagnitude) || float.IsInfinity(center.sqrMagnitude))
+		{
+			return false;
+		}
+
+		bool hasUnknown = false;
+		var sources = BallSurfaceSource.ActiveSources;
+		for (int index = 0; index < sources.Count; index++)
+		{
+			BallSurfaceSource source = sources[index];
+			if (source == null || !source.IsReady)
+			{
+				continue;
+			}
+
+			Collider other = source.SurfaceCollider;
+			if (Physics.GetIgnoreLayerCollision(sphere.gameObject.layer, other.gameObject.layer) ||
+				Physics.GetIgnoreCollision(sphere, other))
+			{
+				continue;
+			}
+
+			if (!source.TryContainsWorldPoint(center, out bool isInside))
+			{
+				hasUnknown = true;
+				continue;
+			}
+			if (isInside)
+			{
+				isEmbedded = true;
+				return true;
+			}
+		}
+
+		// すべての判定対象で外部と確認できた場合のみ正常位置を更新できます。
+		return !hasUnknown;
 	}
 
 	/// <summary>

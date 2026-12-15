@@ -80,6 +80,9 @@ public partial class BallPhysicsController : NetworkBehaviour
 	[Min(0.0f)]
 	[SerializeField] private float m_FlightDeceleration;
 
+	// Clientの手離れ直後の表示にも、通常飛行と同じ減速量を使います。
+	internal float FlightDeceleration => m_FlightDeceleration;
+
 	[Tooltip(
 		"大きいほど早い速度で停止扱いになります。")]
 	[Min(0.0f)]
@@ -299,6 +302,51 @@ public partial class BallPhysicsController : NetworkBehaviour
 	/// 追尾パス状態(Homing)で飛行中か取得します。
 	/// </summary>
 	public bool IsHoming => m_MotionState == EBallMotionState.Homing;
+
+	/// <summary>
+	/// Clientの飛翔予測でも、ボールの衝突設定に従って最も近い障害物を探します。
+	/// HostのSurface処理と同時には動かないため、確保済みのヒット配列を再利用します。
+	/// </summary>
+	internal bool TryFindThrowObstacle(Vector3 origin, float radius, Vector3 direction,
+		float distance, Collider previousWall, out RaycastHit nearest)
+	{
+		nearest = default;
+		int count = Physics.SphereCastNonAlloc(origin, radius, direction, m_SurfaceObstacleHits,
+			distance, m_BallCollisionMask, QueryTriggerInteraction.Ignore);
+		float closest = float.PositiveInfinity;
+		for (int i = 0; i < count; i++)
+		{
+			RaycastHit hit = m_SurfaceObstacleHits[i];
+			if (hit.distance >= closest) continue;
+			Collider other = hit.collider;
+			if (other == null || other.attachedRigidbody == m_Rigidbody) continue;
+			// 反射の始点で、今離れた面を再度拾うことがあります。
+			if (other == previousWall && hit.distance <= 0f) continue;
+			if (m_BallCollider != null && Physics.GetIgnoreCollision(m_BallCollider, other)) continue;
+
+			nearest = hit;
+			closest = hit.distance;
+		}
+		return nearest.collider != null;
+	}
+
+	/// <summary>
+	/// 静止した通常の壁だけ、Hostと同じ係数で表示用の反射速度を求めます。
+	/// 吸着やSurfaceへの移行はHostの接触情報が必要なため、Clientでは決定しません。
+	/// </summary>
+	internal bool TryPredictWallBounce(RaycastHit hit, Vector3 incomingVelocity, out Vector3 reflectedVelocity)
+	{
+		reflectedVelocity = Vector3.zero;
+		Collider obstacle = hit.collider;
+		if (obstacle == null || obstacle.attachedRigidbody != null || IsAttachSurface(obstacle) ||
+			obstacle.TryGetComponent<BallSurfaceSource>(out _) || Vector3.Dot(incomingVelocity, hit.normal) >= 0f)
+		{
+			return false;
+		}
+
+		reflectedVelocity = CalculateBounceVelocity(incomingVelocity, hit.normal);
+		return reflectedVelocity.sqrMagnitude > m_StopSpeedThreshold * m_StopSpeedThreshold;
+	}
 
 	/// <summary>
 	/// 通常飛行中に維持する進行方向です。
