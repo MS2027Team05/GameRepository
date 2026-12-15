@@ -162,6 +162,8 @@ public class OpeningCutscenePlayer : MonoBehaviour
 				normalizedElapsed,
 				m_MirrorAroundCenter,
 				m_StageCenter,
+				m_Camera.transform.rotation,
+				m_HasAppliedInitialPose && !snapImmediate,
 				out Vector3 position,
 				out Quaternion targetRotation))
 			{

@@ -189,7 +189,7 @@ GameRepository/
 │   │       ├── MatchHudController.cs        # 試合時間・得点・状態メッセージ表示
 │   │       ├── BallStolenAlertBannerUI.cs   # ボール引き剥がし時の被奪取側チームHUD警告バナー制御
 │   │       ├── ResultAwardItemUI.cs         # リザルト個人表彰1項目表示
-│   │       ├── ResultUIController.cs        # [EntryPoint] リザルト画面制御・外見/表彰表示・復帰制御
+│   │       ├── ResultUIController.cs        # [EntryPoint] リザルト画面制御・スコア/表彰表示・復帰制御
 │   │       ├── SettingsPanelController.cs   # 設定画面(感度・音量・FPS上限・描画設定)制御
 │   │       ├── FrameRateLimitApplier.cs     # 起動時・設定変更時のFPS上限(60/144/無制限)適用
 │   │       ├── LoadingOverlayVisualController.cs # ローディング文字ウェーブ演出・文言切替・プログレスバー表示制御

@@ -407,7 +407,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2886359463758680913, guid: c3375a03e008e354998585c871c1a982, type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 3221016818673065575, guid: c3375a03e008e354998585c871c1a982, type: 3}
       propertyPath: m_LocalPosition.x
@@ -6128,11 +6128,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LobbyManager
   ShowTopMostFoldoutHeaderGroup: 1
-  m_AppearanceCatalog: {fileID: 11400000, guid: 63c00479311eda84194acbf4acda3d83, type: 2}
   m_GameSceneName: GameScene
   m_LevelDesignSceneName: LevelDesignScene
   m_TitleSceneName: TitleScene
   m_TutorialSceneName: 
+  m_AppearanceCatalog: {fileID: 11400000, guid: 63c00479311eda84194acbf4acda3d83, type: 2}
   m_DefaultRequiredPlayers: 4
   m_DisconnectReturnDelay: 5
 --- !u!4 &1703596164

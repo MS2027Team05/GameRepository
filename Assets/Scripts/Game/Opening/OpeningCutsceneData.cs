@@ -37,24 +37,23 @@ public class OpeningLookOverrideRange
 
 	private const float m_DefaultBlendRange = 0.1f;
 
+	public float StartNormalizedTime => Mathf.Min(m_StartNormalizedTime, m_EndNormalizedTime);
+	public float EndNormalizedTime => Mathf.Max(m_StartNormalizedTime, m_EndNormalizedTime);
+	public float EffectiveBlendRange => m_BlendRange > 0.0001f ? m_BlendRange : m_DefaultBlendRange;
+
 	/// <summary>
 	/// 指定進行度における上書きウェイト(0〜1)を計算します。
 	/// </summary>
 	public float EvaluateWeight(float normalizedTime)
 	{
-		float start = Mathf.Min(m_StartNormalizedTime, m_EndNormalizedTime);
-		float end = Mathf.Max(m_StartNormalizedTime, m_EndNormalizedTime);
-		if (end <= start)
+		float start = StartNormalizedTime;
+		float end = EndNormalizedTime;
+		if (end <= start || normalizedTime < start || normalizedTime > end)
 		{
 			return 0f;
 		}
 
-		if (normalizedTime < start || normalizedTime > end)
-		{
-			return 0f;
-		}
-
-		float blend = m_BlendRange > 0.0001f ? m_BlendRange : m_DefaultBlendRange;
+		float blend = EffectiveBlendRange;
 		bool blendEnter = start > 0.0001f;
 		bool blendExit = end < 0.9999f;
 
@@ -72,6 +71,58 @@ public class OpeningLookOverrideRange
 
 		float enterWeight = blendEnter ? Mathf.Clamp01((normalizedTime - start) / blend) : 1f;
 		float exitWeight = blendExit ? Mathf.Clamp01((end - normalizedTime) / blend) : 1f;
+		return Mathf.SmoothStep(0f, 1f, Mathf.Min(enterWeight, exitWeight));
+	}
+
+	/// <summary>
+	/// 前後の上書き区間との境界を跨ぐ場合も含めてウェイト(0〜1)を計算します。
+	/// </summary>
+	public float EvaluateTransitionWeight(float normalizedTime, float enterOverlapWidth, float exitOverlapWidth)
+	{
+		float start = StartNormalizedTime;
+		float end = EndNormalizedTime;
+		if (end <= start)
+		{
+			return 0f;
+		}
+
+		float enterHalf = enterOverlapWidth * 0.5f;
+		float exitHalf = exitOverlapWidth * 0.5f;
+		float activeStart = enterHalf > 0.0001f ? start - enterHalf : start;
+		float activeEnd = exitHalf > 0.0001f ? end + exitHalf : end;
+		if (normalizedTime < activeStart || normalizedTime > activeEnd)
+		{
+			return 0f;
+		}
+
+		float enterWeight = 1f;
+		if (enterHalf > 0.0001f)
+		{
+			enterWeight = Mathf.Clamp01((normalizedTime - (start - enterHalf)) / enterOverlapWidth);
+		}
+		else if (start > 0.0001f)
+		{
+			float blend = Mathf.Min(EffectiveBlendRange, exitHalf > 0.0001f ? end - start : (end - start) * 0.5f);
+			if (blend > 0.0001f)
+			{
+				enterWeight = Mathf.Clamp01((normalizedTime - start) / blend);
+			}
+		}
+
+		float exitWeight = 1f;
+		if (exitHalf > 0.0001f)
+		{
+			exitWeight = Mathf.Clamp01(((end + exitHalf) - normalizedTime) / exitOverlapWidth);
+		}
+		else if (end < 0.9999f)
+		{
+			float blend = Mathf.Min(EffectiveBlendRange, enterHalf > 0.0001f ? end - start : (end - start) * 0.5f);
+			if (blend > 0.0001f)
+			{
+				exitWeight = Mathf.Clamp01((end - normalizedTime) / blend);
+			}
+		}
+
 		return Mathf.SmoothStep(0f, 1f, Mathf.Min(enterWeight, exitWeight));
 	}
 
@@ -155,6 +206,28 @@ public class OpeningCutsceneSegment
 		out Vector3 worldPosition,
 		out Quaternion worldRotation)
 	{
+		return Evaluate(
+			normalizedElapsed,
+			mirrorAroundCenter,
+			stageCenter,
+			Quaternion.identity,
+			false,
+			out worldPosition,
+			out worldRotation);
+	}
+
+	/// <summary>
+	/// 正規化経過時間(0〜1)からカーブ適用済みのSpline評価位置・回転を算出します(垂直接線時の姿勢連続性維持対応)。
+	/// </summary>
+	public bool Evaluate(
+		float normalizedElapsed,
+		bool mirrorAroundCenter,
+		Vector3 stageCenter,
+		Quaternion previousRotation,
+		bool hasPreviousRotation,
+		out Vector3 worldPosition,
+		out Quaternion worldRotation)
+	{
 		if (!IsValid)
 		{
 			worldPosition = Vector3.zero;
@@ -165,7 +238,7 @@ public class OpeningCutsceneSegment
 		float clampedElapsed = Mathf.Clamp01(normalizedElapsed);
 		float splineT = EvaluateProgress(clampedElapsed);
 
-		m_Spline.Evaluate(splineT, out float3 rawPos, out float3 rawTangent, out float3 _);
+		m_Spline.Evaluate(splineT, out float3 rawPos, out float3 rawTangent, out float3 rawUp);
 		Vector3 pos = (Vector3)rawPos;
 		Vector3 tangent = (Vector3)rawTangent;
 		if (tangent.sqrMagnitude <= 0.0001f)
@@ -175,8 +248,16 @@ public class OpeningCutsceneSegment
 
 		worldPosition = OpeningCutsceneTransformUtility.ApplyMirrorPosition(pos, mirrorAroundCenter, stageCenter);
 		Vector3 mirroredTangent = OpeningCutsceneTransformUtility.ApplyMirrorDirection(tangent, mirrorAroundCenter);
+		Vector3 mirroredUp = OpeningCutsceneTransformUtility.ApplyMirrorDirection((Vector3)rawUp, mirrorAroundCenter);
 
-		Quaternion baseRot = EvaluateBaseRotation(worldPosition, mirroredTangent, mirrorAroundCenter, stageCenter);
+		Quaternion baseRot = EvaluateBaseRotation(
+			worldPosition,
+			mirroredTangent,
+			mirroredUp,
+			previousRotation,
+			hasPreviousRotation,
+			mirrorAroundCenter,
+			stageCenter);
 		worldRotation = ApplyLookOverrides(splineT, worldPosition, baseRot, mirrorAroundCenter, stageCenter);
 		return true;
 	}
@@ -210,6 +291,9 @@ public class OpeningCutsceneSegment
 	private Quaternion EvaluateBaseRotation(
 		Vector3 cameraPosition,
 		Vector3 tangentDirection,
+		Vector3 splineUpDirection,
+		Quaternion previousRotation,
+		bool hasPreviousRotation,
 		bool mirrorAroundCenter,
 		Vector3 stageCenter)
 	{
@@ -237,10 +321,48 @@ public class OpeningCutsceneSegment
 
 		if (tangentDirection.sqrMagnitude > 0.0001f)
 		{
-			return Quaternion.LookRotation(tangentDirection.normalized, Vector3.up);
+			Vector3 forward = tangentDirection.normalized;
+			Vector3 up = ResolveStableUpVector(forward, splineUpDirection, previousRotation, hasPreviousRotation);
+			return Quaternion.LookRotation(forward, up);
 		}
 
-		return Quaternion.identity;
+		return hasPreviousRotation ? previousRotation : Quaternion.identity;
+	}
+
+	private static Vector3 ResolveStableUpVector(
+		Vector3 forward,
+		Vector3 splineUpDirection,
+		Quaternion previousRotation,
+		bool hasPreviousRotation)
+	{
+		if (Vector3.Cross(forward, Vector3.up).sqrMagnitude > 0.001f)
+		{
+			return Vector3.up;
+		}
+
+		// 接線が垂直に近い場合、Vector3.up基準のLookRotationでYawが急反転しないよう安定な上軸を選ぶ
+		if (hasPreviousRotation)
+		{
+			Vector3 prevUp = previousRotation * Vector3.up;
+			Vector3 projectedPrevUp = Vector3.ProjectOnPlane(prevUp, forward);
+			if (projectedPrevUp.sqrMagnitude > 0.001f)
+			{
+				return projectedPrevUp.normalized;
+			}
+		}
+
+		if (splineUpDirection.sqrMagnitude > 0.0001f)
+		{
+			Vector3 projectedSplineUp = Vector3.ProjectOnPlane(splineUpDirection.normalized, forward);
+			if (projectedSplineUp.sqrMagnitude > 0.001f)
+			{
+				return projectedSplineUp.normalized;
+			}
+		}
+
+		return Vector3.Cross(forward, Vector3.forward).sqrMagnitude > 0.001f
+			? Vector3.forward
+			: Vector3.right;
 	}
 
 	private Quaternion ApplyLookOverrides(
@@ -255,7 +377,10 @@ public class OpeningCutsceneSegment
 			return baseRotation;
 		}
 
-		Quaternion result = baseRotation;
+		float totalWeight = 0f;
+		Quaternion blendedOverride = Quaternion.identity;
+		bool hasOverride = false;
+
 		for (int i = 0; i < m_LookOverrides.Count; i++)
 		{
 			OpeningLookOverrideRange range = m_LookOverrides[i];
@@ -264,17 +389,88 @@ public class OpeningCutsceneSegment
 				continue;
 			}
 
-			float weight = range.EvaluateWeight(splineT);
+			ResolveNeighborOverlapWidths(i, range, out float enterOverlap, out float exitOverlap);
+			float weight = range.EvaluateTransitionWeight(splineT, enterOverlap, exitOverlap);
 			if (weight <= 0.0001f)
 			{
 				continue;
 			}
 
 			Quaternion targetRot = range.EvaluateRotation(cameraPosition, mirrorAroundCenter, stageCenter);
-			result = Quaternion.Slerp(result, targetRot, weight);
+			if (!hasOverride)
+			{
+				blendedOverride = targetRot;
+				totalWeight = weight;
+				hasOverride = true;
+			}
+			else
+			{
+				totalWeight += weight;
+				blendedOverride = Quaternion.Slerp(blendedOverride, targetRot, weight / totalWeight);
+			}
 		}
 
-		return result;
+		if (!hasOverride)
+		{
+			return baseRotation;
+		}
+
+		return Quaternion.Slerp(baseRotation, blendedOverride, Mathf.Clamp01(totalWeight));
+	}
+
+	private void ResolveNeighborOverlapWidths(
+		int index,
+		OpeningLookOverrideRange current,
+		out float enterOverlapWidth,
+		out float exitOverlapWidth)
+	{
+		enterOverlapWidth = 0f;
+		exitOverlapWidth = 0f;
+
+		float curStart = current.StartNormalizedTime;
+		float curEnd = current.EndNormalizedTime;
+		float curSpan = curEnd - curStart;
+		if (curSpan <= 0.0001f)
+		{
+			return;
+		}
+
+		const float touchTolerance = 0.001f;
+		for (int j = 0; j < m_LookOverrides.Count; j++)
+		{
+			if (j == index)
+			{
+				continue;
+			}
+
+			OpeningLookOverrideRange other = m_LookOverrides[j];
+			if (other == null)
+			{
+				continue;
+			}
+
+			float otherStart = other.StartNormalizedTime;
+			float otherEnd = other.EndNormalizedTime;
+			float otherSpan = otherEnd - otherStart;
+			if (otherSpan <= 0.0001f)
+			{
+				continue;
+			}
+
+			if (Mathf.Abs(otherEnd - curStart) <= touchTolerance)
+			{
+				float maxWidth = Mathf.Min(curSpan, otherSpan);
+				float width = Mathf.Min(Mathf.Min(current.EffectiveBlendRange, other.EffectiveBlendRange), maxWidth);
+				enterOverlapWidth = Mathf.Max(enterOverlapWidth, width);
+			}
+
+			if (Mathf.Abs(otherStart - curEnd) <= touchTolerance)
+			{
+				float maxWidth = Mathf.Min(curSpan, otherSpan);
+				float width = Mathf.Min(Mathf.Min(current.EffectiveBlendRange, other.EffectiveBlendRange), maxWidth);
+				exitOverlapWidth = Mathf.Max(exitOverlapWidth, width);
+			}
+		}
 	}
 }
 

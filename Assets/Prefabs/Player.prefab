@@ -1545,8 +1545,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerOutOfBoundsRespawner
   ShowTopMostFoldoutHeaderGroup: 1
   m_IsRespawnEnabled: 1
-  m_MinBounds: {x: -150, y: 40, z: -150}
-  m_MaxBounds: {x: 150, y: 150, z: 150}
+  m_MinBounds: {x: -150, y: 40, z: -175}
+  m_MaxBounds: {x: 150, y: 150, z: 175}
 --- !u!114 &2680069497177182038
 MonoBehaviour:
   m_ObjectHideFlags: 0

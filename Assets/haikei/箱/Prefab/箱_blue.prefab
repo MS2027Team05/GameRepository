@@ -51,10 +51,10 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: 106d7f1ac6980904da10563f1dc8b045, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: d82af1d0ad2961644970b02d5639bacd, type: 2}
+      objectReference: {fileID: 2100000, guid: d5d367ae73abe09419a6774c8e3e7918, type: 2}
     - target: {fileID: 919132149155446097, guid: 106d7f1ac6980904da10563f1dc8b045, type: 3}
       propertyPath: m_Name
-      value: "\u7BB1A (1)"
+      value: "\u7BB1_blue"
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

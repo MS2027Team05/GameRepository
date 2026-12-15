@@ -1,6 +1,4 @@
-﻿using System.Collections.Generic;
-using System.Text;
-using TMPro;
+﻿using TMPro;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -9,8 +7,8 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 試合終了後のリザルト画面を制御するUIコントローラー。
-/// チーム得点・勝敗結果の表示、各参加プレイヤーのモデル・カラー・名前の表示、
-/// およびタイトル画面への復帰を担当します。
+/// チーム得点・勝敗結果の表示、ローカルプレイヤーの個人表彰表示、
+/// およびタイトル画面・ロビーへの復帰を担当します。
 /// </summary>
 public class ResultUIController : MonoBehaviour
 {
@@ -18,16 +16,6 @@ public class ResultUIController : MonoBehaviour
 	[SerializeField] private TextMeshProUGUI m_RedScoreText;
 	[SerializeField] private TextMeshProUGUI m_BlueScoreText;
 	[SerializeField] private TextMeshProUGUI m_WinnerResultText;
-
-	[Header("参加プレイヤー表示(3Dキャラクター台座)")]
-	[Tooltip("リザルトシーン上に配置されたLobbyPlayerDisplayの配列(任意)")]
-	[SerializeField] private LobbyPlayerDisplay[] m_PlayerDisplays;
-	[Tooltip("プレイヤー外見カタログ参照(未設定時はResourcesやインスタンスから取得を試みます)")]
-	[SerializeField] private PlayerAppearanceCatalog m_AppearanceCatalog;
-
-	[Header("参加プレイヤー表示(UIテキストリスト)")]
-	[Tooltip("各プレイヤーの所属チーム・名前を表示するUIテキスト(任意)")]
-	[SerializeField] private TextMeshProUGUI m_PlayerListText;
 
 	[Header("ローカル個人表彰UI(任意)")]
 	[Tooltip("ローカルプレイヤーの個人表彰全体を覆うパネル(背景を含む親オブジェクト)")]
@@ -43,7 +31,6 @@ public class ResultUIController : MonoBehaviour
 	[Tooltip("LobbySceneへの同期復帰を待つクライアント向け案内テキスト(任意)")]
 	[SerializeField] private TextMeshProUGUI m_ClientWaitNoticeText;
 
-	private readonly StringBuilder m_Builder = new StringBuilder();
 	private bool m_IsTransitioning;
 
 	private void Awake()
@@ -126,109 +113,8 @@ public class ResultUIController : MonoBehaviour
 			}
 		}
 
-		// 参加プレイヤーの表示
-		DisplayPlayers();
-	}
-
-	/// <summary>
-	/// 参加全プレイヤーのモデル・カラー・名前およびローカルプレイヤーの個人表彰をUIに反映します。
-	/// </summary>
-	private void DisplayPlayers()
-	{
-		SessionPlayerDataStore store = SessionPlayerDataStore.Instance;
-		IReadOnlyDictionary<ulong, LobbyPlayerData> allPlayers = store != null
-			? store.GetAllPlayerData()
-			: null;
-
-		if (allPlayers == null || allPlayers.Count == 0)
-		{
-			if (m_PlayerListText != null)
-			{
-				m_PlayerListText.text = "プレイヤー情報なし(オフライン検証)";
-			}
-
-			DisplayLocalPlayerAwards(store);
-			return;
-		}
-
-		// 参加プレイヤーをRed/Blueチーム別に振り分け(赤: 左側スロット、青: 右側スロット)
-		var redPlayers = new List<LobbyPlayerData>();
-		var bluePlayers = new List<LobbyPlayerData>();
-		foreach (var kvp in allPlayers)
-		{
-			var playerData = kvp.Value;
-			if (playerData.Team == ETeamType.Red)
-			{
-				redPlayers.Add(playerData);
-			}
-			else if (playerData.Team == ETeamType.Blue)
-			{
-				bluePlayers.Add(playerData);
-			}
-		}
-
-		// 3D台座への反映(前半スロット=Red左側、後半スロット=Blue右側)
-		if (m_PlayerDisplays != null && m_PlayerDisplays.Length > 0)
-		{
-			for (int i = 0; i < m_PlayerDisplays.Length; i++)
-			{
-				if (m_PlayerDisplays[i] != null)
-				{
-					m_PlayerDisplays[i].gameObject.SetActive(false);
-				}
-			}
-
-			int halfSlots = Mathf.Max(1, m_PlayerDisplays.Length / 2);
-			AssignTeamDisplays(redPlayers, 0, halfSlots);
-			AssignTeamDisplays(bluePlayers, halfSlots, m_PlayerDisplays.Length - halfSlots);
-		}
-
-		DisplayLocalPlayerAwards(store);
-
-		// UIテキスト一覧への反映(Red -> Blue順、観戦者・未所属は除外)
-		if (m_PlayerListText != null)
-		{
-			m_Builder.Clear();
-			m_Builder.AppendLine("=== 参加プレイヤー ===");
-			AppendPlayerListLines(redPlayers, "[RED]");
-			AppendPlayerListLines(bluePlayers, "[BLUE]");
-
-			m_PlayerListText.text = m_Builder.ToString();
-		}
-	}
-
-	private void AssignTeamDisplays(IReadOnlyList<LobbyPlayerData> teamPlayers, int startSlot, int maxSlots)
-	{
-		if (m_PlayerDisplays == null || maxSlots <= 0)
-		{
-			return;
-		}
-
-		int assignCount = Mathf.Min(teamPlayers.Count, maxSlots);
-		for (int i = 0; i < assignCount; i++)
-		{
-			int slotIndex = startSlot + i;
-			if (slotIndex < 0 || slotIndex >= m_PlayerDisplays.Length)
-			{
-				break;
-			}
-
-			var display = m_PlayerDisplays[slotIndex];
-			if (display != null)
-			{
-				LobbyPlayerData playerData = teamPlayers[i];
-				display.gameObject.SetActive(true);
-				display.ApplyPlayerData(playerData, GetTeamColor(playerData.Team));
-			}
-		}
-	}
-
-	private void AppendPlayerListLines(IReadOnlyList<LobbyPlayerData> teamPlayers, string teamTag)
-	{
-		for (int i = 0; i < teamPlayers.Count; i++)
-		{
-			m_Builder.Append(teamTag).Append(' ').Append(teamPlayers[i].PlayerName).Append('\n');
-		}
+		// ローカルプレイヤーの個人表彰表示
+		DisplayLocalPlayerAwards(SessionPlayerDataStore.Instance);
 	}
 
 	private void DisplayLocalPlayerAwards(SessionPlayerDataStore store)
@@ -314,21 +200,6 @@ public class ResultUIController : MonoBehaviour
 				m_LocalAwardItems[i].Hide();
 			}
 		}
-	}
-
-	private Color GetTeamColor(ETeamType team)
-	{
-		if (m_AppearanceCatalog != null)
-		{
-			return m_AppearanceCatalog.GetTeamDisplayColor(team);
-		}
-
-		return team switch
-		{
-			ETeamType.Red => new Color(1.0f, 0.4f, 0.4f),
-			ETeamType.Blue => new Color(0.4f, 0.6f, 1.0f),
-			_ => Color.white,
-		};
 	}
 
 	private void ConfigureReturnControlForRole()

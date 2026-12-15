@@ -586,12 +586,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BallOutOfBoundsRespawner
   ShowTopMostFoldoutHeaderGroup: 1
   m_IsRespawnEnabled: 1
-  m_MinBounds: {x: -150, y: 40, z: -150}
-  m_MaxBounds: {x: 150, y: 150, z: 150}
+  m_MinBounds: {x: -150, y: 40, z: -175}
+  m_MaxBounds: {x: 150, y: 150, z: 175}
   m_RespawnGroundMask:
     serializedVersion: 2
     m_Bits: 128
   m_GroundSearchRadius: 100
+--- !u!114 &6906041537526087311
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7223661482325723954}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e72a49c01d8347f5a681e2c4f9b03d14, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BallVisualScaleController
+  m_BallController: {fileID: 7636002575303798792}
+  m_UnheldScaleMultiplier: 1.65
+  m_HeldScaleMultiplier: 1
+  m_ExpandDuration: 0.24
+  m_ShrinkDuration: 0.15
 --- !u!1 &8410741667192059326
 GameObject:
   m_ObjectHideFlags: 0
@@ -815,20 +832,3 @@ MonoBehaviour:
   m_MaxSampleCount: 64
   m_TeleportDistance: 10
   m_BoltLength: 2
---- !u!114 &6906041537526087311
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7223661482325723954}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e72a49c01d8347f5a681e2c4f9b03d14, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::BallVisualScaleController
-  m_BallController: {fileID: 7636002575303798792}
-  m_UnheldScaleMultiplier: 1.65
-  m_HeldScaleMultiplier: 1
-  m_ExpandDuration: 0.24
-  m_ShrinkDuration: 0.15
