@@ -1722,7 +1722,7 @@ MonoBehaviour:
   m_ElectricAction: {fileID: -2503078115639488532}
   m_MaxSearchDistance: 45
   m_ShowSearchCircleOnlyWhenLockedOn: 1
-  m_ReticleSearchRadius: 0.3
+  m_ReticleSearchRadius: 0.366
   m_BallPriority: 0.35
   m_EnemyGoalTag: Goal
   m_MarkerNearDistance: 5
@@ -2130,6 +2130,7 @@ MonoBehaviour:
   m_BallBlue: {fileID: 4965934639425686570}
   m_BallRed: {fileID: 3572356974933482754}
   m_BallNormal: {fileID: 6163597999951251696}
+  m_BallAlwaysGreen: 0
   m_GoalTemplate: {fileID: 8116840544754692296}
   m_GoalBlue: {fileID: 7072412849996774401}
   m_GoalRed: {fileID: 1228022894971243810}
@@ -2145,6 +2146,20 @@ MonoBehaviour:
   m_HideWhenOffScreen: 0
   m_EdgeMargin: 40
   m_EdgeMarkerScale: 0.65
+  m_BallArrowOffsets:
+    m_Up: {x: 0, y: 75}
+    m_Down: {x: 0, y: -75}
+    m_Left: {x: -75, y: 0}
+    m_Right: {x: 75, y: 0}
+  m_GoalArrowOffsets:
+    m_Up: {x: 0, y: 75}
+    m_Down: {x: 0, y: -75}
+    m_Left: {x: -75, y: 0}
+    m_Right: {x: 75, y: 0}
+  m_BallNearDistance: 15
+  m_GoalNearDistance: 30
+  m_BallNearAlpha: 0.75
+  m_GoalNearAlpha: 0.75
   m_RefreshInterval: 0.5
 --- !u!1 &4790597387840612930
 GameObject:
@@ -2709,7 +2724,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 658515dff715e9d43ad4745ad3334025, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerResourceGaugeUI
-  m_FillImage: {fileID: 2885279373428061527}
+  m_LeftNormalMask: {fileID: 0}
+  m_LeftOrangeMask: {fileID: 0}
+  m_RightNormalMask: {fileID: 0}
+  m_RightOrangeMask: {fileID: 0}
+  m_LeftNormalImage: {fileID: 0}
+  m_LeftOrangeImage: {fileID: 0}
+  m_RightNormalImage: {fileID: 0}
+  m_RightOrangeImage: {fileID: 0}
+  m_MoveRequiredCost: 35
+  m_ElectricRequiredCost: 20
+  m_AnimationSpeed: 2
+  m_EnableResourceText: 1
   m_ResourceText: {fileID: 743175473774320236}
 --- !u!1 &6176978571518227029
 GameObject:

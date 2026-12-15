@@ -205,6 +205,12 @@ public class PlayerChargeProgress : MonoBehaviour
 
 		progress = Mathf.Clamp01(progress);
 
+		// 進捗が0ならUI全体を非表示にする
+		if (m_SegmentsRoot != null)
+		{
+			m_SegmentsRoot.gameObject.SetActive(progress > 0f);
+		}
+
 		int activeCount = Mathf.RoundToInt(
 			progress * m_SegmentCount);
 
