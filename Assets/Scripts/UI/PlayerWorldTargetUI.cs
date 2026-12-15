@@ -14,6 +14,9 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	[SerializeField] private GameObject m_BallRed;
 	[SerializeField] private GameObject m_BallNormal;
 
+	[Tooltip("ONの場合、相手がボールを持っていても常に緑色で表示します。")]
+	[SerializeField] private bool m_BallAlwaysGreen = false;
+
 	[Header("ゴールUIテンプレート")]
 	[Tooltip("Goal以下のUIをテンプレートとして使用します。")]
 	[SerializeField] private GameObject m_GoalTemplate;
@@ -60,6 +63,43 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	[SerializeField, Range(0.1f, 1f)]
 	private float m_EdgeMarkerScale = 0.65f;
 
+	[System.Serializable]
+	private class ArrowOffsetSettings
+	{
+		[Header("方向別の位置調整")]
+		public Vector2 m_Up = new Vector2(0f, 75f);
+		public Vector2 m_Down = new Vector2(0f, -75f);
+		public Vector2 m_Left = new Vector2(-75f, 0f);
+		public Vector2 m_Right = new Vector2(75f, 0f);
+	}
+
+	[Header("ボール矢印の位置調整")]
+	[SerializeField]
+	private ArrowOffsetSettings m_BallArrowOffsets = new ArrowOffsetSettings();
+
+	[Header("ゴール矢印の位置調整")]
+	[SerializeField]
+	private ArrowOffsetSettings m_GoalArrowOffsets = new ArrowOffsetSettings();
+
+	[Header("距離・遮蔽による透明度設定")]
+	[Tooltip("ボールが近距離と判定される距離")]
+	[SerializeField, Min(0f)]
+	private float m_BallNearDistance = 15f;
+
+	[Tooltip("ゴールが近距離と判定される距離")]
+	[SerializeField, Min(0f)]
+	private float m_GoalNearDistance = 30f;
+
+	[Header("ボールの透明度")]
+	[Tooltip("ボールが近い場合の透明度")]
+	[SerializeField, Range(0.01f, 1f)]
+	private float m_BallNearAlpha = 0.5f;
+
+	[Header("ゴールの透明度")]
+	[Tooltip("ゴールが近い場合の透明度")]
+	[SerializeField, Range(0.01f, 1f)]
+	private float m_GoalNearAlpha = 0.5f;
+
 	[Header("更新設定")]
 	[Tooltip("対象の検索を行う間隔です（秒）。")]
 	[SerializeField] private float m_RefreshInterval = 0.5f;
@@ -85,6 +125,18 @@ public class PlayerWorldTargetUI : MonoBehaviour
 
 	private readonly Dictionary<ulong, PlayerMarker> m_PlayerMarkers =
 		new Dictionary<ulong, PlayerMarker>();
+
+	private CanvasGroup m_BallCanvasGroup;
+
+	// ボールの種類別方向矢印
+	private RectTransform m_BallBlueArrow;
+	private RectTransform m_BallRedArrow;
+	private RectTransform m_BallNormalArrow;
+
+	// 矢印の初期位置を保存
+	private readonly Dictionary<RectTransform, Vector2>
+		m_ArrowOriginalPositions =
+			new Dictionary<RectTransform, Vector2>();
 
 	/// <summary>
 	/// ゴールUIと対象ゴールの組み合わせです。
@@ -113,6 +165,13 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		public GameObject m_Blue;
 		public GameObject m_Red;
 		public Vector3 m_OriginalScale;
+
+		// UI全体の透明度を制御
+		public CanvasGroup m_CanvasGroup;
+
+		// 色別の方向矢印
+		public RectTransform m_BlueArrow;
+		public RectTransform m_RedArrow;
 	}
 
 	private void Awake()
@@ -121,6 +180,21 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		{
 			m_BallOriginalScale =
 				m_BallRoot.transform.localScale;
+
+			// ボールUI全体の透明度を制御
+			m_BallCanvasGroup =
+				m_BallRoot.GetComponent<CanvasGroup>();
+
+			if (m_BallCanvasGroup == null)
+			{
+				m_BallCanvasGroup =
+					m_BallRoot.AddComponent<CanvasGroup>();
+			}
+
+			// ボールの種類別方向矢印を取得
+			m_BallBlueArrow = FindArrow(m_BallBlue, "Arrow_Blue");
+			m_BallRedArrow = FindArrow(m_BallRed, "Arrow_Red");
+			m_BallNormalArrow = FindArrow(m_BallNormal, "Arrow_Normal");
 
 			m_BallRoot.SetActive(false);
 		}
@@ -135,6 +209,46 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		{
 			m_PlayerTemplate.SetActive(false);
 		}
+	}
+
+	/// <summary>
+	/// 指定したUIの子から方向矢印を取得します。
+	/// </summary>
+	private RectTransform FindArrow(GameObject parent, string arrowName)
+	{
+		if (parent == null)
+		{
+			return null;
+		}
+
+		Transform arrowTransform = parent.transform.Find(arrowName);
+
+		if (arrowTransform == null)
+		{
+			Debug.LogWarning(
+				$"[PlayerWorldTargetUI] {parent.name} に {arrowName} が見つかりません。",
+				parent);
+			return null;
+		}
+
+		RectTransform arrow = arrowTransform.GetComponent<RectTransform>();
+
+		if (arrow != null)
+		{
+			// 矢印の初期位置を保存
+			m_ArrowOriginalPositions[arrow] =
+				arrow.anchoredPosition;
+
+			arrow.gameObject.SetActive(false);
+		}
+		else
+		{
+			Debug.LogWarning(
+				$"[PlayerWorldTargetUI] {arrowName} にRectTransformがありません。",
+				arrowTransform);
+		}
+
+		return arrow;
 	}
 
 	/// <summary>
@@ -424,12 +538,31 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			return null;
 		}
 
+		// UI全体の透明度を制御するCanvasGroup
+		CanvasGroup canvasGroup =
+			instance.GetComponent<CanvasGroup>();
+
+		if (canvasGroup == null)
+		{
+			canvasGroup = instance.AddComponent<CanvasGroup>();
+		}
+
+		// 色別UIの子にある方向矢印を取得
+		RectTransform blueArrow =
+			FindArrow(blueTransform.gameObject, "Arrow_Blue");
+
+		RectTransform redArrow =
+			FindArrow(redTransform.gameObject, "Arrow_Red");
+
 		MarkerView view = new MarkerView
 		{
 			m_Root = instance,
 			m_Blue = blueTransform.gameObject,
 			m_Red = redTransform.gameObject,
-			m_OriginalScale = instance.transform.localScale
+			m_OriginalScale = instance.transform.localScale,
+			m_CanvasGroup = canvasGroup,
+			m_BlueArrow = blueArrow,
+			m_RedArrow = redArrow
 		};
 
 		view.m_Blue.SetActive(false);
@@ -455,9 +588,19 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			return;
 		}
 
+		// 自分がボールを所持している場合は、ボールUIを非表示にする
+		if (m_BallController.HasHolder &&
+			m_BallController.CurrentHolderId ==
+			m_LocalNetworkObject.OwnerClientId)
+		{
+			m_BallRoot.SetActive(false);
+			return;
+		}
+
 		GameObject selectedImage = m_BallNormal;
 
-		if (m_BallController.HasHolder)
+		// 常に緑色にする設定がOFFの場合のみ、所持チームに応じて色を変更
+		if (!m_BallAlwaysGreen && m_BallController.HasHolder)
 		{
 			PlayerNetworkProfile holderProfile =
 				FindHolderProfile(m_BallController.CurrentHolderId);
@@ -481,10 +624,36 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			m_BallController.VisualTransform.position +
 			Vector3.up * m_BallHeightOffset;
 
+		// ボールは距離だけで透明度を決定する
+		float alpha = CalculateNearAlpha(
+			position,
+			m_BallNearDistance,
+			m_BallNearAlpha);
+
+		// 現在表示しているボール画像に対応する矢印を選択
+		RectTransform selectedArrow = null;
+
+		if (selectedImage == m_BallBlue)
+		{
+			selectedArrow = m_BallBlueArrow;
+		}
+		else if (selectedImage == m_BallRed)
+		{
+			selectedArrow = m_BallRedArrow;
+		}
+		else if (selectedImage == m_BallNormal)
+		{
+			selectedArrow = m_BallNormalArrow;
+		}
+
 		UpdateMarkerPosition(
 			m_BallRoot.transform,
 			position,
-			m_BallOriginalScale * m_BallMarkerScale);
+			m_BallOriginalScale * m_BallMarkerScale,
+			m_BallCanvasGroup,
+			alpha,
+			selectedArrow,
+			m_BallArrowOffsets);
 	}
 
 	/// <summary>
@@ -542,10 +711,123 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	}
 
 	/// <summary>
+	/// 対象までの距離から透明度を計算します。
+	/// </summary>
+	private float CalculateNearAlpha(
+		Vector3 targetPosition,
+		float nearDistance,
+		float nearAlpha)
+	{
+		float distance = Vector3.Distance(
+			m_TargetCamera.transform.position,
+			targetPosition);
+
+		if (distance <= nearDistance)
+		{
+			return Mathf.Clamp(nearAlpha, 0.01f, 1f);
+		}
+
+		return 1f;
+	}
+
+	/// <summary>
+	/// カメラと対象の間に障害物があるか調べます。
+	/// </summary>
+	private bool IsTargetOccluded(
+		Vector3 targetPosition,
+		Transform targetTransform)
+	{
+		Vector3 origin = m_TargetCamera.transform.position;
+		Vector3 direction = targetPosition - origin;
+
+		float distance = direction.magnitude;
+
+		if (distance <= 0.01f)
+		{
+			return false;
+		}
+
+		RaycastHit[] hits = Physics.RaycastAll(
+			origin,
+			direction.normalized,
+			distance,
+			Physics.DefaultRaycastLayers,
+			QueryTriggerInteraction.Ignore);
+
+		foreach (RaycastHit hit in hits)
+		{
+			Transform hitTransform = hit.collider.transform;
+
+			// 自分のプレイヤーのColliderは無視
+			if (m_LocalNetworkObject != null &&
+				(hitTransform == m_LocalNetworkObject.transform ||
+				 hitTransform.IsChildOf(m_LocalNetworkObject.transform)))
+			{
+				continue;
+			}
+
+			// 対象自身と、その子のColliderは無視
+			if (targetTransform != null &&
+				(hitTransform == targetTransform ||
+				 hitTransform.IsChildOf(targetTransform)))
+			{
+				continue;
+			}
+
+			// その他のColliderが間にあれば遮蔽されている
+			return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>
 	/// ゴールUIを更新します。
+	/// ボール所持チームに応じて、攻撃対象となるゴールだけを表示します。
+	/// 誰もボールを持っていない場合は自チームの攻撃対象を表示します。
 	/// </summary>
 	private void UpdateGoalMarkers()
 	{
+		// ボールが存在しない場合はすべて非表示
+		if (m_BallController == null ||
+			!m_BallController.IsSpawned)
+		{
+			foreach (var pair in m_GoalMarkers)
+			{
+				if (pair.Value.m_View != null)
+				{
+					pair.Value.m_View.m_Root.SetActive(false);
+				}
+			}
+
+			return;
+		}
+
+		// 誰もボールを持っていない場合は自分のチームを基準にする
+		ETeamType holderTeam = m_LocalProfile.Team;
+
+		// ボールを持っている場合は所持者のチームを取得
+		if (m_BallController.HasHolder)
+		{
+			PlayerNetworkProfile holderProfile =
+				FindHolderProfile(m_BallController.CurrentHolderId);
+
+			if (holderProfile == null)
+			{
+				foreach (var pair in m_GoalMarkers)
+				{
+					if (pair.Value.m_View != null)
+					{
+						pair.Value.m_View.m_Root.SetActive(false);
+					}
+				}
+
+				return;
+			}
+
+			holderTeam = holderProfile.Team;
+		}
+
 		foreach (var pair in m_GoalMarkers)
 		{
 			GoalMarker marker = pair.Value;
@@ -556,19 +838,23 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				continue;
 			}
 
-			ETeamType team =
-				marker.m_Target.ScoringTeam;
+			// このゴールで得点できるチーム
+			ETeamType scoringTeam = marker.m_Target.ScoringTeam;
 
-			// ScoringTeamは得点を獲得するチームなので、
-			// ゴールUIは反対チームの色にします。
-			if (team == ETeamType.Red)
+			// 攻撃対象ではないゴールは非表示
+			if (scoringTeam != holderTeam)
 			{
-				// 赤チームが得点するゴール → 青チーム側のゴール
+				marker.m_View.m_Root.SetActive(false);
+				continue;
+			}
+
+			// ゴールの色を設定
+			if (scoringTeam == ETeamType.Red)
+			{
 				SetMarkerImage(marker.m_View, false);
 			}
-			else if (team == ETeamType.Blue)
+			else if (scoringTeam == ETeamType.Blue)
 			{
-				// 青チームが得点するゴール → 赤チーム側のゴール
 				SetMarkerImage(marker.m_View, true);
 			}
 			else
@@ -581,10 +867,26 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				marker.m_Target.transform.position +
 				Vector3.up * m_GoalHeightOffset;
 
+			// ボールを持っているかどうかでゴールUIの透明度を決定
+			// ボールを持っていない場合は薄く、持っている場合は不透明にする
+			float alpha = m_BallController.HasHolder
+				? 1f
+				: m_GoalNearAlpha;
+
+			// 現在表示しているゴール画像に対応する矢印を選択
+			RectTransform selectedArrow =
+				marker.m_View.m_Red.activeSelf
+				? marker.m_View.m_RedArrow
+				: marker.m_View.m_BlueArrow;
+
 			UpdateMarkerPosition(
 				marker.m_View.m_Root.transform,
 				position,
-				marker.m_View.m_OriginalScale * m_GoalMarkerScale);
+				marker.m_View.m_OriginalScale * m_GoalMarkerScale,
+				marker.m_View.m_CanvasGroup,
+				Mathf.Clamp(alpha, 0.01f, 1f),
+				selectedArrow,
+				m_GoalArrowOffsets);
 		}
 	}
 
@@ -655,7 +957,11 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	private void UpdateMarkerPosition(
 		Transform markerTransform,
 		Vector3 worldPosition,
-		Vector3 originalScale)
+		Vector3 originalScale,
+		CanvasGroup canvasGroup = null,
+		float alpha = 1f,
+		RectTransform directionArrow = null,
+		ArrowOffsetSettings arrowOffsets = null)
 	{
 		if (markerTransform == null)
 		{
@@ -682,11 +988,30 @@ public class PlayerWorldTargetUI : MonoBehaviour
 
 		if (isOffScreen && m_HideWhenOffScreen)
 		{
+			if (directionArrow != null)
+			{
+				directionArrow.gameObject.SetActive(false);
+			}
+
 			markerTransform.gameObject.SetActive(false);
 			return;
 		}
 
 		markerTransform.gameObject.SetActive(true);
+
+		// 画面内では矢印を非表示にして元の位置に戻す
+		if (directionArrow != null)
+		{
+			directionArrow.gameObject.SetActive(isOffScreen);
+
+			if (!isOffScreen &&
+				m_ArrowOriginalPositions.TryGetValue(
+					directionArrow, out Vector2 originalPosition))
+			{
+				directionArrow.anchoredPosition = originalPosition;
+				directionArrow.localRotation = Quaternion.identity;
+			}
+		}
 
 		float scaleMultiplier = 1f;
 
@@ -704,20 +1029,79 @@ public class PlayerWorldTargetUI : MonoBehaviour
 
 			float margin = Mathf.Max(0f, m_EdgeMargin);
 
-			// 画面の左右どちらに表示するか判定
-			bool showOnRight =
-				screenPosition.x >= cameraRect.center.x;
+			// 画面中央から対象へ向かう方向を取得
+			Vector2 direction = new Vector2(
+				screenPosition.x - cameraRect.center.x,
+				screenPosition.y - cameraRect.center.y
+			);
 
-			// 左右の表示位置を決定
-			screenPosition.x = showOnRight
-				? cameraRect.xMax - margin
-				: cameraRect.xMin + margin;
+			// 画面中央と対象がほぼ同じ位置の場合の対策
+			if (direction.sqrMagnitude < 0.001f)
+			{
+				direction = Vector2.up;
+			}
 
-			// 上下方向は画面内に収める
-			screenPosition.y = Mathf.Clamp(
-				screenPosition.y,
-				cameraRect.yMin + margin,
-				cameraRect.yMax - margin);
+			direction.Normalize();
+
+			// 方向に応じた矢印の位置を取得
+			if (directionArrow != null &&
+				arrowOffsets != null &&
+				m_ArrowOriginalPositions.TryGetValue(
+					directionArrow, out Vector2 originalPosition))
+			{
+				Vector2 offset = Vector2.zero;
+
+				// 横方向のオフセット
+				offset += direction.x >= 0f
+					? arrowOffsets.m_Right * Mathf.Abs(direction.x)
+					: arrowOffsets.m_Left * Mathf.Abs(direction.x);
+
+				// 縦方向のオフセット
+				offset += direction.y >= 0f
+					? arrowOffsets.m_Up * Mathf.Abs(direction.y)
+					: arrowOffsets.m_Down * Mathf.Abs(direction.y);
+
+				// 初期位置にオフセットを加算
+				directionArrow.anchoredPosition =
+					originalPosition + offset;
+			}
+
+			// 上向きの矢印画像を対象方向に合わせて回転
+			if (directionArrow != null)
+			{
+				float angle =
+					Mathf.Atan2(direction.y, direction.x)
+					* Mathf.Rad2Deg - 90f;
+
+				directionArrow.localRotation =
+					Quaternion.Euler(0f, 0f, angle);
+			}
+
+			// 画面端までの距離を計算
+			float halfWidth =
+				cameraRect.width * 0.5f - margin;
+
+			float halfHeight =
+				cameraRect.height * 0.5f - margin;
+
+			// 左右・上下それぞれの端までの倍率
+			float xScale = Mathf.Abs(direction.x) > 0.001f
+				? halfWidth / Mathf.Abs(direction.x)
+				: float.MaxValue;
+
+			float yScale = Mathf.Abs(direction.y) > 0.001f
+				? halfHeight / Mathf.Abs(direction.y)
+				: float.MaxValue;
+
+			// 先に到達する画面端を選択
+			float edgeScale = Mathf.Min(xScale, yScale);
+
+			// 画面中央から画面端へ配置
+			screenPosition.x =
+				cameraRect.center.x + direction.x * edgeScale;
+
+			screenPosition.y =
+				cameraRect.center.y + direction.y * edgeScale;
 
 			// 画面外ではUIを縮小
 			scaleMultiplier = m_EdgeMarkerScale;
@@ -740,6 +1124,12 @@ public class PlayerWorldTargetUI : MonoBehaviour
 
 		markerTransform.localScale =
 			originalScale * scaleMultiplier;
+
+		// UI全体の透明度を設定
+		if (canvasGroup != null)
+		{
+			canvasGroup.alpha = alpha;
+		}
 	}
 
 	/// <summary>
