@@ -140,6 +140,7 @@ public partial class PlayerBallCarrier :
 	public void ResetActionState()
 	{
 		m_ScheduledThrow = default;
+		m_ThrowDirection = default;
 		CancelAcquisition();
 		m_IsPassCharging = false;
 		m_PassChargeRatio = 0.0f;
@@ -330,7 +331,7 @@ public partial class PlayerBallCarrier :
 		}
 
 		SuppressPickupAfterThrow();
-		RequestShootServerRpc(direction.normalized, false, Vector3.zero, -1d);
+		RequestShootServerRpc(direction.normalized, false, Vector3.zero, -1d, 0);
 	}
 
 	/// <summary>
@@ -346,15 +347,16 @@ public partial class PlayerBallCarrier :
 		}
 
 		SuppressPickupAfterThrow();
-		RequestShootServerRpc(fallbackDirection.normalized, true, targetPoint, -1d);
+		RequestShootServerRpc(fallbackDirection.normalized, true, targetPoint, -1d, 0);
 	}
 
 	/// <summary>
 	/// Hostで所持権を確認し、通常シュートの方向または照準座標を処理します。
 	/// </summary>
 	[ServerRpc]
-	private void RequestShootServerRpc(Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint, double startedAt)
+	private void RequestShootServerRpc(Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint, double startedAt, uint version)
 	{
+		ThrowTimingDiagnostics.Log(this, "ShotRpcReceived", System.FormattableString.Invariant($"scheduled={startedAt >= 0d} requestedStartMs={startedAt * 1000d:F3}"));
 		float directionSquared = shootDirection.sqrMagnitude;
 		if (directionSquared <= 0.000001f || float.IsNaN(directionSquared) || float.IsInfinity(directionSquared) ||
 			(useTargetPoint && (float.IsNaN(targetPoint.sqrMagnitude) || float.IsInfinity(targetPoint.sqrMagnitude))))
@@ -376,7 +378,7 @@ public partial class PlayerBallCarrier :
 
 		if (startedAt >= 0d)
 		{
-			ScheduleThrowServer(ballController, shootDirection, useTargetPoint, targetPoint, startedAt);
+			ScheduleThrowServer(ballController, shootDirection, useTargetPoint, targetPoint, startedAt, version);
 			return;
 		}
 
@@ -528,6 +530,7 @@ public partial class PlayerBallCarrier :
 		{
 			// 同じボールを取り直しても以前の投球予約を実行しません。
 			m_ScheduledThrow = default;
+			m_ThrowDirection = default;
 			CancelPassCharge();
 			if (IsOwner && m_AcquisitionAnimation != null &&
 				(m_AcquisitionAnimation.AcquisitionPhase == EBallAcquisitionPhase.LiftUp ||

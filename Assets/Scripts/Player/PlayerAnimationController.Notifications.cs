@@ -20,6 +20,7 @@ public sealed partial class PlayerAnimationController
 			m_Notifications[index].m_MarkerRaised = true;
 			// 通知位置の姿勢を評価してからゲーム側へ伝えます。
 			SampleChannel(channel, state, state.m_StartedAt + definition.NotifyDelay);
+			if (state.m_Animation == EPlayerAnimation.ThrowPlay) TraceOwnerThrowMarker(state, definition);
 			AnimationMarkerReached?.Invoke(channel, state.m_Animation);
 			if (state.m_Animation == EPlayerAnimation.ThrowPlay) ThrowReleaseReached?.Invoke();
 			RenderAnimations(true);
