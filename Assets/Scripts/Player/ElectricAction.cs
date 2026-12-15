@@ -1,6 +1,5 @@
 ﻿// ElectricAction.cs
 
-using System.Collections;
 using System;
 using Unity.Netcode;
 using UnityEngine;
@@ -544,8 +543,7 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 	}
 
 	/// <summary>
-	/// ボール奪取を開始し、実際に奪取が完了した場合だけ
-	/// 元の所持者にスタンを適用します。
+	/// 奪取によって元の所持者からボールが離れた直後にスタンを適用します。
 	/// </summary>
 	private void TryStealAndStun(
 		BallController ball,
@@ -554,7 +552,9 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 		if (!IsServer ||
 			ball == null ||
 			previousHolder == null ||
+			!previousHolder.IsSpawned ||
 			!ball.HasHolder ||
+			ball.CurrentHolderId != previousHolder.OwnerClientId ||
 			ball.IsStealing)
 		{
 			return;
@@ -572,54 +572,21 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 			return;
 		}
 
-		// 実際の奪取完了を待ってからスタンさせます。
-		StartCoroutine(
-			WaitForStealAndApplyStun(ball, previousHolder));
-	}
-
-	/// <summary>
-	/// ボールの所持者切り替えが完了するまで待機します。
-	/// </summary>
-	private IEnumerator WaitForStealAndApplyStun(
-		BallController ball,
-		PlayerController previousHolder)
-	{
-		// 電撃による引き寄せ・所持者切り替えの完了を待つ
-		while (ball != null &&
-			   ball.IsSpawned &&
-			   ball.IsStealing)
-		{
-			yield return null;
-		}
-
-		// ボールが消滅した場合は終了
-		if (ball == null || !ball.IsSpawned)
-			yield break;
-
-		// 実際に攻撃者が所持者になったか確認
-		if (!ball.HasHolder ||
-			ball.CurrentHolderId != OwnerClientId)
-		{
-			Debug.Log(
-				"[Electric Debug] ボール奪取が完了しませんでした。スタンしません。");
-			yield break;
-		}
-
-		// 元の所持者がまだ有効か確認
+		// TryStealHolderの成功時点で、元の所持者からの切り離しと所持解除は完了しています。
+		// 攻撃者の手元への到着は待たず、通常の投球・パスの解放処理とは分離します。
 		if (previousHolder == null ||
 			!previousHolder.IsSpawned)
 		{
-			yield break;
+			return;
 		}
 
-		// 奪取成功後にだけスタンを適用
-		previousHolder.ApplyStunOwnerRpc(m_StunDuration);
+		previousHolder.ApplyTimedStunOwnerRpc(m_StunDuration, NetworkManager.ServerTime.Time);
 
 		OnServerEnemyStunned?.Invoke(
 			OwnerClientId,
 			previousHolder.OwnerClientId);
 
 		Debug.Log(
-			$"[Electric Debug] ボール奪取成功。敵をスタンさせました。Duration={m_StunDuration}");
+			$"[Electric Debug] 奪取によるボール切り離し成功。敵にスタンを要求しました。Duration={m_StunDuration}");
 	}
 }

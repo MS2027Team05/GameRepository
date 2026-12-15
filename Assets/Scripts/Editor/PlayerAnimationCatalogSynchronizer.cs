@@ -12,6 +12,7 @@ public static class PlayerAnimationCatalogSynchronizer
 	static PlayerAnimationCatalogSynchronizer()
 	{
 		PlayerAnimationCatalog.Validated += QueueCatalog;
+		PlayerAimBlendSettings.Validated += Queue;
 		EditorApplication.projectChanged += Queue;
 		Queue();
 	}
@@ -40,10 +41,10 @@ public static class PlayerAnimationCatalogSynchronizer
 		if (controller == null) return;
 		bool changed = false;
 		foreach (AnimatorControllerLayer layer in controller.layers)
-			changed |= SynchronizeStates(layer.stateMachine, layer.name + ".", catalog, tentacle);
+			changed |= SynchronizeStates(controller, layer.stateMachine, layer.name + ".", catalog, tentacle);
 		if (changed) { EditorUtility.SetDirty(controller); AssetDatabase.SaveAssetIfDirty(controller); }
 	}
-	private static bool SynchronizeStates(AnimatorStateMachine machine, string prefix, PlayerAnimationCatalog catalog, bool tentacle)
+	private static bool SynchronizeStates(AnimatorController controller, AnimatorStateMachine machine, string prefix, PlayerAnimationCatalog catalog, bool tentacle)
 	{
 		bool changed = false;
 		foreach (ChildAnimatorState child in machine.states)
@@ -51,14 +52,32 @@ public static class PlayerAnimationCatalogSynchronizer
 			string path = prefix + child.state.name;
 			foreach (PlayerAnimationDefinition definition in catalog.Animations)
 			{
-				if (definition == null || path != (tentacle ? definition.TentacleState : definition.BodyState)) continue;
-				AnimationClip clip = tentacle ? definition.TentacleClip : definition.BodyClip;
+				if (definition == null) continue;
+				bool ball = false;
+				AnimationClip clip;
+				if (path == (tentacle ? definition.TentacleState : definition.BodyState))
+					clip = tentacle ? definition.TentacleClip : definition.BodyClip;
+				else if (path == (tentacle ? definition.BallTentacleState : definition.BallBodyState))
+				{
+					ball = true;
+					clip = tentacle ? definition.BallTentacleClip : definition.BallBodyClip;
+				}
+				else continue;
+				if (definition.Animation == EPlayerAnimation.SpecialMoveStandby && clip != null)
+				{
+					PlayerAimBlendSettings blendSettings = catalog.GetAimBlendSettings(tentacle, ball);
+					if (blendSettings != null && blendSettings.IsConfigured)
+					{
+						changed |= PlayerAimBlendTreeSynchronizer.Synchronize(controller, child.state, clip, blendSettings);
+						break;
+					}
+				}
 				if (child.state.motion != clip) { child.state.motion = clip; changed = true; }
 				break;
 			}
 		}
 		foreach (ChildAnimatorStateMachine child in machine.stateMachines)
-			changed |= SynchronizeStates(child.stateMachine, prefix + child.stateMachine.name + ".", catalog, tentacle);
+			changed |= SynchronizeStates(controller, child.stateMachine, prefix + child.stateMachine.name + ".", catalog, tentacle);
 		return changed;
 	}
 }

@@ -13,7 +13,8 @@ public enum EBallAcquisitionPhase : byte
 	Lock,
 	Shot,
 	Running,
-	Contain
+	Contain,
+	Aim
 }
 
 /// <summary>
@@ -34,10 +35,17 @@ public sealed class BallAcquisitionAnimationSettings : ScriptableObject
 		GetDuration(EBallAcquisitionPhase.LiftUp) > 0f && GetDuration(EBallAcquisitionPhase.Catch) > 0f &&
 		GetDuration(EBallAcquisitionPhase.Set) > 0f && GetDuration(EBallAcquisitionPhase.Charge) > 0f &&
 		GetDuration(EBallAcquisitionPhase.Lock) > 0f && GetDuration(EBallAcquisitionPhase.Shot) > 0f &&
-		GetDuration(EBallAcquisitionPhase.Running) > 0f && GetDuration(EBallAcquisitionPhase.Contain) > 0f;
+		GetDuration(EBallAcquisitionPhase.Running) > 0f && GetDuration(EBallAcquisitionPhase.Contain) > 0f &&
+		GetDuration(EBallAcquisitionPhase.Aim) > 0f;
 
-	public float GetDuration(EBallAcquisitionPhase phase)
+	public bool SupportsAirUltra => GetDuration(EBallAcquisitionPhase.Catch, true) > 0f &&
+		GetDuration(EBallAcquisitionPhase.Set, true) > 0f && GetDuration(EBallAcquisitionPhase.Charge, true) > 0f &&
+		GetDuration(EBallAcquisitionPhase.Lock, true) > 0f && GetDuration(EBallAcquisitionPhase.Shot, true) > 0f &&
+		GetDuration(EBallAcquisitionPhase.Running, true) > 0f && GetDuration(EBallAcquisitionPhase.Contain, true) > 0f &&
+		GetDuration(EBallAcquisitionPhase.Aim, true) > 0f;
+
+	public float GetDuration(EBallAcquisitionPhase phase, bool airborne = false)
 	{
-		return m_AnimationCatalog != null ? m_AnimationCatalog.GetDuration(PlayerAnimationCatalog.GetAcquisitionAnimation(phase)) : 0f;
+		return m_AnimationCatalog != null ? m_AnimationCatalog.GetDuration(PlayerAnimationCatalog.GetAcquisitionAnimation(phase, airborne)) : 0f;
 	}
 }

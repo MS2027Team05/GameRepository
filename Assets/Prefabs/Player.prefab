@@ -1572,7 +1572,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerSurfaceMover
   m_LandingSettings: {fileID: 11400000, guid: f11c8fe3b4863114dab351e955ad65f6, type: 2}
-  m_GroundMoveSpeed: 10
+  m_GroundMoveSpeed: 3
+  m_GroundAimMoveSpeed: 0
   m_GroundAcceleration: 15
   m_GroundStickForce: 15
   m_SurfaceAlignSpeed: 10
@@ -1655,19 +1656,19 @@ MonoBehaviour:
   m_WomanModel: {fileID: 7871783815013169394}
   m_ManRenderers:
   - {fileID: 4636190323278876295}
-  - {fileID: 313311693782498600}
-  - {fileID: 3199791454749624886}
-  - {fileID: 5015349825944193561}
-  - {fileID: 5185007624708292334}
   m_WomanRenderers:
   - {fileID: 1223099735125840022}
-  - {fileID: 4425335705591314052}
-  - {fileID: 1537725749749891482}
-  - {fileID: 8983258677465465269}
-  - {fileID: 1827551177517762758}
   m_TeamColorRenderers:
   - {fileID: 4237472994145664109}
   - {fileID: 287789537841788865}
+  - {fileID: 313311693782498600}
+  - {fileID: 4425335705591314052}
+  - {fileID: 1537725749749891482}
+  - {fileID: 3199791454749624886}
+  - {fileID: 8983258677465465269}
+  - {fileID: 5015349825944193561}
+  - {fileID: 1827551177517762758}
+  - {fileID: 5185007624708292334}
   m_EffectColorSource: 1
   m_UseDebugAppearance: 1
   m_DebugCharacterType: 0

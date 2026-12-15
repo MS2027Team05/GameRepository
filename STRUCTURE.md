@@ -235,14 +235,15 @@ GameRepository/
 
 ### ボール取得と引き寄せの表示
 
-- PlayerAnimationControllerの取得部分クラスが取得専用レイヤーを制御し、通常取得のLift_Up→Catchと、Set→Charge→Lock→Shot→Running→Contain→Catchの段階・開始時刻をOwnerから同期する。BallAcquisitionAnimationSettingsで各再生時間とContain開始距離・静止判定速度を共用する。
-- ElectricActionの取得部分クラスが解放時の対象を保持し、Shot完了後に既存のサーバー命中処理を要求する。PlayerBallCarrierの取得部分クラスが取得経路の通知・引き寄せ予約・要求の更新番号を管理し、中断済みの要求を拒否する。
-- BallControllerの取得部分クラスが引き寄せの距離判定とContain区間を担当する。Containの長さに残り移動を合わせ、Catch姿勢を評価してから所持を確定する。引き寄せ中の描画は同期した開始時刻から補正し、所持・得点・物理の正本はサーバーに維持する。
+- PlayerAnimationControllerの取得部分クラスが取得専用レイヤーを制御する。通常取得は置きボールのLift_Upと飛来球のCatchに分かれ、受け手が空中ならCatch_Airを使う。Ultra GetはSet→Charge→Lock→Aim→Shot→Running→Contain→Catchの段階と開始時刻をOwnerから同期する。
+- ElectricActionの取得部分クラスはShot完了後に対象と空中版の選択をサーバーへ送る。PlayerBallCarrierの取得部分クラスは、チャージ開始時に選ばれた版を引き寄せ予約と一緒に保持し、着地を挟んでも同じ版のRunning・Contain・Catchを通知する。中断済みの要求は従来どおり要求番号で拒否する。
+- BallControllerの取得部分クラスは、BallAcquisitionAnimationSettingsから引き寄せ距離と選択中のContainの長さを取得する。Containの長さに残り移動を合わせ、同じ版のCatch姿勢を評価してから所持を確定する。引き寄せ中の描画は同期した開始時刻から補正し、所持・得点・物理の正本はサーバーに維持する。
+- `Tools > Animation > Setup Player Ball Animations` で所持時の方向待機・空中再発動と、空中取得を登録する。`Tools > Animation > Verify Player Air Acquisition` は両モデルの取得レイヤーと、離陸・着地を挟んでも版を維持する再生段階を検証する。
 
 ### 触手の変形メッシュ表示
 
 - プレイヤー配下の触手は、TentacleMeshController.RefreshMesh()がAnimatorの評価後に再生ステートに対応するメッシュと描画範囲を適用する。男女共通のScriptableObjectで対応表を管理し、特殊移動の自動遷移と取得専用レイヤーの両方に追従する。
-- メッシュ変更時は各レイヤーの再生位置と重みを復元してBlendShapeの参照を再登録する。対応する動きがないIdle時は触手を非表示にし、古いテスト用メッシュの素の形状を表示しない。
+- メッシュ変更時は各レイヤーの再生位置と重みを復元してBlendShapeの参照を再登録する。空中動作では登録時にFBXから取り出した表示キーを同じ再生位置で評価する。対応する動きがないIdle時は触手を非表示にする。
 
 ### スタンの表示同期
 
@@ -266,3 +267,39 @@ GameRepository/
 - PlayerAnimationCatalogSynchronizerがEditorでカタログのクリップ参照をAnimatorステートへ反映する。クリップを変更する入口はカタログとし、再生時間の参照と実際のMotionの食い違いを防ぐ。
 - PlayerLandingContactDetectorは両手首の接地だけを検出する。アニメーション側はその結果を受けてLandingへの遷移を要求し、Passiveの再生終了による移行は共通カタログの定義で行う。
 - BallAcquisitionAnimationSettingsには取得距離・置きボールの速度判定値とカタログ参照を保持する。サーバーの引き寄せ処理が使う再生時間も同じカタログから得る。SpecialMoveLandingSettingsには接地判定・移動慣性の値を保持し、クリップ参照は持たない。旧ThrowAnimationSettingsは共通カタログへ移行した。
+
+- 奪取スタン: ElectricAction.TryStealAndStunがTryStealHolderの成功 (元所持者からの切り離し完了) 直後に時刻付きOwner RPCを送る。PlayerController.Stunが通信中の経過時間と空中での消費時間を差し引き、着地後は残り時間だけ操作を制限する。空中で期限が切れた場合は通常の着地へ戻る。通常投球・パス・未所持ボールの引き寄せはスタン要求を送らない。
+
+### 特殊移動のボール所持差し替え (2026-12-12)
+- 共通アニメーション定義は通常版と任意の所持版の体・触手参照を保持する。`GetBinding` が所持状態から参照を選び、未設定なら通常版を使う。
+- `PlayerAnimationController` は既存の所持状態を共通再生処理へ渡す。`PlayerAnimationPlayback` は参照先ステートの変更も検知し、段階ID・開始時刻・版番号を変えず同じ再生位置へ切り替える。遷移・完了判定と長さの異なる触手の同期は通常版の共通時間軸に従う。
+- Editorのカタログ同期は所持版ステートのクリップ参照も反映する。触手のメッシュ差し替えは既存の設定・管理処理を利用する。
+
+### 所持ボールによる受け身の接地判定 (2026-12-12)
+- ボールの所持反映時に、所持者へ対象ボールの参照も渡す。解放・リセット時は参照を解除する。
+- 接地検出は未所持なら両手首、所持中なら表示中の所持ジョイントへ配置した球の表面を使う。球の中心オフセット・実半径は物理Colliderから取得し、描画と同様にジョイントのScaleでは拡大しない。所持中は無効になるColliderのboundsや物理本体の更新順序に依存しない。
+- 球の接地は地面法線方向へのSphereCastで検出し、既存の接地距離・地面レイヤー設定を共用する。所持変更で接地履歴を初期化する。接地後の再生要求と再生終了によるPassive→Landingは既存の共通遷移に従う。
+
+## 特殊移動待機の方向ブレンド
+
+- PlayerSurfaceMoverは地上の特殊移動構え開始・待機中だけ、Inspectorの構え移動速度で通常の地上移動速度を上書きする。設定が0なら通常速度を使い、ボール所持時の速度倍率は選択後に適用する。
+- プレイヤーのアニメーション層は地上の特殊移動待機に限って移動入力の2軸を別途同期する。所持・非所持とも方向の変更で待機の再生位相を継続する。
+- 共通カタログは所持・非所持ごとに身体と触手の方向設定を参照する。各Blend Treeは中央の待機と前後左右を持ち、斜め入力では隣接する2方向を混ぜる。
+- Editor側のカタログ同期は、通常待機ステートのMotionを中央と4方向のBlend Treeへ同期する。重要な入口は `PlayerAnimationCatalogSynchronizer.Synchronize`。素材・設定の変更時にもBlend Treeを単一クリップへ戻さない。
+- `Tools > Animation > Build Player Backward Aim Clip` は後退素材から背骨と触手・デバイスの取り付け位置に共通する前後移動を除いた派生クリップを生成し、身体の方向ブレンドへ登録する。
+- `Tools > Animation > Verify Player Aim Blend` は身体2モデルの参照、単方向・斜め・浅い入力、後ろ・斜め後ろのループ境界、位相継続と所持用待機への切り替えを検証する。複数クライアント間の通信表示と操作時の見た目は、別途Play Modeで確認する。
+
+## 空中での特殊移動再発動
+
+- アニメーション層は飛行中に空中用の構え開始・待機・再発動を選ぶ。同じ動作IDに所持・非所持それぞれの身体と触手の素材を登録し、所持状態に応じて差し替える。
+- 空中追加移動では解放時の着地点をPlayerControllerに予約し、Air JumpのFBX上の100F(クリップ開始から20F)の通知で移動方向を切り替え、回数とリソースを消費する。Air Jumpは180Fまで再生してFallへ遷移する。着地・スタン・復帰で予約を解除する。
+- 身体と触手は共通カタログの各クリップを使用し、触手は既存のステート別メッシュ切り替えで表示する。地上待機の方向ブレンドは空中用待機へ適用しない。所持時の専用参照を優先する。
+- Editorの登録入口は `Tools > Animation > Setup Player Air Animations`、検証入口は `Tools > Animation > Verify Player Air Animations`。所持・非所持それぞれの構え開始・待機・再発動を扱う。
+
+## 触手の通常待機における方向ブレンド
+
+- 身体と触手は各自の方向設定を参照し、アニメーション層で補間・同期した同じ2軸入力と共通の再生位相を使う。
+- Editorの変換層は元FBXを維持し、位置・UV・面の向きと接続・重複頂点の変形を検証して中央と4方向の頂点を対応付ける。対応を確定できない素材は生成を中止する。
+- 所持・非所持それぞれの派生メッシュと5本の派生クリップは `Assets/Animation/Generated/` に置く。変形データはバイナリの専用コンテナ内に保持し、クリップは各方向の全変形チャンネルを明示して残留を防ぐ。
+- `Tools > Animation > Build Tentacle Aim Blend` が生成・接続・検証の入口となる。元素材から得た姿勢と実際のAnimator出力を身体側と共有する入力・位相で比較し、9方向のプレビューを `Logs/TentacleAimBlendPreview.png` に出力する。
+- 触手の描画層はメッシュ切り替えに伴うAnimator再設定時に数値・真偽パラメーターを保存・復元する。これにより方向ブレンドが一時的に中央へ戻ることを防ぐ。
