@@ -15,10 +15,12 @@
 - **行動統計・表彰・ログ**: `Game/Stats/MatchStatsTracker` がクライアント・サーバー双方の行動記録を集約し、`MatchAwardEvaluator` が個人表彰を選出して `SessionPlayerDataStore` 経由で `ResultUIController` へ引き継ぎます。展示用累計統計は `ExhibitionStatsStore`、1試合ごとの詳細統計は `MatchDebugStatsStore` がそれぞれ永続化します。
 - **ロビー復帰**: `ResultUIController` から `LobbyScene` へ戻る際は通信を維持したまま `SessionPlayerDataStore.ResetAllReadyStates()` とシーン同期遷移を実行し、`TitleScene` へ戻る場合のみ切断します。
 
-### 3. ボール制御・所持追従・場外復帰
+### 3. ボール制御・所持追従・場外/埋まり復帰
 - **状態管理・物理**: `Ball/BallController` が所持・奪取・投球・パス判定をサーバー権限で管理し、物理挙動を `BallPhysicsController` 系へ委譲します。
 - **描画階層の追従**: `BallHoldAttachment` が描画専用階層 (`VisualRoot`) のみを `PlayerBallCarrier.BallHoldPoint` (表示中の男女モデルに応じたジョイント) へ付け替え・復元し、物理・通信用本体は `BallController` がサーバー側 `LateUpdate` で追従させます。
-- **場外復帰**: `BallOutOfBoundsRespawner` がサーバー上の未所持かつ試合進行中ボールの範囲外を検知し、最後に場内だった位置の近傍 Ground Surface へ `BallController.RespawnAtPosition()` で復帰させます。近傍 Ground を取得できない場合は `BallController.RespawnAtInitialPosition()` で初期位置へ戻します。
+- **場外/埋まり復帰**: `BallOutOfBoundsRespawner` が未所持・非引き寄せ中のボールについて、サーバー側で場外および球中心のSurface内部への侵入を検知します。最後に正常と確認した場内位置の近傍Groundを探索し、安全な配置先へ `BallController.RespawnAtPosition()` で復帰させます。初期位置も安全性を確認し、配置先がなければ再試行します。
+- **Surface内部判定**: `BallSurfaceSource` が有効なSurfaceを管理してBoundsで候補を絞り、`BallSurfaceMeshData` が閉じたMeshの内外を判定します。判定不能な位置は正常位置として記録しません。
+- **Surface遷移**: `BallSurfaceSimulation.FlatSmooth` がConvex Edge付近でSmooth Normalを幾何法線へ補間し、FaceとConvex進入時のボール中心位置の基準を統一します。
 
 ### 4. 電撃VFX・カラー連携
 - **共通基底とリソース**: `Assets/VFX/Lightning/VFXScripts/ALightningBolt` が共通マテリアル (`Resources/Lightning/`) の読込、線描画プールと差し替え Prefab 再生の切り替え、および所有者からの色同期を担当します。派生クラスは形状・接触検知・移動軌跡などの発生ロジックを担当します。
@@ -58,16 +60,20 @@ GameRepository/
 │   │   │   ├── Spatial/             # 空間音響・遮蔽制御
 │   │   │   ├── Mixer/               # 端末別音量管理
 │   │   │   └── Editor/              # Inspector・音声デバッグ
-│   │   ├── Ball/                    # ボール制御・物理・Surface・UI・場外復帰
+│   │   ├── Ball/                    # ボール制御・物理・Surface・UI・場外/埋まり復帰
 │   │   │   ├── BallController.cs            # [EntryPoint] ボール所持・奪取・シュート・復帰統括
+│   │   │   ├── BallController.ThrowRelease.cs # 手離れ姿勢・射出位置と描画の引き渡し
+│   │   │   ├── BallController.ThrowFlight.cs  # Clientの飛翔予測・正式座標への合流管理
 │   │   │   ├── BallHoldAttachment.cs        # 描画専用階層(VisualRoot)の所持ジョイント付け替え・復元
-│   │   │   ├── BallOutOfBoundsRespawner.cs  # 未所持ボールのワールド範囲外検知・近傍Ground/初期位置復帰
+│   │   │   ├── BallOutOfBoundsRespawner.cs  # 場外/埋まり検知・安全な復帰位置の探索
 │   │   │   ├── Physics/                     # Free Flight・Homing・Surface物理制御
 │   │   │   │   ├── BallPhysicsController.cs # [EntryPoint] ボール物理状態統括 (Air/Collision/Homing/Surface・障害物判定・診断)
 │   │   │   │   ├── BallBounce.cs            # ボールの跳ね返り挙動制御
+│   │   │   │   ├── BallFlightPrediction.cs  # 表示用の短時間飛翔軌道・壁反射予測
 │   │   │   │   └── Attraction/              # 疑似重力・Surface探索 (BallSurfaceGravity/Search)
 │   │   │   ├── Surface/                     # BallSurfaceのMesh解析・曲面上移動シミュレーション
-│   │   │   │   ├── BallSurfaceSource.cs     # [EntryPoint] MeshColliderからSurfaceデータを構築
+│   │   │   │   ├── BallSurfaceSource.cs     # [EntryPoint] Surfaceデータ構築・World座標の内外判定
+│   │   │   │   ├── BallSurfaceMeshData.cs   # MeshのTopology解析・閉じたMeshの内外判定
 │   │   │   │   └── BallSurfaceSimulation.cs # Surface Physics進行処理 (Simulation/配下に初期化・形状別遷移・World状態を分割)
 │   │   │   ├── UI/
 │   │   │   │   ├── BallScreenIndicator.cs   # 画面内・画面外インジケーターUI制御
@@ -159,11 +165,13 @@ GameRepository/
 │   │   │   ├── LandingMarkerEffect.cs       # 着地予測マーカー演出
 │   │   │   ├── LockOnManager.cs             # 優先度付きロックオン検索・捕捉
 │   │   │   ├── PlayerBallCarrier.cs         # ボール所持・男女別ジョイント提供・パス/シュート
+│   │   │   ├── PlayerBallCarrier.Throw.cs   # 通常投球の事前予約・取得/投球番号照合・成否通知
 │   │   │   ├── ElectricAction.cs            # 電撃チャージ・発射・奪取/スタン命中処理
 │   │   │   ├── PlayerChargeProgress.cs      # 電撃・追尾パス共通の円形チャージ進捗UI表示
 │   │   │   ├── PlayerResourceController.cs  # [EntryPoint] Owner側リソース消費・回復・パスボーナス・100%リセット
 │   │   │   ├── PlayerRecoveryEffectController.cs # 回復・パスボーナスVFX再生および同期
 │   │   │   ├── PlayerAnimationController.cs # Animator状態切替・移動状態同期
+│   │   │   ├── PlayerAnimationController.ThrowRelease.cs # 手離れ姿勢の一時評価・再生姿勢の復元
 │   │   │   ├── PlayerOutOfBoundsRespawner.cs# [EntryPoint] 範囲外検知・復帰要求
 │   │   │   └── PlayerEdgeDiagnostics.cs     # 接地境界脱落時の診断HUD描画
 │   │   └── UI/                      # 汎用・画面別UI制御
@@ -211,9 +219,11 @@ GameRepository/
 
 ### 投球アニメーションと手離れ発射
 
-- `PlayerController`の投球部分クラスが、押下時の構え開始と解放時の発射予約を扱う。通常投げの照準と追尾パスの対象は解放時に保持し、`ThrowReleaseReached`で一度だけ既存のボール処理へ発射を要求する。所持喪失・行動禁止・スタン・復帰時は未発射の予約を破棄する。
+- `PlayerController.Throw`が解放時の照準・追尾対象と未発射の要求を保持する。Clientの通常投球はアニメーション開始時に`PlayerBallCarrier.Throw`へ事前予約し、Host本人の通常投球・追尾パスは従来どおり手離れ通知で発射を要求する。
+- `PlayerBallCarrier.Throw`がHost上で予定時刻・取得番号・投球番号を管理し、古い予約や所持/行動状態が不適切な要求を拒否する。射出の成否をOwnerへ通知し、正常射出とキャンセルを区別する。正式な射出と物理演算はHostが担当する。
 - `PlayerAnimationController`の投球部分クラスが、専用の`Throw Layer`で構えと投球を再生する。段階・開始時刻・更新番号をOwnerから同期し、男女切り替えにも現在の再生位置を反映する。終了時はレイヤーの重みを戻して、その時点の移動用アニメーションへ復帰する。
-- 共通の`ThrowAnimationSettings`が2つのクリップと手離れフレームを保持する。設定値は`Assets/Animation/ThrowAnimationSettings.asset`で調整する。発射直前に指定フレームの姿勢を評価し、既存の所持ジョイントを発射位置に使用する。
+- `PlayerAnimationCatalog`の通知フレームを手離れの基準とし、`PlayerAnimationController.ThrowRelease`が射出位置取得のために通知姿勢を一時評価し、評価後に再生姿勢を復元する。
+- `BallController.ThrowRelease`が手離れ姿勢とHostの射出位置への描画引き渡しを担当し、`BallController.ThrowFlight`と`BallFlightPrediction`がClientの通常投球の短時間飛翔・壁反射を予測して正式座標へ合流させる。予測は`VisualRoot`のみに適用し、既存の衝突マスク・反射係数を再利用する。所持・衝突判定・得点の正本はHostに維持する。
 - 投球中の体の向きは`IPlayerFacingSource`で移動方向から分離する。`PlayerController`が構え中のカメラ回転と解放時に固定した回転を提供し、`PlayerSurfaceMover`が接地面に沿う向き、`GravityMover`が空中の向きを適用する。回転は既存のプレイヤーTransform同期で他端末へ伝わる。
 - `PlayerController`の向き提供部分クラスが投球と特殊移動の構えを共通管理する。特殊移動はAim・Standby中にカメラ回転へ追従し、解放後のAim完了待ちは解放時の回転を保持する。移動開始・中断時は行動による向きの指定を解除する。
 - 通常移動は`IsMoving`と`HasBall`からIdle・Idle_Ball・Run・Run_Ballの4状態を選択する。走行中の所持変更、着地完了、男女モデルの切り替えでも同じ判定を用いる。
