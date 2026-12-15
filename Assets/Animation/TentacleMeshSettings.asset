@@ -16,8 +16,8 @@ MonoBehaviour:
   - m_StatePath: Base Layer.SpecialMoveStandby
     m_Mesh: {fileID: -8536103620022707566, guid: 5b49db687bff1ed44a0faa7f4e37941a, type: 2}
     m_LocalBounds:
-      m_Center: {x: 0.2588619, y: 1.1703471, z: -0.5490248}
-      m_Extent: {x: 0.19871213, y: 0.41620648, z: 1.2047808}
+      m_Center: {x: 0.2588619, y: 1.1703471, z: 0.17521247}
+      m_Extent: {x: 0.19871213, y: 0.41620648, z: 0.48054343}
     m_NormalizeBlendShapeWeights: 1
     m_Visibility:
       serializedVersion: 2

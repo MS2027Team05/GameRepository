@@ -1572,8 +1572,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerSurfaceMover
   m_LandingSettings: {fileID: 11400000, guid: f11c8fe3b4863114dab351e955ad65f6, type: 2}
-  m_GroundMoveSpeed: 3
-  m_GroundAimMoveSpeed: 0
+  m_GroundMoveSpeed: 10
+  m_GroundAimMoveSpeed: 3
   m_GroundAcceleration: 15
   m_GroundStickForce: 15
   m_SurfaceAlignSpeed: 10
