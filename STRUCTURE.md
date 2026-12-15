@@ -61,6 +61,7 @@ GameRepository/
 │   │   ├── Ball/                    # ボール制御・物理・Surface・UI・場外復帰
 │   │   │   ├── BallController.cs            # [EntryPoint] ボール所持・奪取・シュート・復帰統括
 │   │   │   ├── BallHoldAttachment.cs        # 描画専用階層(VisualRoot)の所持ジョイント付け替え・復元
+│   │   │   ├── BallVisualScaleController.cs # ボール未所持/所持/引き寄せ時のVisualRootスケール補間制御
 │   │   │   ├── BallOutOfBoundsRespawner.cs  # 未所持ボールのワールド範囲外検知・近傍Ground/初期位置復帰
 │   │   │   ├── Physics/                     # Free Flight・Homing・Surface物理制御
 │   │   │   │   ├── BallPhysicsController.cs # [EntryPoint] ボール物理状態統括 (Air/Collision/Homing/Surface・障害物判定・診断)
@@ -119,8 +120,7 @@ GameRepository/
 │   │   │   ├── LobbyManager.cs              # [EntryPoint] ロビー通信同期・ゲーム開始制御
 │   │   │   ├── LobbyTeamSelectPanelController.cs # 途中参加・未所属時・席替え用チーム/観戦選択UI制御
 │   │   │   ├── LobbyUIController.cs         # ロビーUI表示・ロール別パネル制御
-│   │   │   ├── LobbyAppearancePickerUI.cs   # ロビー内キャラ・カラー選択UI制御
-│   │   │   ├── LobbyCameraController.cs     # ロビー通常全体視点⇔キャラクリ用アップ視点の遷移制御
+│   │   │   ├── LobbyAppearancePickerUI.cs   # ロビー内ローカルプレイヤー追従型のモデル種別選択UI制御
 │   │   │   ├── LobbyPlayerNameOverlayUI.cs  # ロビー最大4名の2Dネームプレート表示・座標追従制御
 │   │   │   ├── LobbyCharacterDisplayManager.cs # ロビー内3Dモデル表示・台座同期
 │   │   │   ├── LobbyPlayerDisplay.cs        # 表示特化キャラクター外見・頭上ネーム・リプレイアニメ制御
@@ -179,6 +179,7 @@ GameRepository/
 │   │       ├── PlayerUIResolutionManager.cs # 画面解像度比率に応じたプレイヤーUIスケール調整
 │   │       ├── InGamePauseMenuController.cs # [EntryPoint] Escメニュー・設定連携・ロビー復帰
 │   │       ├── MatchHudController.cs        # 試合時間・得点・状態メッセージ表示
+│   │       ├── BallStolenAlertBannerUI.cs   # ボール引き剥がし時の被奪取側チームHUD警告バナー制御
 │   │       ├── ResultAwardItemUI.cs         # リザルト個人表彰1項目表示
 │   │       ├── ResultUIController.cs        # [EntryPoint] リザルト画面制御・外見/表彰表示・復帰制御
 │   │       ├── SettingsPanelController.cs   # 設定画面(感度・音量・FPS上限・描画設定)制御

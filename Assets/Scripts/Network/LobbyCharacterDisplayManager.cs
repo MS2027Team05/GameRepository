@@ -16,29 +16,25 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 		private readonly int m_SlotIndex;
 		private readonly LobbyPlayerData m_PlayerData;
 		private readonly Vector3 m_WorldPosition;
-		private readonly Transform m_CustomizeCameraAnchor;
 
 		public bool IsOccupied => m_IsOccupied;
 		public ETeamType Team => m_Team;
 		public int SlotIndex => m_SlotIndex;
 		public LobbyPlayerData PlayerData => m_PlayerData;
 		public Vector3 WorldPosition => m_WorldPosition;
-		public Transform CustomizeCameraAnchor => m_CustomizeCameraAnchor;
 
 		public SlotDisplayInfo(
 			bool isOccupied,
 			ETeamType team,
 			int slotIndex,
 			LobbyPlayerData playerData,
-			Vector3 worldPosition,
-			Transform customizeCameraAnchor)
+			Vector3 worldPosition)
 		{
 			m_IsOccupied = isOccupied;
 			m_Team = team;
 			m_SlotIndex = slotIndex;
 			m_PlayerData = playerData;
 			m_WorldPosition = worldPosition;
-			m_CustomizeCameraAnchor = customizeCameraAnchor;
 		}
 	}
 
@@ -54,10 +50,6 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 
 		[Tooltip("台座Transformからの回転オフセット(例: Y180 で手前のカメラに向ける)")]
 		[SerializeField] private Vector3 m_RotationOffset;
-
-		[Header("キャラクリカメラ設定(任意)")]
-		[Tooltip("この台座のキャラクリ画面時に移動するカメラ目標Transform(未設定時はLobbyCameraControllerの既定オフセットを使用)")]
-		[SerializeField] private Transform m_CustomizeCameraAnchor;
 
 		[Header("台座演出設定(任意)")]
 		[Tooltip("台座オブジェクトのRenderer。プレイヤーの着席状態(空席/着席)に応じた点灯・発光演出に使用します")]
@@ -75,7 +67,6 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 		private LobbyPlayerData m_LastPlayerData;
 
 		public Transform SpawnPoint { get => m_SpawnPoint; }
-		public Transform CustomizeCameraAnchor { get => m_CustomizeCameraAnchor; }
 		public Renderer PedestalRenderer { get => m_PedestalRenderer; }
 		public bool IsOccupied { get => m_IsOccupied; }
 		public LobbyPlayerData LastPlayerData { get => m_LastPlayerData; }
@@ -355,28 +346,17 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 	/// </summary>
 	public bool TryGetPlayerSlotWorldPosition(ulong clientId, out Vector3 worldPosition)
 	{
-		return TryGetPlayerCustomizeTarget(clientId, out worldPosition, out _);
-	}
-
-	/// <summary>
-	/// 指定したクライアントIDのプレイヤーの台座座標およびキャラクリ用カメラアンカーを取得します。
-	/// </summary>
-	public bool TryGetPlayerCustomizeTarget(ulong clientId, out Vector3 worldPosition, out Transform customizeCameraAnchor)
-	{
 		worldPosition = Vector3.zero;
-		customizeCameraAnchor = null;
 
 		if (TryFindSlotByClientId(m_RedSlots, m_CachedRedPlayers, clientId, out PedestalSlot redSlot))
 		{
 			worldPosition = redSlot.GetTargetWorldPosition(m_ModelFootPivotOffset, CharacterDisplayScale);
-			customizeCameraAnchor = redSlot.CustomizeCameraAnchor;
 			return true;
 		}
 
 		if (TryFindSlotByClientId(m_BlueSlots, m_CachedBluePlayers, clientId, out PedestalSlot blueSlot))
 		{
 			worldPosition = blueSlot.GetTargetWorldPosition(m_ModelFootPivotOffset, CharacterDisplayScale);
-			customizeCameraAnchor = blueSlot.CustomizeCameraAnchor;
 			return true;
 		}
 
@@ -447,8 +427,7 @@ public class LobbyCharacterDisplayManager : MonoBehaviour
 				team,
 				i,
 				slot.LastPlayerData,
-				slot.GetTargetWorldPosition(modelFootPivotOffset, displayScale),
-				slot.CustomizeCameraAnchor));
+				slot.GetTargetWorldPosition(modelFootPivotOffset, displayScale)));
 		}
 	}
 

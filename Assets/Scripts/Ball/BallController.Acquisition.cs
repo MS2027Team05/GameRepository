@@ -32,6 +32,10 @@ public partial class BallController
 	private PlayerBallCarrier m_PullVisualTarget;
 	private PlayerBallCarrier m_ServerPullTarget;
 
+	public byte PullVisualPhase => m_PullVisualState.Value.m_Phase;
+	public double PullVisualStartedAt => m_PullVisualState.Value.m_StartedAt;
+	public float PullVisualDuration => m_PullVisualState.Value.m_Duration;
+
 	private void HandlePullVisualChanged(PullVisualState previous, PullVisualState current)
 	{
 		if (previous.m_TargetId != current.m_TargetId) m_PullVisualTarget = null;

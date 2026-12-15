@@ -120,7 +120,7 @@ public sealed class SpectatorCommentaryRelay : MonoBehaviour
 				m_SubscribedBall = ball;
 				m_SubscribedBall.FriendlyPassCompleted += HandleFriendlyPassCompleted;
 				m_SubscribedBall.EnemyShotIntercepted += HandleEnemyShotIntercepted;
-				m_SubscribedBall.BallStolenFromEnemy += HandleBallStolenFromEnemy;
+				m_SubscribedBall.BallStealStartedFromEnemy += HandleBallStealStartedFromEnemy;
 			}
 		}
 	}
@@ -147,7 +147,7 @@ public sealed class SpectatorCommentaryRelay : MonoBehaviour
 
 		m_SubscribedBall.FriendlyPassCompleted -= HandleFriendlyPassCompleted;
 		m_SubscribedBall.EnemyShotIntercepted -= HandleEnemyShotIntercepted;
-		m_SubscribedBall.BallStolenFromEnemy -= HandleBallStolenFromEnemy;
+		m_SubscribedBall.BallStealStartedFromEnemy -= HandleBallStealStartedFromEnemy;
 		m_SubscribedBall = null;
 	}
 
@@ -362,7 +362,12 @@ public sealed class SpectatorCommentaryRelay : MonoBehaviour
 		Broadcast(eventType, catcherTeam, 0);
 	}
 
-	private void HandleBallStolenFromEnemy(ulong stealerClientId, ETeamType stealerTeam, Vector3 stealPos)
+	private void HandleBallStealStartedFromEnemy(
+		ulong stealerClientId,
+		ulong victimClientId,
+		ETeamType stealerTeam,
+		ETeamType victimTeam,
+		Vector3 stealPos)
 	{
 		if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer)
 		{

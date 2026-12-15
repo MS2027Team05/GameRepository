@@ -133,6 +133,29 @@ public partial class BallController : NetworkBehaviour
 	public event Action<ulong, ETeamType, Vector3> BallStolenFromEnemy;
 
 	/// <summary>
+	/// Host側で電撃により相手保持者からボールが引き剥がされた瞬間に通知します(奪取者ClientId, 被奪取者ClientId, 奪取者チーム, 被奪取者チーム, 引き剥がし座標)。
+	/// </summary>
+	public event Action<ulong, ulong, ETeamType, ETeamType, Vector3> BallStealStartedFromEnemy;
+
+	/// <summary>
+	/// 全クライアント向けに、電撃により保持者からボールが引き剥がされた瞬間に通知します(被奪取者チーム, 奪取者チーム)。
+	/// </summary>
+	public static event Action<ETeamType, ETeamType> BallStolenAlertClient;
+
+	/// <summary>
+	/// ボールの所持状態が変化したときに通知します(現在所持されている場合はtrue)。
+	/// </summary>
+	public event Action<bool> HolderStateChangedClient;
+
+	/// <summary>
+	/// ボールがリスポーン/リセットされたときに各端末へ通知します。
+	/// </summary>
+	public event Action BallRespawnedClient;
+
+	internal BallHoldAttachment HoldAttachment => m_HoldAttachment;
+	internal PlayerBallCarrier AppliedHolder => m_AppliedHolder;
+
+	/// <summary>
 	/// Host側でボールを投げたときに通知します(投球者ClientId, 味方へのロックオンパスの場合はtrue)。
 	/// </summary>
 	public event Action<ulong, bool> BallThrownServer;
@@ -565,6 +588,8 @@ public partial class BallController : NetworkBehaviour
 
 		bool stolenFromEnemy = false;
 		ETeamType newHolderTeam = ETeamType.None;
+		ETeamType oldHolderTeam = ETeamType.None;
+		ulong oldHolderClientId = 0;
 
 		// 現在の所持者がいる場合だけ、所持状態を解除
 		if (m_HasHolder.Value)
@@ -591,6 +616,8 @@ public partial class BallController : NetworkBehaviour
 			{
 				stolenFromEnemy = true;
 				newHolderTeam = newProfile.Team;
+				oldHolderTeam = oldProfile.Team;
+				oldHolderClientId = oldHolderNetworkObject.OwnerClientId;
 			}
 
 			if (!DetachFromHolder())
@@ -601,6 +628,17 @@ public partial class BallController : NetworkBehaviour
 			m_CurrentHolderId.Value = 0;
 			m_CurrentHolderNetworkObjectId.Value = 0;
 			oldHolder.SetBallState(false);
+
+			if (stolenFromEnemy)
+			{
+				BallStealStartedFromEnemy?.Invoke(
+					newHolderNetworkObject.OwnerClientId,
+					oldHolderClientId,
+					newHolderTeam,
+					oldHolderTeam,
+					transform.position);
+				NotifyBallStolenRpc(oldHolderTeam, newHolderTeam);
+			}
 		}
 
 		m_FlightAudioPending = false;
@@ -1313,6 +1351,7 @@ public partial class BallController : NetworkBehaviour
 			m_InitialRotation,
 			transform.localScale);
 		SetMatchPaused(IsMatchPaused);
+		NotifyBallRespawnedRpc();
 		return true;
 	}
 
@@ -1346,7 +1385,7 @@ public partial class BallController : NetworkBehaviour
 	{
 		ApplyHolderState(
 			newValue);
-
+		HolderStateChangedClient?.Invoke(newValue);
 	}
 
 	/// <summary>
@@ -1541,6 +1580,18 @@ public partial class BallController : NetworkBehaviour
 
 		Transform holdPoint = m_AppliedHolder.BallHoldPoint;
 		transform.SetPositionAndRotation(holdPoint.position, holdPoint.rotation);
+	}
+
+	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+	private void NotifyBallStolenRpc(ETeamType victimTeam, ETeamType stealerTeam)
+	{
+		BallStolenAlertClient?.Invoke(victimTeam, stealerTeam);
+	}
+
+	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+	private void NotifyBallRespawnedRpc()
+	{
+		BallRespawnedClient?.Invoke();
 	}
 
 }

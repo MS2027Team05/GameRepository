@@ -53,12 +53,6 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 	[Tooltip("Canvas左右端への見切れ防止パディング")]
 	[SerializeField] private float m_CanvasMarginX;
 
-	[Header("キャラクリ画面表示ルール")]
-	[Tooltip("有効時、キャラクリ画面中はローカルプレイヤー以外の2Dネームを非表示にします")]
-	[SerializeField] private bool m_HideOthersDuringCustomize;
-	[Tooltip("有効時、キャラクリ画面中は全プレイヤーの2Dネームを非表示にします")]
-	[SerializeField] private bool m_HideAllDuringCustomize;
-
 	private readonly List<LobbyCharacterDisplayManager.SlotDisplayInfo> m_SlotBuffer =
 		new List<LobbyCharacterDisplayManager.SlotDisplayInfo>(4);
 
@@ -66,8 +60,6 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 	private Camera m_CachedUiCamera;
 	private Camera m_CachedMainCamera;
 	private bool m_IsOverlayVisible = true;
-	private bool m_IsCustomizing;
-	private ulong m_CustomizingLocalClientId;
 
 	private void Awake()
 	{
@@ -100,16 +92,6 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 		{
 			UpdateAllNamePlates();
 		}
-	}
-
-	/// <summary>
-	/// キャラクリモード状態を通知し、キャラクリ中の表示フィルタを切り替えます。
-	/// </summary>
-	public void SetCustomizeState(bool isCustomizing, ulong localClientId)
-	{
-		m_IsCustomizing = isCustomizing;
-		m_CustomizingLocalClientId = localClientId;
-		UpdateAllNamePlates();
 	}
 
 	private void UpdateAllNamePlates()
@@ -159,21 +141,6 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 			{
 				SetPlateActive(plate.Root, false);
 				continue;
-			}
-
-			if (m_IsCustomizing)
-			{
-				if (m_HideAllDuringCustomize)
-				{
-					SetPlateActive(plate.Root, false);
-					continue;
-				}
-
-				if (m_HideOthersDuringCustomize && info.PlayerData.ClientId != m_CustomizingLocalClientId)
-				{
-					SetPlateActive(plate.Root, false);
-					continue;
-				}
 			}
 
 			Vector3 worldPos = info.WorldPosition + scaledWorldOffset;

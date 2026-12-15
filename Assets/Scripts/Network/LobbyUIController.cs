@@ -15,9 +15,7 @@ public class LobbyUIController : MonoBehaviour
 	[SerializeField] private LobbyManager m_LobbyManager;
 	[SerializeField] private TitleOverlayController m_TitleOverlay;
 	[SerializeField] private LobbyAppearancePickerUI m_AppearancePickerUI;
-	[SerializeField] private LobbyCameraController m_LobbyCameraController;
 	[SerializeField] private LobbyPlayerNameOverlayUI m_PlayerNameOverlayUI;
-	[SerializeField] private UIInputReceiver m_UIInputReceiver;
 
 	[Header("タイトルボタン参照")]
 	[SerializeField] private Button m_TitleStartButton;
@@ -78,11 +76,6 @@ public class LobbyUIController : MonoBehaviour
 			m_AppearancePickerUI = GetComponentInChildren<LobbyAppearancePickerUI>(true);
 		}
 
-		if (m_LobbyCameraController == null)
-		{
-			m_LobbyCameraController = FindFirstObjectByType<LobbyCameraController>();
-		}
-
 		if (m_PlayerNameOverlayUI == null)
 		{
 			m_PlayerNameOverlayUI = FindFirstObjectByType<LobbyPlayerNameOverlayUI>(FindObjectsInactive.Include);
@@ -132,21 +125,6 @@ public class LobbyUIController : MonoBehaviour
 			m_TeamSelectPanel.OnPanelClosed += HandleTeamSelectPanelClosed;
 		}
 
-		if (m_AppearancePickerUI != null)
-		{
-			m_AppearancePickerUI.OnCustomizeModeChanged += HandleCustomizeModeChanged;
-		}
-
-		if (m_UIInputReceiver != null)
-		{
-			m_UIInputReceiver.OnCancelPressed += HandleCancelPressed;
-		}
-
-		if (m_LobbyCameraController != null)
-		{
-			m_LobbyCameraController.TransitionToOverview(true);
-		}
-
 		RefreshAllUI();
 
 		// タイトル画面が表示されていなければ初期選択
@@ -176,16 +154,6 @@ public class LobbyUIController : MonoBehaviour
 		{
 			m_TeamSelectPanel.OnPanelClosed -= HandleTeamSelectPanelClosed;
 		}
-
-		if (m_AppearancePickerUI != null)
-		{
-			m_AppearancePickerUI.OnCustomizeModeChanged -= HandleCustomizeModeChanged;
-		}
-
-		if (m_UIInputReceiver != null)
-		{
-			m_UIInputReceiver.OnCancelPressed -= HandleCancelPressed;
-		}
 	}
 
 	/// <summary>
@@ -198,10 +166,9 @@ public class LobbyUIController : MonoBehaviour
 		bool isTitleActive = m_TitleOverlay != null && m_TitleOverlay.IsTitleActive;
 
 		// 1. ホスト操作パネル: サーバー(Host)かつタイトル画面非表示時のみ表示
-		bool isCustomizing = m_AppearancePickerUI != null && m_AppearancePickerUI.IsCustomizing;
 		SetPanelActive(
 			m_HostControlPanel,
-			isServer && !isTitleActive && !isCustomizing,
+			isServer && !isTitleActive,
 			m_StartGameButton);
 
 		// 2. ロードオーバーレイ・切断通知パネル: 初期状態では非表示
@@ -219,11 +186,6 @@ public class LobbyUIController : MonoBehaviour
 			SetPanelActive(m_PlayerControlPanel, false);
 			SetDebugControlsActive(false);
 
-			if (m_AppearancePickerUI != null)
-			{
-				m_AppearancePickerUI.ClosePicker();
-			}
-
 			if (m_CharacterDisplayRoot != null)
 			{
 				m_CharacterDisplayRoot.SetActive(!isTitleActive);
@@ -233,28 +195,23 @@ public class LobbyUIController : MonoBehaviour
 		{
 			// クライアントおよび兼任ホスト: タイトル表示中はキャラクリUI、3D表示、デバッグパネルをすべて非表示
 			bool showControls = !isTitleActive;
-			SetDefaultLobbyButtonsVisible(showControls && !isCustomizing);
+			SetDefaultLobbyButtonsVisible(showControls);
 			SetPanelActive(
 				m_PlayerControlPanel,
 				showControls,
-				isCustomizing ? null : m_ReadyButton);
+				m_ReadyButton);
 
 			if (m_CharacterDisplayRoot != null)
 			{
 				m_CharacterDisplayRoot.SetActive(showControls);
 			}
 
-			if (!showControls && m_AppearancePickerUI != null)
-			{
-				m_AppearancePickerUI.ClosePicker();
-			}
-
 			// デバッグパネルは兼任ホストかつタイトル解除時のみ表示
-			bool showDebugControls = isServer && isPlayerHost && !isTitleActive && !isCustomizing;
+			bool showDebugControls = isServer && isPlayerHost && !isTitleActive;
 			SetDebugControlsActive(showDebugControls);
 		}
 
-		UpdateNameOverlayState(!isTitleActive, isCustomizing);
+		UpdateNameOverlayState(!isTitleActive);
 	}
 
 	private bool IsLocalPlayerSpectator()
@@ -313,13 +270,9 @@ public class LobbyUIController : MonoBehaviour
 		{
 			SetPanelActive(m_PlayerControlPanel, false);
 			SetDebugControlsActive(false);
-			if (m_AppearancePickerUI != null)
-			{
-				m_AppearancePickerUI.ClosePicker();
-			}
 		}
 
-		UpdateNameOverlayState(true, false);
+		UpdateNameOverlayState(true);
 		RefreshAllUI();
 
 		// ロビー画面の初期選択ボタンを設定
@@ -337,17 +290,7 @@ public class LobbyUIController : MonoBehaviour
 		bool isServer = NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
 		bool isPlayerHost = NetworkConnectManager.IsPlayerHost;
 
-		if (m_AppearancePickerUI != null)
-		{
-			m_AppearancePickerUI.ClosePicker();
-		}
-
-		if (m_LobbyCameraController != null)
-		{
-			m_LobbyCameraController.TransitionToOverview(true);
-		}
-
-		UpdateNameOverlayState(false, false);
+		UpdateNameOverlayState(false);
 
 		// タイトルが表示されている間はホスト用パネルを非表示
 		SetPanelActive(m_HostControlPanel, false);
@@ -398,17 +341,7 @@ public class LobbyUIController : MonoBehaviour
 	/// </summary>
 	public void ReturnToTitleOverlay()
 	{
-		if (m_AppearancePickerUI != null)
-		{
-			m_AppearancePickerUI.ClosePicker();
-		}
-
-		if (m_LobbyCameraController != null)
-		{
-			m_LobbyCameraController.TransitionToOverview(true);
-		}
-
-		UpdateNameOverlayState(false, false);
+		UpdateNameOverlayState(false);
 
 		SetPanelActive(m_HostControlPanel, false);
 
@@ -432,12 +365,7 @@ public class LobbyUIController : MonoBehaviour
 	{
 		m_TeamSelectPanel?.ClosePanel();
 
-		if (m_AppearancePickerUI != null)
-		{
-			m_AppearancePickerUI.ClosePicker();
-		}
-
-		UpdateNameOverlayState(false, false);
+		UpdateNameOverlayState(false);
 
 		SetPanelActive(m_HostControlPanel, false);
 
@@ -473,17 +401,7 @@ public class LobbyUIController : MonoBehaviour
 	{
 		m_TeamSelectPanel?.ClosePanel();
 
-		if (m_AppearancePickerUI != null)
-		{
-			m_AppearancePickerUI.ClosePicker();
-		}
-
-		if (m_LobbyCameraController != null)
-		{
-			m_LobbyCameraController.TransitionToOverview(true);
-		}
-
-		UpdateNameOverlayState(false, false);
+		UpdateNameOverlayState(false);
 
 		SetPanelActive(m_HostControlPanel, false);
 
@@ -499,65 +417,6 @@ public class LobbyUIController : MonoBehaviour
 		}
 
 		SetPanelActive(m_DisconnectNoticePanel, true);
-	}
-
-	private void HandleCustomizeModeChanged(bool isCustomizing)
-	{
-		bool isTitleActive = m_TitleOverlay != null && m_TitleOverlay.IsTitleActive;
-		bool isServer = NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
-		bool isPlayerHost = NetworkConnectManager.IsPlayerHost;
-		bool isSpectator = IsLocalPlayerSpectator();
-
-		if (isCustomizing && !isTitleActive && !isSpectator)
-		{
-			SetDefaultLobbyButtonsVisible(false);
-			SetPanelActive(m_HostControlPanel, false);
-			SetDebugControlsActive(false);
-
-			ulong localClientId = NetworkManager.Singleton != null
-				? NetworkManager.Singleton.LocalClientId
-				: 0;
-			m_LobbyCameraController?.TransitionToCustomizeView(localClientId);
-			UpdateNameOverlayState(true, true);
-			return;
-		}
-
-		m_LobbyCameraController?.TransitionToOverview();
-		UpdateNameOverlayState(!isTitleActive, false);
-
-		if (isTitleActive)
-		{
-			return;
-		}
-
-		SetPanelActive(m_HostControlPanel, isServer, null);
-
-		if ((!isServer || isPlayerHost) && !isSpectator)
-		{
-			SetDefaultLobbyButtonsVisible(true);
-			if (isServer && isPlayerHost)
-			{
-				SetDebugControlsActive(true);
-			}
-		}
-	}
-
-	private void HandleCancelPressed()
-	{
-		if (m_TitleOverlay != null && m_TitleOverlay.IsTitleActive)
-		{
-			return;
-		}
-
-		if (m_TeamSelectPanel != null && m_TeamSelectPanel.IsPanelOpen)
-		{
-			return;
-		}
-
-		if (m_AppearancePickerUI != null && m_AppearancePickerUI.IsCustomizing)
-		{
-			m_AppearancePickerUI.CloseCustomizeMode(true);
-		}
 	}
 
 	private void SetDefaultLobbyButtonsVisible(bool visible)
@@ -583,19 +442,14 @@ public class LobbyUIController : MonoBehaviour
 		}
 	}
 
-	private void UpdateNameOverlayState(bool visible, bool isCustomizing)
+	private void UpdateNameOverlayState(bool visible)
 	{
 		if (m_PlayerNameOverlayUI == null)
 		{
 			return;
 		}
 
-		ulong localClientId = NetworkManager.Singleton != null
-			? NetworkManager.Singleton.LocalClientId
-			: 0;
-
 		m_PlayerNameOverlayUI.SetOverlayVisible(visible);
-		m_PlayerNameOverlayUI.SetCustomizeState(isCustomizing, localClientId);
 	}
 
 	/// <summary>
@@ -788,28 +642,22 @@ public class LobbyUIController : MonoBehaviour
 		// 観戦者へ切り替わった場合はプレイヤー操作パネルを非表示にする
 		if ((isServer && !isPlayerHost) || localPlayer.Team == ETeamType.Spectator || SpectatorDisplayManager.IsLocalSpectator)
 		{
-			if (m_AppearancePickerUI != null)
-			{
-				m_AppearancePickerUI.ClosePicker();
-			}
 			SetPanelActive(m_PlayerControlPanel, false);
 			SetDebugControlsActive(false);
 			return;
 		}
 
-		bool isCustomizing = m_AppearancePickerUI != null && m_AppearancePickerUI.IsCustomizing;
-
 		// 観戦者からプレイヤー枠へ復帰した際に操作パネルを再表示する
 		if (!isTitleActive && m_PlayerControlPanel != null && !m_PlayerControlPanel.activeSelf)
 		{
-			bool shouldSelectDefault = !isCustomizing && (m_TeamSelectPanel == null || !m_TeamSelectPanel.IsPanelOpen);
-			SetDefaultLobbyButtonsVisible(!isCustomizing);
+			bool shouldSelectDefault = m_TeamSelectPanel == null || !m_TeamSelectPanel.IsPanelOpen;
+			SetDefaultLobbyButtonsVisible(true);
 			SetPanelActive(m_PlayerControlPanel, true, shouldSelectDefault ? m_ReadyButton : null);
-			if (isServer && isPlayerHost && !isCustomizing)
+			if (isServer && isPlayerHost)
 			{
 				SetDebugControlsActive(true);
 			}
-			UpdateNameOverlayState(true, isCustomizing);
+			UpdateNameOverlayState(true);
 		}
 
 		bool isSeated = localPlayer.Team != ETeamType.None;

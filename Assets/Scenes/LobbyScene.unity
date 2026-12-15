@@ -1656,7 +1656,6 @@ GameObject:
   - component: {fileID: 510647425}
   - component: {fileID: 510647424}
   - component: {fileID: 510647428}
-  - component: {fileID: 3139291188354437972}
   m_Layer: 5
   m_Name: Canvas
   m_TagString: Untagged
@@ -1772,9 +1771,7 @@ MonoBehaviour:
   m_LobbyManager: {fileID: 1703596163}
   m_TitleOverlay: {fileID: 1164873881}
   m_AppearancePickerUI: {fileID: 126805511}
-  m_LobbyCameraController: {fileID: 4938328365349280899}
   m_PlayerNameOverlayUI: {fileID: 2230138812374196209}
-  m_UIInputReceiver: {fileID: 3139291188354437972}
   m_TitleStartButton: {fileID: 1006691465}
   m_TitleSettingsButton: {fileID: 1751525836}
   m_TitleQuitButton: {fileID: 132388251}
@@ -6131,6 +6128,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LobbyManager
   ShowTopMostFoldoutHeaderGroup: 1
+  m_AppearanceCatalog: {fileID: 11400000, guid: 63c00479311eda84194acbf4acda3d83, type: 2}
   m_GameSceneName: GameScene
   m_LevelDesignSceneName: LevelDesignScene
   m_TitleSceneName: TitleScene
@@ -6465,14 +6463,12 @@ MonoBehaviour:
   - m_SpawnPoint: {fileID: 1339074201}
     m_PositionOffset: {x: 0, y: 0.1, z: 0}
     m_RotationOffset: {x: 0, y: 180, z: 0}
-    m_CustomizeCameraAnchor: {fileID: 0}
     m_PedestalRenderer: {fileID: 0}
     m_OccupiedPedestalMaterial: {fileID: 0}
     m_EmptyPedestalMaterial: {fileID: 0}
   - m_SpawnPoint: {fileID: 1790810713}
     m_PositionOffset: {x: 0, y: 0.1, z: 0}
     m_RotationOffset: {x: 0, y: 180, z: 0}
-    m_CustomizeCameraAnchor: {fileID: 0}
     m_PedestalRenderer: {fileID: 0}
     m_OccupiedPedestalMaterial: {fileID: 0}
     m_EmptyPedestalMaterial: {fileID: 0}
@@ -6480,14 +6476,12 @@ MonoBehaviour:
   - m_SpawnPoint: {fileID: 1351853920}
     m_PositionOffset: {x: 0, y: 0.1, z: 0}
     m_RotationOffset: {x: 0, y: 180, z: 0}
-    m_CustomizeCameraAnchor: {fileID: 0}
     m_PedestalRenderer: {fileID: 0}
     m_OccupiedPedestalMaterial: {fileID: 0}
     m_EmptyPedestalMaterial: {fileID: 0}
   - m_SpawnPoint: {fileID: 202635132}
     m_PositionOffset: {x: 0, y: 0.1, z: 0}
     m_RotationOffset: {x: 0, y: 180, z: 0}
-    m_CustomizeCameraAnchor: {fileID: 0}
     m_PedestalRenderer: {fileID: 0}
     m_OccupiedPedestalMaterial: {fileID: 0}
     m_EmptyPedestalMaterial: {fileID: 0}
@@ -8140,23 +8134,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 0
---- !u!1 &1209264460653807908
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 2569595945196666966}
-  - component: {fileID: 4938328365349280899}
-  m_Layer: 0
-  m_Name: LobbyCameraController
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
 --- !u!224 &1334171105712843644
 RectTransform:
   m_ObjectHideFlags: 0
@@ -8357,25 +8334,23 @@ MonoBehaviour:
     m_Root: {fileID: 5323315373767867073}
     m_RectTransform: {fileID: 1471420638556335411}
     m_BackgroundImage: {fileID: 6520041900849373397}
-    m_NameText: {fileID: 0}
+    m_NameText: {fileID: 1889530991}
   - m_Team: 2
     m_SlotIndex: 0
     m_Root: {fileID: 5413324383468181873}
     m_RectTransform: {fileID: 4196269077598348134}
     m_BackgroundImage: {fileID: 5048922208663631587}
-    m_NameText: {fileID: 0}
+    m_NameText: {fileID: 391785988}
   - m_Team: 2
     m_SlotIndex: 1
     m_Root: {fileID: 1140651147509224995}
     m_RectTransform: {fileID: 4548250541268667594}
     m_BackgroundImage: {fileID: 8817679092817395374}
-    m_NameText: {fileID: 0}
+    m_NameText: {fileID: 1073892576}
   m_WorldPositionOffset: {x: 0, y: 1.25, z: 0}
   m_ScaleWorldOffsetWithCharacter: 1
   m_CanvasOffset: {x: 0, y: 20}
   m_CanvasMarginX: 20
-  m_HideOthersDuringCustomize: 1
-  m_HideAllDuringCustomize: 0
 --- !u!224 &2483324857246160020
 RectTransform:
   m_ObjectHideFlags: 0
@@ -8397,21 +8372,6 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 360, y: 58}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!4 &2569595945196666966
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1209264460653807908}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!224 &2715319762897991864
 RectTransform:
   m_ObjectHideFlags: 0
@@ -8449,20 +8409,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &3139291188354437972
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 510647423}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5378a517b26c35049b8c4a3cf0e24a4b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::UIInputReceiver
-  m_PauseAction: {fileID: 0}
-  m_CancelAction: {fileID: 7727032971491509709, guid: 052faaac586de48259a63d0c4782560b, type: 3}
 --- !u!224 &4196269077598348134
 RectTransform:
   m_ObjectHideFlags: 0
@@ -8505,30 +8451,6 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 360, y: 58}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!114 &4938328365349280899
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1209264460653807908}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 91c7e4b25d8a4f13b6028c4e1a9d7f35, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::LobbyCameraController
-  m_TargetCamera: {fileID: 1894087352}
-  m_CharacterDisplayManager: {fileID: 1742224917}
-  m_OverviewAnchor: {fileID: 0}
-  m_UseExplicitOverviewTransform: 0
-  m_OverviewPosition: {x: 0, y: 3.8, z: -14.5}
-  m_OverviewEulerAngles: {x: 0, y: 0, z: 0}
-  m_OverviewFov: 42
-  m_DefaultCustomizeCameraOffset: {x: 0.45, y: 0.15, z: -5.5}
-  m_DefaultCustomizeLookAtOffset: {x: 0.65, y: 0.1, z: 0}
-  m_DefaultCustomizeFov: 35
-  m_TransitionDuration: 0.45
-  m_TransitionEase: 9
 --- !u!222 &4952799826225298896
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -8966,10 +8888,6 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 1703596163}
     - target: {fileID: 4127176637955918016, guid: d39df7377523aeb4e95e9be480cb946f, type: 3}
-      propertyPath: m_LobbyUIController
-      value: 
-      objectReference: {fileID: 510647428}
-    - target: {fileID: 4127176637955918016, guid: d39df7377523aeb4e95e9be480cb946f, type: 3}
       propertyPath: m_CharacterDisplayManager
       value: 
       objectReference: {fileID: 1742224917}
@@ -9202,4 +9120,3 @@ SceneRoots:
   - {fileID: 9104687554722071364}
   - {fileID: 835274533}
   - {fileID: 124249813}
-  - {fileID: 2569595945196666966}
