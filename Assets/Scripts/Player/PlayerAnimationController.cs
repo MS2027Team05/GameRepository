@@ -49,7 +49,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 	private PlayerAnimationState State(EPlayerAnimationChannel channel) => m_States[(int)channel];
 	private EPlayerAnimation Current(EPlayerAnimationChannel channel) => State(channel).m_Animation;
 	private PlayerAnimationDefinition Definition(EPlayerAnimation animation) => m_AnimationCatalog != null ? m_AnimationCatalog.Get(animation) : null;
-	private float Duration(EPlayerAnimation animation) => Definition(animation)?.Duration ?? 0f;
+	private bool HasAnimationBall => m_BallCarrier != null && m_BallCarrier.HasBall;
 	public bool IsMoving => Current(EPlayerAnimationChannel.Locomotion) == EPlayerAnimation.Run || Current(EPlayerAnimationChannel.Locomotion) == EPlayerAnimation.RunBall;
 
 	private void Awake()
@@ -171,6 +171,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 
 	private void AdvanceAnimations()
 	{
+		bool hasBall = HasAnimationBall;
 		for (int index = 0; index < m_States.Length; index++)
 		{
 			EPlayerAnimationChannel channel = (EPlayerAnimationChannel)index;
@@ -178,12 +179,13 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 			{
 				PlayerAnimationState state = State(channel);
 				PlayerAnimationDefinition definition = Definition(state.m_Animation);
-				if (!state.IsComplete(definition, AnimationTime) || definition.Completion == EPlayerAnimationCompletion.Hold) break;
+				if (!state.IsComplete(definition, AnimationTime, hasBall) || definition.Completion == EPlayerAnimationCompletion.Hold) break;
 				NotifyAnimationProgress(channel, state);
 				if (!State(channel).Equals(state)) break;
 				EPlayerAnimation next = definition.Completion == EPlayerAnimationCompletion.Next ? definition.NextAnimation : EPlayerAnimation.None;
-				if (state.m_Animation == EPlayerAnimation.UltraSet && m_UltraChargeFull) next = EPlayerAnimation.UltraLock;
-				if (!Request(channel, next, state.m_StartedAt + definition.Duration)) break;
+				if (m_UltraChargeFull && PlayerAnimationCatalog.GetAcquisitionPhase(state.m_Animation) == EBallAcquisitionPhase.Set)
+					next = PlayerAnimationCatalog.GetAcquisitionAnimation(EBallAcquisitionPhase.Lock, PlayerAnimationCatalog.IsAirAcquisition(state.m_Animation));
+				if (!Request(channel, next, state.m_StartedAt + definition.GetDuration(hasBall))) break;
 			}
 		}
 	}
@@ -221,13 +223,13 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 	{
 		if (m_Playback == null || m_AnimationCatalog == null) return;
 		double now = AnimationTime;
-		PlayerAnimationState baseState = State(EPlayerAnimationChannel.SpecialMove).Resolve(m_AnimationCatalog, now);
+		bool hasBall = HasAnimationBall;
+		PlayerAnimationState baseState = State(EPlayerAnimationChannel.SpecialMove).Resolve(m_AnimationCatalog, now, hasBall);
 		if (baseState.m_Animation == EPlayerAnimation.None) baseState = LocomotionPose();
 		if (IsRespawning) baseState = State(EPlayerAnimationChannel.Respawn);
 		PlayerAnimationState throwState = IsRespawning ? default : State(EPlayerAnimationChannel.Throw).Resolve(m_AnimationCatalog, now);
 		PlayerAnimationState acquisition = IsRespawning ? default : (IsServer && m_ServerPullPoseFrame == Time.frameCount ? m_ServerPullPose : State(EPlayerAnimationChannel.Acquisition)).Resolve(m_AnimationCatalog, now);
 		PlayerAnimationState stun = IsRespawning ? default : State(EPlayerAnimationChannel.Stun);
-		bool hasBall = m_BallCarrier != null && m_BallCarrier.HasBall;
 		foreach (PlayerAnimationPlayback target in m_Playback)
 		{
 			if (!target.IsActive) { target.Evaluate(false); continue; }
@@ -251,11 +253,12 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 			EPlayerAnimationChannel.Stun => "Stun Layer",
 			_ => "Base Layer"
 		};
-		state = state.Resolve(m_AnimationCatalog, now);
+		bool hasBall = HasAnimationBall;
+		state = state.Resolve(m_AnimationCatalog, now, hasBall);
 		foreach (PlayerAnimationPlayback target in m_Playback)
 		{
 			if (!target.IsActive) continue;
-			target.Evaluate(target.Render(target.Animator.GetLayerIndex(layerName), state, m_AnimationCatalog, now, true, m_BallCarrier != null && m_BallCarrier.HasBall));
+			target.Evaluate(target.Render(target.Animator.GetLayerIndex(layerName), state, m_AnimationCatalog, now, true, hasBall));
 		}
 	}
 

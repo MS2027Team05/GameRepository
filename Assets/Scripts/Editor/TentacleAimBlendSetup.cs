@@ -5,7 +5,7 @@ using UnityEngine;
 using Object = UnityEngine.Object;
 
 /// <summary>
-/// 共通化の検証後に派生アセットを保存し、非所持時の通常待機だけへ接続します。
+/// 共通化した派生アセットを、所持状態に対応する通常待機へ接続します。
 /// </summary>
 public static class TentacleAimBlendSetup
 {
@@ -14,55 +14,9 @@ public static class TentacleAimBlendSetup
 	[MenuItem("Tools/Animation/Build Tentacle Aim Blend")]
 	public static void Run()
 	{
-		TentacleAimBlendBaker.Result result = null;
 		try
 		{
-			result = TentacleAimBlendBaker.Bake();
-			PlayerAnimationCatalog catalog = AssetDatabase.LoadAssetAtPath<PlayerAnimationCatalog>("Assets/Animation/PlayerAnimationCatalog.asset");
-			if (catalog == null || catalog.AimBlendSettings == null) throw new InvalidOperationException("身体側の方向設定が見つかりません。");
-			if (!AssetDatabase.IsValidFolder(OutputFolder)) AssetDatabase.CreateFolder("Assets/Animation", "Generated");
-			result.Mesh = SaveMesh(result.Mesh);
-			for (int index = 0; index < result.Clips.Length; index++)
-				result.Clips[index] = Save(result.Clips[index], $"{OutputFolder}/TentacleAimBlend_{index}.anim");
-			PlayerAimBlendSettings settings = ScriptableObject.CreateInstance<PlayerAimBlendSettings>();
-			settings.name = "TentacleAimBlendSettings";
-			SerializedObject serializedSettings = new SerializedObject(settings);
-			string[] directions = { "m_Forward", "m_Backward", "m_Left", "m_Right" };
-			for (int index = 0; index < directions.Length; index++) serializedSettings.FindProperty(directions[index]).objectReferenceValue = result.Clips[index + 1];
-			serializedSettings.FindProperty("m_InputBlendDuration").floatValue = catalog.AimBlendSettings.InputBlendDuration;
-			serializedSettings.ApplyModifiedPropertiesWithoutUndo();
-			settings = Save(settings, OutputFolder + "/TentacleAimBlendSettings.asset");
-
-			SerializedObject serializedCatalog = new SerializedObject(catalog);
-			serializedCatalog.FindProperty("m_TentacleAimBlendSettings").objectReferenceValue = settings;
-			SerializedProperty definitions = serializedCatalog.FindProperty("m_Animations");
-			for (int index = 0; index < definitions.arraySize; index++)
-			{
-				SerializedProperty definition = definitions.GetArrayElementAtIndex(index);
-				if (definition.FindPropertyRelative("m_Animation").intValue == (int)EPlayerAnimation.SpecialMoveStandby)
-					definition.FindPropertyRelative("m_TentacleClip").objectReferenceValue = result.Clips[0];
-			}
-			serializedCatalog.ApplyModifiedPropertiesWithoutUndo();
-			AssetDatabase.SaveAssetIfDirty(catalog);
-			TentacleMeshSettings meshSettings = AssetDatabase.LoadAssetAtPath<TentacleMeshSettings>("Assets/Animation/TentacleMeshSettings.asset");
-			SerializedObject serializedMeshes = new SerializedObject(meshSettings);
-			SerializedProperty entries = serializedMeshes.FindProperty("m_Entries");
-			string statePath = catalog.Get(EPlayerAnimation.SpecialMoveStandby).TentacleState;
-			bool found = false;
-			for (int index = 0; index < entries.arraySize; index++)
-			{
-				SerializedProperty entry = entries.GetArrayElementAtIndex(index);
-				if (entry.FindPropertyRelative("m_StatePath").stringValue != statePath) continue;
-				entry.FindPropertyRelative("m_Mesh").objectReferenceValue = result.Mesh;
-				entry.FindPropertyRelative("m_LocalBounds").boundsValue = result.Bounds;
-				entry.FindPropertyRelative("m_NormalizeBlendShapeWeights").boolValue = true;
-				found = true;
-			}
-			if (!found) throw new InvalidOperationException("通常待機の触手メッシュ設定が見つかりません。");
-			serializedMeshes.ApplyModifiedPropertiesWithoutUndo();
-			AssetDatabase.SaveAssetIfDirty(meshSettings);
-			PlayerAnimationCatalogSynchronizer.Synchronize(catalog);
-			TentacleAimBlendVerification.Verify(result);
+			Configure(false);
 			// この処理が旧形式で生成した大きなテキストメッシュだけを片付けます。
 			string legacyPath = OutputFolder + "/TentacleAimBlendMesh.asset";
 			if (AssetDatabase.LoadMainAssetAtPath(legacyPath) is Mesh) AssetDatabase.DeleteAsset(legacyPath);
@@ -73,7 +27,57 @@ public static class TentacleAimBlendSetup
 		{
 			WriteResult(exception.ToString()); Debug.LogException(exception);
 		}
-		finally { if (result != null) TentacleAimBlendBaker.Destroy(result); }
+	}
+
+	internal static void Configure(bool hasBall)
+	{
+		PlayerAnimationCatalog catalog = AssetDatabase.LoadAssetAtPath<PlayerAnimationCatalog>("Assets/Animation/PlayerAnimationCatalog.asset");
+		PlayerAimBlendSettings bodySettings = catalog != null ? catalog.GetAimBlendSettings(false, hasBall) : null;
+		if (bodySettings == null) throw new InvalidOperationException("身体側の方向設定が見つかりません。");
+		TentacleAimBlendBaker.Result result = TentacleAimBlendBaker.Bake(hasBall);
+		try
+		{
+			if (!AssetDatabase.IsValidFolder(OutputFolder)) AssetDatabase.CreateFolder("Assets/Animation", "Generated");
+			string prefix = hasBall ? "TentacleBallAimBlend" : "TentacleAimBlend";
+			result.Mesh = SaveMesh(result.Mesh, prefix);
+			for (int index = 0; index < result.Clips.Length; index++)
+				result.Clips[index] = Save(result.Clips[index], $"{OutputFolder}/{prefix}_{index}.anim");
+			PlayerAimBlendSettings settings = SaveSettings(prefix + "Settings", bodySettings.InputBlendDuration,
+				result.Clips[1], result.Clips[2], result.Clips[3], result.Clips[4]);
+
+			SerializedObject serializedCatalog = new SerializedObject(catalog);
+			serializedCatalog.FindProperty(hasBall ? "m_BallTentacleAimBlendSettings" : "m_TentacleAimBlendSettings").objectReferenceValue = settings;
+			SerializedProperty definition = PlayerAirAnimationSetup.FindDefinition(serializedCatalog, EPlayerAnimation.SpecialMoveStandby);
+			definition.FindPropertyRelative(hasBall ? "m_BallTentacleClip" : "m_TentacleClip").objectReferenceValue = result.Clips[0];
+			serializedCatalog.ApplyModifiedPropertiesWithoutUndo();
+			AssetDatabase.SaveAssetIfDirty(catalog);
+
+			TentacleMeshSettings meshSettings = AssetDatabase.LoadAssetAtPath<TentacleMeshSettings>("Assets/Animation/TentacleMeshSettings.asset");
+			SerializedObject serializedMeshes = new SerializedObject(meshSettings);
+			catalog.Get(EPlayerAnimation.SpecialMoveStandby).GetBinding(true, hasBall, out string statePath, out _);
+			PlayerAirAnimationSetup.SetMesh(serializedMeshes, statePath, result.Mesh, result.Bounds, true);
+			serializedMeshes.ApplyModifiedPropertiesWithoutUndo();
+			AssetDatabase.SaveAssetIfDirty(meshSettings);
+			PlayerAnimationCatalogSynchronizer.Synchronize(catalog);
+			TentacleAimBlendVerification.Verify(result, hasBall);
+		}
+		finally { TentacleAimBlendBaker.Destroy(result); }
+	}
+
+	internal static PlayerAimBlendSettings SaveSettings(string name, float blendDuration, AnimationClip forward,
+		AnimationClip backward, AnimationClip left, AnimationClip right)
+	{
+		if (!AssetDatabase.IsValidFolder(OutputFolder)) AssetDatabase.CreateFolder("Assets/Animation", "Generated");
+		PlayerAimBlendSettings settings = ScriptableObject.CreateInstance<PlayerAimBlendSettings>();
+		settings.name = name;
+		SerializedObject serialized = new SerializedObject(settings);
+		serialized.FindProperty("m_Forward").objectReferenceValue = forward;
+		serialized.FindProperty("m_Backward").objectReferenceValue = backward;
+		serialized.FindProperty("m_Left").objectReferenceValue = left;
+		serialized.FindProperty("m_Right").objectReferenceValue = right;
+		serialized.FindProperty("m_InputBlendDuration").floatValue = blendDuration;
+		serialized.ApplyModifiedPropertiesWithoutUndo();
+		return Save(settings, $"{OutputFolder}/{name}.asset");
 	}
 
 	private static T Save<T>(T asset, string path) where T : Object
@@ -85,14 +89,14 @@ public static class TentacleAimBlendSetup
 		return existing;
 	}
 
-	private static Mesh SaveMesh(Mesh mesh)
+	private static Mesh SaveMesh(Mesh mesh, string prefix)
 	{
-		string path = OutputFolder + "/TentacleAimBlendMeshData.asset";
+		string path = $"{OutputFolder}/{prefix}MeshData.asset";
 		TentacleAimBlendMeshAsset container = AssetDatabase.LoadAssetAtPath<TentacleAimBlendMeshAsset>(path);
 		if (container == null)
 		{
 			container = ScriptableObject.CreateInstance<TentacleAimBlendMeshAsset>();
-			container.name = "TentacleAimBlendMeshData";
+			container.name = prefix + "MeshData";
 			AssetDatabase.CreateAsset(container, path);
 		}
 		if (container.Mesh == null) AssetDatabase.AddObjectToAsset(mesh, container);

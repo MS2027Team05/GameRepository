@@ -19,16 +19,17 @@ public struct PlayerAnimationState : INetworkSerializable, IEquatable<PlayerAnim
 	}
 	public bool Equals(PlayerAnimationState other) => m_Animation == other.m_Animation && m_StartedAt.Equals(other.m_StartedAt) && m_Version == other.m_Version;
 	public double Elapsed(double now) => Math.Max(0d, now - m_StartedAt);
-	public bool IsComplete(PlayerAnimationDefinition definition, double now) => definition != null && !definition.Loop && Elapsed(now) >= definition.Duration;
-	public PlayerAnimationState Resolve(PlayerAnimationCatalog catalog, double now)
+	public bool IsComplete(PlayerAnimationDefinition definition, double now, bool hasBall = false) =>
+		definition != null && !definition.Loop && Elapsed(now) >= definition.GetDuration(hasBall);
+	public PlayerAnimationState Resolve(PlayerAnimationCatalog catalog, double now, bool hasBall = false)
 	{
 		PlayerAnimationState state = this;
 		// 遅延受信時にも短い連続モーションを完了位置まで辿ります。
 		for (int index = 0; index < 8 && state.m_Animation != EPlayerAnimation.None; index++)
 		{
 			PlayerAnimationDefinition definition = catalog != null ? catalog.Get(state.m_Animation) : null;
-			if (!state.IsComplete(definition, now) || definition.Completion == EPlayerAnimationCompletion.Hold) break;
-			state.m_StartedAt += definition.Duration;
+			if (!state.IsComplete(definition, now, hasBall) || definition.Completion == EPlayerAnimationCompletion.Hold) break;
+			state.m_StartedAt += definition.GetDuration(hasBall);
 			state.m_Animation = definition.Completion == EPlayerAnimationCompletion.Next ? definition.NextAnimation : EPlayerAnimation.None;
 		}
 		return state;

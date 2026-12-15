@@ -81,6 +81,7 @@ public partial class BallController
 		double startedAt = NetworkManager.ServerTime.Time;
 		m_ServerPullTarget = newHolder;
 		newHolder.BeginPullServer(this, startedAt);
+		float containDuration = settings.GetDuration(EBallAcquisitionPhase.Contain, newHolder.IsAirPullServer);
 		PullVisualState motion = new PullVisualState
 		{
 			m_Phase = 1,
@@ -102,7 +103,7 @@ public partial class BallController
 			{
 				contained = true;
 				motion.m_Phase = 2; motion.m_StartPosition = position; motion.m_StartedAt = now;
-				motion.m_Duration = settings.GetDuration(EBallAcquisitionPhase.Contain); motion.m_StopDistance = 0f;
+				motion.m_Duration = containDuration; motion.m_StopDistance = 0f;
 				m_PullVisualState.Value = motion;
 				newHolder.NotifyPullContainServer(now);
 				newHolder.SamplePullPose(EBallAcquisitionPhase.Contain, now);

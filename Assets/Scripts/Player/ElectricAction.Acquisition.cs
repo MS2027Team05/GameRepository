@@ -12,6 +12,7 @@ public partial class ElectricAction
 	private bool m_WaitingElectricResponse;
 	private ulong m_PendingElectricTarget;
 	private ELockOnTargetType m_PendingElectricTargetType;
+	private bool m_PendingElectricAirborne;
 	private uint m_ElectricRequestVersion;
 	public uint ElectricRequestVersion => m_ElectricRequestVersion;
 
@@ -27,6 +28,7 @@ public partial class ElectricAction
 		if (m_AcquisitionAnimation == null || !m_AcquisitionAnimation.BeginUltraShot()) return false;
 		m_PendingElectricTarget = target;
 		m_PendingElectricTargetType = type;
+		m_PendingElectricAirborne = m_AcquisitionAnimation.IsAirAcquisition;
 		m_HasPendingElectricShot = true;
 		return true;
 	}
@@ -45,7 +47,7 @@ public partial class ElectricAction
 			return;
 		}
 		m_WaitingElectricResponse = true;
-		RequestElectricHitServerRpc(m_PendingElectricTarget, m_PendingElectricTargetType, m_ElectricRequestVersion);
+		RequestElectricHitServerRpc(m_PendingElectricTarget, m_PendingElectricTargetType, m_ElectricRequestVersion, m_PendingElectricAirborne);
 	}
 
 	public void CancelPendingElectricAction()
@@ -57,10 +59,10 @@ public partial class ElectricAction
 	}
 
 	[Rpc(SendTo.Server)]
-	private void RequestElectricHitServerRpc(ulong target, ELockOnTargetType type, uint version, RpcParams rpcParams = default)
+	private void RequestElectricHitServerRpc(ulong target, ELockOnTargetType type, uint version, bool airborne, RpcParams rpcParams = default)
 	{
 		if (rpcParams.Receive.SenderClientId != OwnerClientId) return;
-		bool accepted = m_AcquisitionCarrier != null && m_AcquisitionCarrier.PrepareElectricRequestServer(version);
+		bool accepted = m_AcquisitionCarrier != null && m_AcquisitionCarrier.PrepareElectricRequestServer(version, airborne);
 		if (accepted) ApplyElectricHitServer(target, type);
 		ReceiveElectricResultOwnerRpc(version, accepted && m_AcquisitionCarrier.HasPullReservation);
 	}

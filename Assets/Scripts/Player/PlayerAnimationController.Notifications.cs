@@ -25,11 +25,11 @@ public sealed partial class PlayerAnimationController
 			RenderAnimations(true);
 		}
 		if (!State(channel).Equals(state)) return;
-		if (state.IsComplete(definition, AnimationTime) && !m_Notifications[index].m_CompletionRaised)
+		if (state.IsComplete(definition, AnimationTime, HasAnimationBall) && !m_Notifications[index].m_CompletionRaised)
 		{
 			m_Notifications[index].m_CompletionRaised = true;
 			AnimationCompleted?.Invoke(channel, state.m_Animation);
-			if (state.m_Animation == EPlayerAnimation.UltraShot) UltraShotCompleted?.Invoke();
+			if (PlayerAnimationCatalog.GetAcquisitionPhase(state.m_Animation) == EBallAcquisitionPhase.Shot) UltraShotCompleted?.Invoke();
 		}
 	}
 }

@@ -6,7 +6,7 @@ using UnityEngine;
 using Object = UnityEngine.Object;
 
 /// <summary>
-/// 空中再発動の状態遷移、身体・触手の実再生、所持時の既存動作を検証します。
+/// 空中再発動の状態遷移と、所持・非所持それぞれの身体と触手の再生を検証します。
 /// </summary>
 public static class PlayerAirAnimationVerification
 {
@@ -63,34 +63,35 @@ public static class PlayerAirAnimationVerification
 				{
 					PlayerAnimationDefinition definition = catalog.Get(animation);
 					Require(definition != null && definition.Duration > 0f, "Air動作に再生時間があること");
-					definition.GetBinding(tentacle, false, out string path, out AnimationClip clip);
-					Require(clip != null && animator.HasState(0, Animator.StringToHash(path)), "Air動作のステートとクリップが有効であること");
-					foreach (EditorCurveBinding binding in AnimationUtility.GetCurveBindings(clip))
+					foreach (bool hasBall in new[] { false, true })
 					{
-						Require(string.IsNullOrEmpty(binding.path) || clone.transform.Find(binding.path) != null,
-							$"Air素材の参照先がモデルに存在すること: {clone.name}/{binding.path}");
+						definition.GetBinding(tentacle, hasBall, out string path, out AnimationClip clip);
+						int hash = Animator.StringToHash(path);
+						Require(clip != null && animator.HasState(0, hash), "Air動作のステートとクリップが有効であること");
+						Require(AssetDatabase.GetAssetPath(clip).Contains(hasBall ? "_Ball_" : "_Air_"), "所持状態に対応するAir素材が設定されていること");
+						EditorCurveBinding[] bindings = AnimationUtility.GetCurveBindings(clip);
+						foreach (EditorCurveBinding binding in bindings)
+							Require(string.IsNullOrEmpty(binding.path) || clone.transform.Find(binding.path) != null,
+								$"Air素材の参照先がモデルに存在すること: {clone.name}/{binding.path}");
+						PlayerAnimationState state = new PlayerAnimationState { m_Animation = animation, m_Version = 1 };
+						SkinnedMeshRenderer renderer = tentacle
+							? (SkinnedMeshRenderer)typeof(TentacleMeshController).GetField("m_Renderer", m_PrivateInstance).GetValue(meshController) : null;
+						string rendererPath = tentacle ? AnimationUtility.CalculateTransformPath(renderer.transform, clone.transform) : null;
+						EditorCurveBinding[] visibility = bindings.Where(binding => binding.path == rendererPath &&
+							binding.propertyName == "m_Enabled" && typeof(Renderer).IsAssignableFrom(binding.type)).ToArray();
+						foreach (float phase in new[] { 0f, 0.25f, 0.5f, 0.75f })
+						{
+							playback.Evaluate(playback.Render(0, state, catalog, definition.GetDuration(hasBall) * phase, true, hasBall));
+							Require(animator.GetCurrentAnimatorStateInfo(0).fullPathHash == hash &&
+								animator.GetCurrentAnimatorClipInfo(0).Any(info => info.clip == clip && info.weight > 0.99f), "対応するAir素材が再生されること");
+							if (!tentacle) continue;
+							meshController.RefreshMesh();
+							Require(meshes.TryGetMesh(hash, out Mesh mesh, out _, out _) && renderer.sharedMesh == mesh &&
+								AssetDatabase.GetAssetPath(mesh) == AssetDatabase.GetAssetPath(clip), "素材のAir触手メッシュが適用されること");
+							bool visible = visibility.Length == 0 || AnimationUtility.GetEditorCurve(clip, visibility[0]).Evaluate(clip.length * phase) >= 0.5f;
+							Require(renderer.enabled == visible, $"Air触手の表示キーが反映されること: {path}, phase={phase}");
+						}
 					}
-					PlayerAnimationState state = new PlayerAnimationState { m_Animation = animation, m_Version = 1 };
-					playback.Evaluate(playback.Render(0, state, catalog, definition.Duration * 0.5d, true));
-					Require(animator.GetCurrentAnimatorStateInfo(0).fullPathHash == Animator.StringToHash(path), "対応するAirステートが再生されること");
-					Require(animator.GetCurrentAnimatorClipInfo(0).Any(info => info.clip == clip && info.weight > 0.99f), "登録したAir素材が再生されること");
-					if (tentacle)
-					{
-						meshController.RefreshMesh();
-						Require(meshes.TryGetMesh(Animator.StringToHash(path), out Mesh mesh, out _, out _), "Air触手のメッシュが登録されていること");
-						SkinnedMeshRenderer renderer = (SkinnedMeshRenderer)typeof(TentacleMeshController).GetField("m_Renderer", m_PrivateInstance).GetValue(meshController);
-						string rendererPath = AnimationUtility.CalculateTransformPath(renderer.transform, clone.transform);
-						EditorCurveBinding[] visibility = AnimationUtility.GetCurveBindings(clip).Where(binding =>
-							binding.path == rendererPath && binding.propertyName == "m_Enabled" && typeof(Renderer).IsAssignableFrom(binding.type)).ToArray();
-						bool expectedVisible = visibility.Length == 0 || AnimationUtility.GetEditorCurve(clip, visibility[0]).Evaluate(clip.length * 0.5f) >= 0.5f;
-						Require(renderer.enabled == expectedVisible && renderer.sharedMesh == mesh,
-							$"Air触手メッシュと素材の表示キーに一致すること: {clone.name}, {animation}, enabled={renderer.enabled}, expectedVisible={expectedVisible}, visibilityKeys={visibility.Length}");
-						Debug.Log($"AIR_TENTACLE_SAMPLE: {animation}, model={index}, visible={renderer.enabled}, authoredVisibility={visibility.Length > 0}");
-					}
-					definition.GetBinding(tentacle, true, out string ballPath, out AnimationClip ballClip);
-					Require(ballClip != null, "所持時の差し替えが設定されていること");
-					playback.Evaluate(playback.Render(0, state, catalog, definition.Duration * 0.5d, true, true));
-					Require(animator.GetCurrentAnimatorStateInfo(0).fullPathHash == Animator.StringToHash(ballPath), "途中で所持した場合は所持用ステートを優先すること");
 				}
 			}
 			finally
@@ -129,8 +130,14 @@ public static class PlayerAirAnimationVerification
 			controller.CancelSpecialMoveAnimation();
 			Require(states[channel].m_Animation == EPlayerAnimation.None, "Air動作もキャンセルできること");
 			typeof(PlayerAnimationController).GetField("m_BallCarrier", m_PrivateInstance).SetValue(controller, new HeldBallCarrier());
-			Require(controller.BeginSpecialMoveAim(true) && states[channel].m_Animation == EPlayerAnimation.SpecialMoveAim, "所持中は既存の構えを維持すること");
+			Require(controller.BeginSpecialMoveAim(true) && states[channel].m_Animation == EPlayerAnimation.SpecialMoveAirAim, "所持中も空中用の構えを選ぶこと");
+			states[channel].m_StartedAt = Time.timeAsDouble - catalog.Get(EPlayerAnimation.SpecialMoveAirAim).GetDuration(true) - 0.01d;
+			advance.Invoke(controller, null);
+			Require(states[channel].m_Animation == EPlayerAnimation.SpecialMoveAirStandby, "所持中も空中待機へ移行すること");
 			controller.PlaySpecialMoveAirJump();
+			Require(states[channel].m_Animation == EPlayerAnimation.SpecialMoveAirJump, "所持中も空中再発動を選ぶこと");
+			states[channel].m_StartedAt = Time.timeAsDouble - catalog.Get(EPlayerAnimation.SpecialMoveAirJump).GetDuration(true) - 0.01d;
+			advance.Invoke(controller, null);
 			Require(states[channel].m_Animation == EPlayerAnimation.SpecialMoveFall, "所持中の空中再発動は既存Fallへ戻ること");
 		}
 		finally

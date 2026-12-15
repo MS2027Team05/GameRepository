@@ -10,24 +10,15 @@ public sealed partial class PlayerAnimationController
 	public bool IsSpecialMoveAimComplete => IsSpecialMoveAiming &&
 		(Current(EPlayerAnimationChannel.SpecialMove) == EPlayerAnimation.SpecialMoveStandby ||
 			Current(EPlayerAnimationChannel.SpecialMove) == EPlayerAnimation.SpecialMoveAirStandby ||
-			State(EPlayerAnimationChannel.SpecialMove).Elapsed(AnimationTime) >= Duration(Current(EPlayerAnimationChannel.SpecialMove)));
+			State(EPlayerAnimationChannel.SpecialMove).IsComplete(Definition(Current(EPlayerAnimationChannel.SpecialMove)), AnimationTime, HasAnimationBall));
 	public bool BeginSpecialMoveAim(bool airborne = false)
 	{
 		if (IsRespawning || IsAcquisitionBusy || IsStunPlaying) return false;
-		bool useAirAnimation = airborne && (m_BallCarrier == null || !m_BallCarrier.HasBall);
 		return Request(EPlayerAnimationChannel.SpecialMove,
-			useAirAnimation ? EPlayerAnimation.SpecialMoveAirAim : EPlayerAnimation.SpecialMoveAim);
+			airborne ? EPlayerAnimation.SpecialMoveAirAim : EPlayerAnimation.SpecialMoveAim);
 	}
 	public void PlaySpecialMoveJump() => Request(EPlayerAnimationChannel.SpecialMove, EPlayerAnimation.SpecialMoveJump);
-	public void PlaySpecialMoveAirJump()
-	{
-		if (m_BallCarrier != null && m_BallCarrier.HasBall)
-		{
-			PlaySpecialMoveFall();
-			return;
-		}
-		Request(EPlayerAnimationChannel.SpecialMove, EPlayerAnimation.SpecialMoveAirJump);
-	}
+	public void PlaySpecialMoveAirJump() => Request(EPlayerAnimationChannel.SpecialMove, EPlayerAnimation.SpecialMoveAirJump);
 	public void PlaySpecialMoveFall() => Request(EPlayerAnimationChannel.SpecialMove, EPlayerAnimation.SpecialMoveFall);
 	public void PlaySpecialMoveLanding()
 	{

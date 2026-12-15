@@ -18,6 +18,8 @@ public sealed class TentacleMeshController : MonoBehaviour
 	private bool m_HasAppliedState;
 	private bool m_HasMeshForState;
 	private bool m_NormalizeBlendShapeWeights;
+	private AnimationCurve m_Visibility;
+	private float m_VisibilityClipLength;
 	private struct ParameterSnapshot
 	{
 		public AnimatorControllerParameter m_Parameter;
@@ -48,17 +50,23 @@ public sealed class TentacleMeshController : MonoBehaviour
 		if (m_Animator == null || m_Renderer == null || m_Settings == null ||
 			!m_Animator.isActiveAndEnabled || m_LayerStates == null) return;
 		int layer = m_CatchLayer >= 0 && m_Animator.GetLayerWeight(m_CatchLayer) > 0f ? m_CatchLayer : 0;
-		int stateHash = m_Animator.GetCurrentAnimatorStateInfo(layer).fullPathHash;
+		AnimatorStateInfo current = m_Animator.GetCurrentAnimatorStateInfo(layer);
+		int stateHash = current.fullPathHash;
 		if (m_HasAppliedState && m_LastStateHash == stateHash)
 		{
 			if (!m_HasMeshForState) m_Renderer.enabled = false;
-			else NormalizeBlendShapeWeights();
+			else
+			{
+				ApplyVisibility(current);
+				NormalizeBlendShapeWeights();
+			}
 			return;
 		}
 		m_LastStateHash = stateHash;
 		m_HasAppliedState = true;
 
-		m_HasMeshForState = m_Settings.TryGetMesh(stateHash, out Mesh mesh, out Bounds localBounds, out m_NormalizeBlendShapeWeights);
+		m_HasMeshForState = m_Settings.TryGetMesh(stateHash, out Mesh mesh, out Bounds localBounds, out m_NormalizeBlendShapeWeights,
+			out m_Visibility, out m_VisibilityClipLength);
 		if (!m_HasMeshForState)
 		{
 			m_Renderer.enabled = false;
@@ -90,7 +98,17 @@ public sealed class TentacleMeshController : MonoBehaviour
 			m_Animator.Update(0f);
 		}
 		m_Renderer.localBounds = localBounds;
+		ApplyVisibility(current);
 		NormalizeBlendShapeWeights();
+	}
+
+	private void ApplyVisibility(AnimatorStateInfo state)
+	{
+		if (m_Visibility == null || m_VisibilityClipLength <= 0f) return;
+		// FBXのRenderer表示キーを、メッシュの変形と同じ再生位置で反映します。
+		float phase = state.loop ? Mathf.Repeat(state.normalizedTime, 1f) : Mathf.Clamp01(state.normalizedTime);
+		bool visible = m_Visibility.Evaluate(phase * m_VisibilityClipLength) >= 0.5f;
+		if (m_Renderer.enabled != visible) m_Renderer.enabled = visible;
 	}
 
 	private void CaptureParameters(RuntimeAnimatorController controller)

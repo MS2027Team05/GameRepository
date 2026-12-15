@@ -7,7 +7,7 @@ using UnityEngine;
 using Object = UnityEngine.Object;
 
 /// <summary>
-/// 身体2モデルの方向ブレンドと、既存の所持用待機を実際のAnimatorで検証します。
+/// 身体2モデルで所持・非所持の方向ブレンドを実際のAnimatorで検証します。
 /// </summary>
 public static class PlayerAimBlendVerification
 {
@@ -32,7 +32,8 @@ public static class PlayerAimBlendVerification
 			for (int index = 0; index < animators.arraySize; index++)
 			{
 				Animator source = (Animator)animators.GetArrayElementAtIndex(index).objectReferenceValue;
-				ValidateAnimator(source, catalog);
+				ValidateAnimator(source, catalog, false);
+				if (catalog.GetAimBlendSettings(false, true) != null) ValidateAnimator(source, catalog, true);
 			}
 			ValidateInput(catalog);
 			Debug.Log("AIM_BLEND_VERIFICATION_PASSED: 身体2モデルの中央・4方向・4斜め・浅い入力・位相継続・所持用待機、入力の正規化と解除を確認しました。");
@@ -46,7 +47,7 @@ public static class PlayerAimBlendVerification
 		}
 	}
 
-	private static void ValidateAnimator(Animator source, PlayerAnimationCatalog catalog)
+	private static void ValidateAnimator(Animator source, PlayerAnimationCatalog catalog, bool hasBall)
 	{
 		GameObject clone = Object.Instantiate(source.gameObject);
 		try
@@ -57,7 +58,8 @@ public static class PlayerAimBlendVerification
 			animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 			animator.Rebind();
 			animator.Update(0f);
-			foreach (AnimationClip clip in new[] { catalog.AimBlendSettings.Forward, catalog.AimBlendSettings.Backward, catalog.AimBlendSettings.Left, catalog.AimBlendSettings.Right })
+			PlayerAimBlendSettings settings = catalog.GetAimBlendSettings(false, hasBall);
+			foreach (AnimationClip clip in new[] { settings.Forward, settings.Backward, settings.Left, settings.Right })
 			{
 				foreach (EditorCurveBinding binding in AnimationUtility.GetCurveBindings(clip))
 				{
@@ -70,31 +72,33 @@ public static class PlayerAimBlendVerification
 			Vector2[] inputs = { Vector2.zero, Vector2.up, Vector2.down, Vector2.left, Vector2.right,
 				new Vector2(1f, 1f).normalized, new Vector2(-1f, 1f).normalized,
 				new Vector2(1f, -1f).normalized, new Vector2(-1f, -1f).normalized };
-			AnimationClip center = catalog.Get(EPlayerAnimation.SpecialMoveStandby).BodyClip;
-			AnimationClip[] expected = { center, catalog.AimBlendSettings.Forward, catalog.AimBlendSettings.Backward,
-				catalog.AimBlendSettings.Left, catalog.AimBlendSettings.Right };
+			PlayerAnimationDefinition definition = catalog.Get(EPlayerAnimation.SpecialMoveStandby);
+			definition.GetBinding(false, hasBall, out _, out AnimationClip center);
+			AnimationClip[] expected = { center, settings.Forward, settings.Backward, settings.Left, settings.Right };
+			ValidateBackwardLoop(animator, playback, state, catalog, center.length, hasBall);
 			for (int index = 0; index < inputs.Length; index++)
 			{
 				playback.SetAimBlendInput(inputs[index]);
-				playback.Evaluate(playback.Render(0, state, catalog, 0.25d * center.length, false));
+				playback.Evaluate(playback.Render(0, state, catalog, 0.25d * center.length, false, hasBall));
 				AnimatorClipInfo[] clips = animator.GetCurrentAnimatorClipInfo(0);
 				if (index < 5)
 					Require(Weight(clips, expected[index]) > 0.99f, "中央または単方向が選ばれること: " + index);
 				else
 				{
-					AnimationClip vertical = inputs[index].y > 0f ? catalog.AimBlendSettings.Forward : catalog.AimBlendSettings.Backward;
-					AnimationClip horizontal = inputs[index].x > 0f ? catalog.AimBlendSettings.Right : catalog.AimBlendSettings.Left;
+					AnimationClip vertical = inputs[index].y > 0f ? settings.Forward : settings.Backward;
+					AnimationClip horizontal = inputs[index].x > 0f ? settings.Right : settings.Left;
 					Require(Mathf.Abs(Weight(clips, vertical) - 0.5f) < 0.01f && Mathf.Abs(Weight(clips, horizontal) - 0.5f) < 0.01f,
 						"斜め入力で隣接2方向が均等に混ざること: " + index);
 				}
 				Require(Mathf.Abs(animator.GetCurrentAnimatorStateInfo(0).normalizedTime - 0.25f) < 0.01f, "方向変更で位相がリセットされないこと");
 			}
 			playback.SetAimBlendInput(Vector2.up * 0.25f);
-			playback.Evaluate(playback.Render(0, state, catalog, center.length * 1.5d, false));
+			playback.Evaluate(playback.Render(0, state, catalog, center.length * 1.5d, false, hasBall));
 			Require(Weight(animator.GetCurrentAnimatorClipInfo(0), center) > 0f, "浅い入力には中央待機が混ざること");
 			Require(Mathf.Abs(animator.GetCurrentAnimatorStateInfo(0).normalizedTime - 0.5f) < 0.01f, "待機の共通時間軸でループすること");
-			playback.Evaluate(playback.Render(0, state, catalog, center.length * 1.5d, false, true));
-			Require(animator.GetCurrentAnimatorStateInfo(0).fullPathHash == Animator.StringToHash(catalog.Get(EPlayerAnimation.SpecialMoveStandby).BallBodyState), "所持中は既存の専用待機を使うこと");
+			playback.Evaluate(playback.Render(0, state, catalog, center.length * 1.5d, false, !hasBall));
+			definition.GetBinding(false, !hasBall, out string statePath, out _);
+			Require(animator.GetCurrentAnimatorStateInfo(0).fullPathHash == Animator.StringToHash(statePath), "所持状態に応じて待機が切り替わること");
 		}
 		finally
 		{
@@ -135,6 +139,30 @@ public static class PlayerAimBlendVerification
 			Object.DestroyImmediate(actor);
 			Object.DestroyImmediate(catalog);
 			Object.DestroyImmediate(settings);
+		}
+	}
+
+	private static void ValidateBackwardLoop(Animator animator, PlayerAnimationPlayback playback,
+		PlayerAnimationState state, PlayerAnimationCatalog catalog, float duration, bool hasBall)
+	{
+		Transform joints = animator.transform.Find("Rig:rig/Rig:jnt_org/Rig:Loot_jnt");
+		Require(joints != null, "後退時に補正するボーン階層が存在すること");
+		Transform spine = joints.Find("Rig:spine_C0_0_jnt");
+		Transform tentacle = joints.Find("Rig:Join_Tentacl_01");
+		Transform device = joints.Find("Rig:Join_Device_Body_01");
+		Require(spine != null && tentacle != null && device != null, "後退時の背骨と取り付け位置が存在すること");
+		Vector2[] inputs = { Vector2.down, new Vector2(-1f, -1f).normalized, new Vector2(1f, -1f).normalized };
+		foreach (Vector2 input in inputs)
+		{
+			playback.SetAimBlendInput(input);
+			playback.Evaluate(playback.Render(0, state, catalog, 0.999d * duration, true, hasBall));
+			Vector3 end = new Vector3(spine.localPosition.z, tentacle.localPosition.z, device.localPosition.z);
+			playback.Evaluate(playback.Render(0, state, catalog, 1.001d * duration, true, hasBall));
+			Vector3 start = new Vector3(spine.localPosition.z, tentacle.localPosition.z, device.localPosition.z);
+			Vector3 distance = start - end;
+			Require(Mathf.Abs(distance.x) < 0.02f && Mathf.Abs(distance.y) < 0.02f && Mathf.Abs(distance.z) < 0.02f,
+				$"後ろ・斜め後ろのループ境界で位置が跳ねないこと: {animator.name}, {input}, 前後の差={distance.ToString("F4")}");
+			Debug.Log($"AIM_BACKWARD_LOOP: {animator.name}, hasBall={hasBall}, input={input}, 前後の差={distance.ToString("F4")}");
 		}
 	}
 

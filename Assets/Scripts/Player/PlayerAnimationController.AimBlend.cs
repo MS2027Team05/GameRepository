@@ -22,11 +22,11 @@ public sealed partial class PlayerAnimationController
 
 	private void UpdateAimBlend()
 	{
-		PlayerAimBlendSettings settings = m_AnimationCatalog != null ? m_AnimationCatalog.AimBlendSettings : null;
-		PlayerAnimationState specialMove = State(EPlayerAnimationChannel.SpecialMove).Resolve(m_AnimationCatalog, AnimationTime);
+		bool hasBall = HasAnimationBall;
+		PlayerAimBlendSettings settings = m_AnimationCatalog != null ? m_AnimationCatalog.GetAimBlendSettings(false, hasBall) : null;
+		PlayerAnimationState specialMove = State(EPlayerAnimationChannel.SpecialMove).Resolve(m_AnimationCatalog, AnimationTime, hasBall);
 		bool active = settings != null && settings.IsConfigured && !IsRespawning && !IsStunPlaying &&
-			!IsAcquisitionBusy && specialMove.m_Animation == EPlayerAnimation.SpecialMoveStandby &&
-			(m_BallCarrier == null || !m_BallCarrier.HasBall);
+			!IsAcquisitionBusy && specialMove.m_Animation == EPlayerAnimation.SpecialMoveStandby;
 		Vector2 input = Vector2.zero;
 		if (active)
 		{

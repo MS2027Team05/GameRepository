@@ -19,13 +19,14 @@ public static class TentacleAimBlendBaker
 		public Vector3[][][] Poses { get; set; }
 	}
 
-	public static string SourcePath(int direction)
+	public static string SourcePath(int direction, bool hasBall = false)
 	{
 		string[] suffixes = { "", "Forward_", "Successor_", "Left_", "Right_" };
-		return $"Assets/Models/Tentacle/SpecilMove_Tentacl_{suffixes[direction]}Standby.fbx";
+		string possession = hasBall ? "Ball_" : "";
+		return $"Assets/Models/Tentacle/SpecilMove_{possession}Tentacl_{suffixes[direction]}Standby.fbx";
 	}
 
-	public static Result Bake()
+	public static Result Bake(bool hasBall = false)
 	{
 		Mesh[] sources = new Mesh[5];
 		AnimationClip[] clips = new AnimationClip[5];
@@ -34,7 +35,7 @@ public static class TentacleAimBlendBaker
 		int total = 0;
 		for (int direction = 0; direction < sources.Length; direction++)
 		{
-			Object[] assets = AssetDatabase.LoadAllAssetsAtPath(SourcePath(direction));
+			Object[] assets = AssetDatabase.LoadAllAssetsAtPath(SourcePath(direction, hasBall));
 			sources[direction] = assets.OfType<Mesh>().Single();
 			clips[direction] = assets.OfType<AnimationClip>().Single(clip => !clip.name.StartsWith("__preview__", StringComparison.Ordinal));
 			maps[direction] = direction == 0 ? Enumerable.Range(0, sources[0].vertexCount).ToArray() : TentacleVertexMapBuilder.Build(sources[0], sources[direction]);
@@ -42,14 +43,15 @@ public static class TentacleAimBlendBaker
 			total += counts[direction];
 		}
 		Result result = new Result { Mesh = Object.Instantiate(sources[0]), Clips = new AnimationClip[5], Poses = new Vector3[5][][] };
-		result.Mesh.name = "TentacleAimBlendMesh";
+		string assetPrefix = hasBall ? "TentacleBallAimBlend" : "TentacleAimBlend";
+		result.Mesh.name = assetPrefix + "Mesh";
 		result.Mesh.ClearBlendShapes();
 		try
 		{
 			Vector3[] basePositions = result.Mesh.vertices;
 			Vector3[] baseNormals = result.Mesh.normals;
 			Vector4[] baseTangents = result.Mesh.tangents;
-			GameObject template = AssetDatabase.LoadAssetAtPath<GameObject>(SourcePath(0));
+			GameObject template = AssetDatabase.LoadAssetAtPath<GameObject>(SourcePath(0, hasBall));
 			SkinnedMeshRenderer templateRenderer = template.GetComponentsInChildren<SkinnedMeshRenderer>(true).Single(item => item.sharedMesh == sources[0]);
 			Matrix4x4 targetSpace = (template.transform.worldToLocalMatrix * templateRenderer.transform.localToWorldMatrix).inverse;
 			Bounds bounds = default;
@@ -57,7 +59,7 @@ public static class TentacleAimBlendBaker
 			int offset = 0;
 			for (int direction = 0; direction < sources.Length; direction++)
 			{
-				GameObject model = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(SourcePath(direction)));
+				GameObject model = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(SourcePath(direction, hasBall)));
 				model.hideFlags = HideFlags.HideAndDontSave;
 				Mesh baked = new Mesh();
 				try
@@ -100,7 +102,7 @@ public static class TentacleAimBlendBaker
 			offset = 0;
 			for (int direction = 0; direction < sources.Length; direction++)
 			{
-				result.Clips[direction] = CreateClip(direction, clips[direction], shapeNames, offset, counts[direction]);
+				result.Clips[direction] = CreateClip($"{assetPrefix}_{direction}", clips[direction], shapeNames, offset, counts[direction]);
 				offset += counts[direction];
 			}
 			bounds.Expand(0.02f);
@@ -115,9 +117,9 @@ public static class TentacleAimBlendBaker
 		}
 	}
 
-	private static AnimationClip CreateClip(int direction, AnimationClip source, string[] names, int offset, int count)
+	private static AnimationClip CreateClip(string name, AnimationClip source, string[] names, int offset, int count)
 	{
-		AnimationClip clip = new AnimationClip { name = $"TentacleAimBlend_{direction}", frameRate = source.frameRate, wrapMode = WrapMode.Loop };
+		AnimationClip clip = new AnimationClip { name = name, frameRate = source.frameRate, wrapMode = WrapMode.Loop };
 		string path = "Rig:Character_Model/Rig:Tentacl";
 		for (int index = 0; index < names.Length; index++)
 		{

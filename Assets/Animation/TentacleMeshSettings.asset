@@ -19,93 +19,749 @@ MonoBehaviour:
       m_Center: {x: 0.2588619, y: 1.1703471, z: -0.5490248}
       m_Extent: {x: 0.19871213, y: 0.41620648, z: 1.2047808}
     m_NormalizeBlendShapeWeights: 1
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Base Layer.SpecialMoveJump
     m_Mesh: {fileID: -6893521411519031687, guid: bf90709fea8dee1409b9d5e55706b69b, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.77960855, y: 1.4389787, z: -0.060850322}
       m_Extent: {x: 0.87923867, y: 0.7009196, z: 0.6697943}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Base Layer.SpecialMoveAim
     m_Mesh: {fileID: -6893521411519031687, guid: 1c40aa7746638a4459a00d047a3e4cbf, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.77960855, y: 1.4389787, z: -0.060850322}
       m_Extent: {x: 0.87923867, y: 0.7009196, z: 0.6697943}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Catch Layer.Ultra_Get_Set
     m_Mesh: {fileID: -6893521411519031687, guid: 30decc82679f8f04fac46b65a22873a2, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
       m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Catch Layer.Ultra_Get_Charge
     m_Mesh: {fileID: -6893521411519031687, guid: 664b63e17c838534dad3ed5334612772, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
       m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Catch Layer.Ultra_Get_Lock
     m_Mesh: {fileID: -6893521411519031687, guid: c04871ccb8ec5ae4baee4245127da058, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
       m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Catch Layer.Ultra_Get_Shot
     m_Mesh: {fileID: -6893521411519031687, guid: ed7aed6a06098a142b9f1b81a8a58e2a, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
       m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Catch Layer.Ultra_Get_Running
     m_Mesh: {fileID: -6893521411519031687, guid: 8fd3cdabe5f91744c98bb979ad73e42f, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
       m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Catch Layer.Ultra_Get_Contain
     m_Mesh: {fileID: -6893521411519031687, guid: 79c4df5a9765e0b4ca6e3f44984fd6a2, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
       m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Catch Layer.Ultra_Get_Aim
     m_Mesh: {fileID: -6893521411519031687, guid: 3f4b54125fe6fcc40b9a028f94f302a8, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
       m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Base Layer.SpecialMoveBallAim
     m_Mesh: {fileID: -6893521411519031687, guid: 00057f88162f67c4797afd2055ef89ab, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.79946846, y: 1.4247168, z: -0.13244402}
       m_Extent: {x: 0.85937876, y: 0.6861888, z: 0.7398629}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Base Layer.SpecialMoveBallStandby
-    m_Mesh: {fileID: -6893521411519031687, guid: e79a27e2b3192164db82651e20759c88, type: 3}
+    m_Mesh: {fileID: 3891933699651791057, guid: 509e769d485a1364ca26ccdcd12cfb18, type: 2}
     m_LocalBounds:
-      m_Center: {x: 0.79946846, y: 1.4247168, z: -0.13244402}
-      m_Extent: {x: 0.85937876, y: 0.6861888, z: 0.7398629}
+      m_Center: {x: 0.330958, y: 1.2181408, z: 0.08277005}
+      m_Extent: {x: 0.14526545, y: 0.4503641, z: 0.56477225}
     m_NormalizeBlendShapeWeights: 1
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Base Layer.SpecialMoveBallJump
     m_Mesh: {fileID: -6893521411519031687, guid: d10a67823c9cdb845b304f101dd1dab6, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.79946846, y: 1.4247168, z: -0.13244402}
       m_Extent: {x: 0.85937876, y: 0.6861888, z: 0.7398629}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0
   - m_StatePath: Base Layer.SpecialMoveAirAim
     m_Mesh: {fileID: -6893521411519031687, guid: 7c90966117e36ae429345820617523af, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.7768282, y: 1.5646816, z: -0.0640825}
       m_Extent: {x: 0.882019, y: 0.5687977, z: 0.67102504}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 59.999996
+        outSlope: 59.999996
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.016666668
+        value: 1
+        inSlope: 59.999996
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.31666666
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0.31666666
   - m_StatePath: Base Layer.SpecialMoveAirStandby
     m_Mesh: {fileID: -6893521411519031687, guid: f1fb02310cd78df40a784bc7d94d1f0a, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.7768282, y: 1.5646816, z: -0.0640825}
       m_Extent: {x: 0.882019, y: 0.5687977, z: 0.67102504}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.51666665
+        value: 1
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.98333335
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0.98333335
   - m_StatePath: Base Layer.SpecialMoveAirJump
     m_Mesh: {fileID: -6893521411519031687, guid: c21ffd25017af82498458c2b53d1ed1b, type: 3}
     m_LocalBounds:
       m_Center: {x: 0.7768282, y: 1.5646816, z: -0.0640825}
       m_Extent: {x: 0.882019, y: 0.5687977, z: 0.67102504}
     m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.33333337
+        value: 1
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.5833334
+        value: 1
+        inSlope: -0
+        outSlope: -60.000057
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.6
+        value: 0
+        inSlope: -60.000057
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1.4166669
+        value: 0
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1.6666669
+        value: 0
+        inSlope: -0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 1.6666669
+  - m_StatePath: Catch Layer.Ultra_Get_Air_Set
+    m_Mesh: {fileID: -6893521411519031687, guid: 8788e642c2fa963459717b396f9f37dd, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.81519485, y: 1.3499345, z: 0.17693207}
+      m_Extent: {x: 0.84365237, y: 0.500381, z: 0.55737376}
+    m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 59.999996
+        outSlope: 59.999996
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.016666668
+        value: 1
+        inSlope: 59.999996
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.8333334
+        value: 1
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1.4833333
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 1.4833335
+  - m_StatePath: Catch Layer.Ultra_Get_Air_Charge
+    m_Mesh: {fileID: -6893521411519031687, guid: 9364be9940d5ef14592da4b815a55571, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.81519485, y: 1.3499345, z: 0.17693207}
+      m_Extent: {x: 0.84365237, y: 0.500381, z: 0.55737376}
+    m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.16666675
+        value: 1
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.98333335
+        value: 1
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0.98333335
+  - m_StatePath: Catch Layer.Ultra_Get_Air_Lock
+    m_Mesh: {fileID: -6893521411519031687, guid: 4314158e39a88014bbef92bb3728d0cb, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.81519485, y: 1.3499345, z: 0.17693207}
+      m_Extent: {x: 0.84365237, y: 0.500381, z: 0.55737376}
+    m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.16666675
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0.16666675
+  - m_StatePath: Catch Layer.Ultra_Get_Air_Aim
+    m_Mesh: {fileID: -6893521411519031687, guid: 9a965effdadbf4f4c815220ae261c4db, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.81519485, y: 1.3499345, z: 0.17693207}
+      m_Extent: {x: 0.84365237, y: 0.500381, z: 0.55737376}
+    m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.63333344
+        value: 1
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.98333335
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0.98333335
+  - m_StatePath: Catch Layer.Ultra_Get_Air_Shot
+    m_Mesh: {fileID: -6893521411519031687, guid: 73f59a06fcb254f49a6a00cb65943315, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.81519485, y: 1.3499345, z: 0.17693207}
+      m_Extent: {x: 0.84365237, y: 0.500381, z: 0.55737376}
+    m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.16666651
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0.16666675
+  - m_StatePath: Catch Layer.Ultra_Get_Air_Running
+    m_Mesh: {fileID: -6893521411519031687, guid: c2439d29a61c94e4b8b69386dea7151d, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.81519485, y: 1.3499345, z: 0.17693207}
+      m_Extent: {x: 0.84365237, y: 0.500381, z: 0.55737376}
+    m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.28333354
+        value: 1
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.98333335
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0.9833338
+  - m_StatePath: Catch Layer.Ultra_Get_Air_Contain
+    m_Mesh: {fileID: -6893521411519031687, guid: 2b3a35b24e96e6b4d9df25e8962847df, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.81519485, y: 1.3499345, z: 0.17693207}
+      m_Extent: {x: 0.84365237, y: 0.500381, z: 0.55737376}
+    m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.099999905
+        value: 1
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.25
+        value: 1
+        inSlope: -0
+        outSlope: -59.9992
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.2666669
+        value: 0
+        inSlope: -59.9992
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.33333302
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0.3333335
+  - m_StatePath: Base Layer.SpecialMoveBallAirAim
+    m_Mesh: {fileID: -6893521411519031687, guid: 66b75ea8c93147d4abe6fa55ceeafdeb, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.81519485, y: 1.5519774, z: -0.13750452}
+      m_Extent: {x: 0.84365237, y: 0.55609345, z: 0.74283755}
+    m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 59.999996
+        outSlope: 59.999996
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.016666668
+        value: 1
+        inSlope: 59.999996
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.31666666
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0.31666666
+  - m_StatePath: Base Layer.SpecialMoveBallAirStandby
+    m_Mesh: {fileID: -6893521411519031687, guid: 88e4f57d4098ba74caaf0c44cf1467d9, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.81519485, y: 1.5519774, z: -0.13750452}
+      m_Extent: {x: 0.84365237, y: 0.55609345, z: 0.74283755}
+    m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.51666665
+        value: 1
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.98333335
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 0.98333335
+  - m_StatePath: Base Layer.SpecialMoveBallAirJump
+    m_Mesh: {fileID: -6893521411519031687, guid: 88a9062f9acb7564f88f692c094aec02, type: 3}
+    m_LocalBounds:
+      m_Center: {x: 0.81519485, y: 1.5519774, z: -0.13750452}
+      m_Extent: {x: 0.84365237, y: 0.55609345, z: 0.74283755}
+    m_NormalizeBlendShapeWeights: 0
+    m_Visibility:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.33333337
+        value: 1
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.5833334
+        value: 1
+        inSlope: -0
+        outSlope: -60.000057
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.6
+        value: 0
+        inSlope: -60.000057
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1.4166669
+        value: 0
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1.6666669
+        value: 0
+        inSlope: -0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_VisibilityClipLength: 1.6666669

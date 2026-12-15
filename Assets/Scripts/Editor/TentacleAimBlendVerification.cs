@@ -13,7 +13,7 @@ public static class TentacleAimBlendVerification
 {
 	private const BindingFlags m_PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
 
-	public static void Verify(TentacleAimBlendBaker.Result result)
+	public static void Verify(TentacleAimBlendBaker.Result result, bool hasBall = false)
 	{
 		PlayerAnimationCatalog catalog = AssetDatabase.LoadAssetAtPath<PlayerAnimationCatalog>("Assets/Animation/PlayerAnimationCatalog.asset");
 		GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player.prefab");
@@ -26,7 +26,7 @@ public static class TentacleAimBlendVerification
 		for (int model = 0; model < animators.arraySize; model++)
 		{
 			Animator source = (Animator)animators.GetArrayElementAtIndex(model).objectReferenceValue;
-			sourceError = Mathf.Max(sourceError, TentacleAimBlendSourceVerification.Verify(source, result, catalog));
+			sourceError = Mathf.Max(sourceError, TentacleAimBlendSourceVerification.Verify(source, result, catalog, hasBall));
 			GameObject clone = Object.Instantiate(source.gameObject);
 			Mesh baked = new Mesh();
 			try
@@ -42,11 +42,12 @@ public static class TentacleAimBlendVerification
 				SkinnedMeshRenderer renderer = (SkinnedMeshRenderer)typeof(TentacleMeshController).GetField("m_Renderer", m_PrivateInstance).GetValue(controller);
 				PlayerAnimationPlayback playback = new PlayerAnimationPlayback(animator, true);
 				PlayerAnimationState state = new PlayerAnimationState { m_Animation = EPlayerAnimation.SpecialMoveStandby, m_Version = 1 };
+				float duration = catalog.Get(state.m_Animation).GetDuration(hasBall);
 				foreach (Vector2 input in inputs)
 					foreach (float phase in new[] { 0f, 0.25f, 0.5f, 0.75f, 0.9999f })
 					{
 						playback.SetAimBlendInput(input);
-						playback.Evaluate(playback.Render(0, state, catalog, phase * catalog.GetDuration(state.m_Animation), true));
+						playback.Evaluate(playback.Render(0, state, catalog, phase * duration, true, hasBall));
 						controller.RefreshMesh();
 						Require(renderer.sharedMesh == result.Mesh && renderer.enabled, "共通メッシュを表示すること");
 						Require(Mathf.Abs(animator.GetFloat(PlayerAimBlendSettings.HorizontalHash) - input.x) < 0.0001f &&
@@ -76,19 +77,20 @@ public static class TentacleAimBlendVerification
 					}
 				// 他の動作との往復でもメッシュ・パラメーター・姿勢が復元されることを確認します。
 				PlayerAnimationState air = new PlayerAnimationState { m_Animation = EPlayerAnimation.SpecialMoveAirAim, m_Version = 1 };
-				playback.Evaluate(playback.Render(0, air, catalog, 0d, true)); controller.RefreshMesh();
+				playback.Evaluate(playback.Render(0, air, catalog, 0d, true, hasBall)); controller.RefreshMesh();
 				Require(renderer.sharedMesh != result.Mesh, "Air素材のメッシュへ戻ること");
-				playback.Evaluate(playback.Render(0, state, catalog, 0d, true, true)); controller.RefreshMesh();
-				Require(renderer.sharedMesh != result.Mesh, "所持用のメッシュへ戻ること");
+				playback.Evaluate(playback.Render(0, state, catalog, 0d, true, !hasBall)); controller.RefreshMesh();
+				Require(renderer.sharedMesh != result.Mesh, "ボールの所持状態に応じてメッシュが切り替わること");
 				playback.SetAimBlendInput(Vector2.right);
-				playback.Evaluate(playback.Render(0, state, catalog, 0d, true)); controller.RefreshMesh();
+				playback.Evaluate(playback.Render(0, state, catalog, 0d, true, hasBall)); controller.RefreshMesh();
 				Require(renderer.sharedMesh == result.Mesh && Mathf.Abs(animator.GetFloat(PlayerAimBlendSettings.HorizontalHash) - 1f) < 0.0001f, "通常待機へ戻っても入力を保持すること");
-				if (model == 0) TentacleAimBlendPreview.Write(result, catalog, playback, controller, renderer, baked);
+				if (model == 0 && !hasBall) TentacleAimBlendPreview.Write(result, catalog, playback, controller, renderer, baked);
 			}
 			finally { Object.DestroyImmediate(clone); Object.DestroyImmediate(baked); }
 		}
 		Directory.CreateDirectory("Logs");
-		File.WriteAllText("Logs/TentacleAimBlendVerification.txt", $"PASSED\nModels={animators.arraySize}\nInputs={inputs.Length}\nPhases=5\nMaxVertexError={maxError:R}\nOriginalClipVertexError={sourceError:R}\nShapes={result.Mesh.blendShapeCount}\n");
+		string log = hasBall ? "TentacleBallAimBlendVerification" : "TentacleAimBlendVerification";
+		File.WriteAllText($"Logs/{log}.txt", $"PASSED\nModels={animators.arraySize}\nInputs={inputs.Length}\nPhases=5\nMaxVertexError={maxError:R}\nOriginalClipVertexError={sourceError:R}\nShapes={result.Mesh.blendShapeCount}\n");
 	}
 
 	private static Vector3 Sample(Vector3[][] poses, float phase, int vertex)

@@ -15,16 +15,24 @@ public sealed class TentacleMeshSettings : ScriptableObject
 		[SerializeField] private Bounds m_LocalBounds;
 		[Tooltip("連続する形状を補間する際、BlendShapeの合計を100%に保ちます。")]
 		[SerializeField] private bool m_NormalizeBlendShapeWeights;
+		[SerializeField] private AnimationCurve m_Visibility;
+		[SerializeField] private float m_VisibilityClipLength;
 
 		public int StateHash => Animator.StringToHash(m_StatePath);
 		public Mesh Mesh => m_Mesh;
 		public Bounds LocalBounds => m_LocalBounds;
 		public bool NormalizeBlendShapeWeights => m_NormalizeBlendShapeWeights;
+		public AnimationCurve Visibility => m_Visibility;
+		public float VisibilityClipLength => m_VisibilityClipLength;
 	}
 
 	[SerializeField] private MeshEntry[] m_Entries;
 
 	public bool TryGetMesh(int stateHash, out Mesh mesh, out Bounds localBounds, out bool normalizeBlendShapeWeights)
+		=> TryGetMesh(stateHash, out mesh, out localBounds, out normalizeBlendShapeWeights, out _, out _);
+
+	public bool TryGetMesh(int stateHash, out Mesh mesh, out Bounds localBounds, out bool normalizeBlendShapeWeights,
+		out AnimationCurve visibility, out float visibilityClipLength)
 	{
 		if (m_Entries != null)
 		{
@@ -34,12 +42,16 @@ public sealed class TentacleMeshSettings : ScriptableObject
 				mesh = entry.Mesh;
 				localBounds = entry.LocalBounds;
 				normalizeBlendShapeWeights = entry.NormalizeBlendShapeWeights;
+				visibility = entry.Visibility;
+				visibilityClipLength = entry.VisibilityClipLength;
 				return true;
 			}
 		}
 		mesh = null;
 		localBounds = default;
 		normalizeBlendShapeWeights = false;
+		visibility = null;
+		visibilityClipLength = 0f;
 		return false;
 	}
 }

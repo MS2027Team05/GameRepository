@@ -53,22 +53,25 @@ public static class PlayerAnimationCatalogSynchronizer
 			foreach (PlayerAnimationDefinition definition in catalog.Animations)
 			{
 				if (definition == null) continue;
-				PlayerAimBlendSettings blendSettings = tentacle ? catalog.TentacleAimBlendSettings : catalog.AimBlendSettings;
-				AnimationClip center = tentacle ? definition.TentacleClip : definition.BodyClip;
-				if (definition.Animation == EPlayerAnimation.SpecialMoveStandby &&
-					path == (tentacle ? definition.TentacleState : definition.BodyState) && center != null &&
-					blendSettings != null && blendSettings.IsConfigured)
-				{
-					changed |= PlayerAimBlendTreeSynchronizer.Synchronize(controller, child.state,
-						center, blendSettings);
-					break;
-				}
+				bool ball = false;
 				AnimationClip clip;
 				if (path == (tentacle ? definition.TentacleState : definition.BodyState))
 					clip = tentacle ? definition.TentacleClip : definition.BodyClip;
 				else if (path == (tentacle ? definition.BallTentacleState : definition.BallBodyState))
+				{
+					ball = true;
 					clip = tentacle ? definition.BallTentacleClip : definition.BallBodyClip;
+				}
 				else continue;
+				if (definition.Animation == EPlayerAnimation.SpecialMoveStandby && clip != null)
+				{
+					PlayerAimBlendSettings blendSettings = catalog.GetAimBlendSettings(tentacle, ball);
+					if (blendSettings != null && blendSettings.IsConfigured)
+					{
+						changed |= PlayerAimBlendTreeSynchronizer.Synchronize(controller, child.state, clip, blendSettings);
+						break;
+					}
+				}
 				if (child.state.motion != clip) { child.state.motion = clip; changed = true; }
 				break;
 			}

@@ -3,16 +3,8 @@
 /// </summary>
 public sealed partial class PlayerAnimationController
 {
-	public EBallAcquisitionPhase AcquisitionPhase
-	{
-		get
-		{
-			EPlayerAnimation animation = Current(EPlayerAnimationChannel.Acquisition);
-			if (animation == EPlayerAnimation.UltraAim) return EBallAcquisitionPhase.Aim;
-			return animation >= EPlayerAnimation.LiftUp && animation <= EPlayerAnimation.UltraContain
-				? (EBallAcquisitionPhase)((int)animation - (int)EPlayerAnimation.LiftUp + 1) : EBallAcquisitionPhase.None;
-		}
-	}
+	public EBallAcquisitionPhase AcquisitionPhase => PlayerAnimationCatalog.GetAcquisitionPhase(Current(EPlayerAnimationChannel.Acquisition));
+	public bool IsAirAcquisition => PlayerAnimationCatalog.IsAirAcquisition(Current(EPlayerAnimationChannel.Acquisition));
 	public bool IsAcquisitionActive => AcquisitionPhase != EBallAcquisitionPhase.None;
 	public bool IsAcquisitionAiming => AcquisitionPhase == EBallAcquisitionPhase.Set || AcquisitionPhase == EBallAcquisitionPhase.Charge ||
 		AcquisitionPhase == EBallAcquisitionPhase.Lock || AcquisitionPhase == EBallAcquisitionPhase.Aim;
@@ -21,14 +13,16 @@ public sealed partial class PlayerAnimationController
 	public bool BeginUltraSet()
 	{
 		m_UltraChargeFull = false;
-		return PlayAcquisitionStage(EBallAcquisitionPhase.Set, AnimationTime);
+		bool airborne = m_PlayerController != null && m_PlayerController.IsFalling &&
+			m_AcquisitionSettings != null && m_AcquisitionSettings.SupportsAirUltra;
+		return PlayAcquisitionStage(EBallAcquisitionPhase.Set, AnimationTime, airborne);
 	}
-	public bool BeginUltraShot() => PlayAcquisitionStage(EBallAcquisitionPhase.Shot, AnimationTime);
+	public bool BeginUltraShot() => PlayAcquisitionStage(EBallAcquisitionPhase.Shot, AnimationTime, IsAirAcquisition);
 	public void SetUltraChargeFull(bool full)
 	{
 		m_UltraChargeFull = full;
 		if (full && AcquisitionPhase == EBallAcquisitionPhase.Charge)
-			PlayAcquisitionStage(EBallAcquisitionPhase.Lock, AnimationTime);
+			PlayAcquisitionStage(EBallAcquisitionPhase.Lock, AnimationTime, IsAirAcquisition);
 	}
 	public void CancelAcquisitionCharge()
 	{
@@ -39,12 +33,12 @@ public sealed partial class PlayerAnimationController
 		if (AcquisitionPhase == EBallAcquisitionPhase.Shot) CancelAcquisitionAnimation();
 	}
 	public void CancelAcquisitionAnimation() => Request(EPlayerAnimationChannel.Acquisition, EPlayerAnimation.None);
-	public bool PlayAcquisitionStage(EBallAcquisitionPhase phase, double startedAt)
+	public bool PlayAcquisitionStage(EBallAcquisitionPhase phase, double startedAt, bool airborne = false)
 	{
 		if (phase != EBallAcquisitionPhase.None && (IsRespawning || IsStunPlaying ||
 			m_AcquisitionSettings == null || !m_AcquisitionSettings.IsConfigured ||
 			m_PlayerController != null && (!m_PlayerController.CanPerformActions || m_PlayerController.IsStunned))) return false;
-		return Request(EPlayerAnimationChannel.Acquisition, PlayerAnimationCatalog.GetAcquisitionAnimation(phase), startedAt);
+		return Request(EPlayerAnimationChannel.Acquisition, PlayerAnimationCatalog.GetAcquisitionAnimation(phase, airborne), startedAt);
 	}
 	public void SampleAcquisitionPose(EBallAcquisitionPhase phase, double startedAt)
 	{
@@ -57,13 +51,13 @@ public sealed partial class PlayerAnimationController
 		};
 		SampleChannel(EPlayerAnimationChannel.Acquisition, state, AnimationTime);
 	}
-	public void SampleServerPullPose(EBallAcquisitionPhase phase, double startedAt)
+	public void SampleServerPullPose(EBallAcquisitionPhase phase, double startedAt, bool airborne)
 	{
 		if (IsRespawning) return;
 		m_ServerPullPoseFrame = UnityEngine.Time.frameCount;
 		m_ServerPullPose = new PlayerAnimationState
 		{
-			m_Animation = PlayerAnimationCatalog.GetAcquisitionAnimation(phase),
+			m_Animation = PlayerAnimationCatalog.GetAcquisitionAnimation(phase, airborne),
 			m_StartedAt = startedAt,
 			m_Version = State(EPlayerAnimationChannel.Acquisition).m_Version
 		};

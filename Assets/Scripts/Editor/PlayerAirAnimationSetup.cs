@@ -28,7 +28,7 @@ public static class PlayerAirAnimationSetup
 		}
 	}
 
-	private static void Configure()
+	internal static void Configure()
 	{
 		PlayerAnimationCatalog catalog = AssetDatabase.LoadAssetAtPath<PlayerAnimationCatalog>("Assets/Animation/PlayerAnimationCatalog.asset");
 		TentacleMeshSettings meshSettings = AssetDatabase.LoadAssetAtPath<TentacleMeshSettings>("Assets/Animation/TentacleMeshSettings.asset");
@@ -42,8 +42,10 @@ public static class PlayerAirAnimationSetup
 		EPlayerAnimation[] originals = { EPlayerAnimation.SpecialMoveAim, EPlayerAnimation.SpecialMoveStandby, EPlayerAnimation.SpecialMoveJump };
 		AnimationClip[] bodyClips = new AnimationClip[suffixes.Length];
 		AnimationClip[] tentacleClips = new AnimationClip[suffixes.Length];
-		Mesh[] meshes = new Mesh[suffixes.Length];
-		Bounds[] bounds = new Bounds[suffixes.Length];
+		AnimationClip[] ballBodyClips = new AnimationClip[suffixes.Length];
+		AnimationClip[] ballTentacleClips = new AnimationClip[suffixes.Length];
+		(Mesh Mesh, Bounds Bounds)[] meshes = new (Mesh, Bounds)[suffixes.Length];
+		(Mesh Mesh, Bounds Bounds)[] ballMeshes = new (Mesh, Bounds)[suffixes.Length];
 		// 素材参照がすべて有効であることを確認してから、既存アセットの登録を変更します。
 		for (int index = 0; index < suffixes.Length; index++)
 		{
@@ -51,42 +53,38 @@ public static class PlayerAirAnimationSetup
 			string tentaclePath = $"Assets/Models/Tentacle/SpecilMove_Tentacl_Air_{suffixes[index]}.fbx";
 			bodyClips[index] = LoadClip(bodyPath);
 			tentacleClips[index] = LoadClip(tentaclePath);
-			meshes[index] = AssetDatabase.LoadAllAssetsAtPath(tentaclePath).OfType<Mesh>().Single();
-			GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(tentaclePath);
-			SkinnedMeshRenderer renderer = model.GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(item => item.sharedMesh == meshes[index]);
-			bounds[index] = renderer != null ? renderer.localBounds : meshes[index].bounds;
+			meshes[index] = LoadMesh(tentaclePath);
+			string ballTentaclePath = $"Assets/Models/Tentacle/SpecilMove_Ball_Tentacl_Air_{suffixes[index]}.fbx";
+			ballBodyClips[index] = LoadClip($"Assets/Models/Player/SpecilMove_Ball_Air_{suffixes[index]}.fbx");
+			ballTentacleClips[index] = LoadClip(ballTentaclePath);
+			ballMeshes[index] = LoadMesh(ballTentaclePath);
 			if (catalog.Get(originals[index]) == null) throw new InvalidOperationException("差し替え元の通常動作が未登録です。");
 		}
 
 		SerializedObject serializedCatalog = new SerializedObject(catalog);
-		SerializedProperty definitions = serializedCatalog.FindProperty("m_Animations");
 		SerializedObject serializedMeshes = new SerializedObject(meshSettings);
-		SerializedProperty entries = serializedMeshes.FindProperty("m_Entries");
 		for (int index = 0; index < animations.Length; index++)
 		{
 			string stateName = animations[index].ToString();
-			string statePath = "Base Layer." + stateName;
-			EnsureState(bodyController, stateName);
-			EnsureState(tentacleController, stateName);
-			SerializedProperty definition = FindOrAppend(definitions, "m_Animation", (int)animations[index], null);
-			definition.FindPropertyRelative("m_Animation").intValue = (int)animations[index];
+			string ballStateName = "SpecialMoveBallAir" + suffixes[index];
+			string statePath = EnsureState(bodyController, "Base Layer", stateName);
+			string ballStatePath = EnsureState(bodyController, "Base Layer", ballStateName);
+			EnsureState(tentacleController, "Base Layer", stateName);
+			EnsureState(tentacleController, "Base Layer", ballStateName);
+			SerializedProperty definition = FindDefinition(serializedCatalog, animations[index]);
 			SetBinding(definition, "m_Body", statePath, bodyClips[index]);
 			SetBinding(definition, "m_Tentacle", statePath, tentacleClips[index]);
-			// 途中で取得した場合も、所持専用モーションの参照を優先します。
 			PlayerAnimationDefinition original = catalog.Get(originals[index]);
-			SetBinding(definition, "m_BallBody", original.BallBodyState, original.BallBodyClip);
-			SetBinding(definition, "m_BallTentacle", original.BallTentacleState, original.BallTentacleClip);
+			SetBinding(definition, "m_BallBody", ballStatePath, ballBodyClips[index]);
+			SetBinding(definition, "m_BallTentacle", ballStatePath, ballTentacleClips[index]);
 			definition.FindPropertyRelative("m_Loop").boolValue = animations[index] == EPlayerAnimation.SpecialMoveAirStandby;
 			definition.FindPropertyRelative("m_BlendDuration").floatValue = original.BlendDuration;
 			definition.FindPropertyRelative("m_Completion").intValue = (int)(index == 1 ? EPlayerAnimationCompletion.Hold : EPlayerAnimationCompletion.Next);
 			definition.FindPropertyRelative("m_NextAnimation").intValue = (int)(index == 0 ? EPlayerAnimation.SpecialMoveAirStandby : index == 2 ? EPlayerAnimation.SpecialMoveFall : EPlayerAnimation.None);
 			definition.FindPropertyRelative("m_NotifyFrame").intValue = original.NotifyFrame;
 
-			SerializedProperty entry = FindOrAppend(entries, "m_StatePath", 0, statePath);
-			entry.FindPropertyRelative("m_StatePath").stringValue = statePath;
-			entry.FindPropertyRelative("m_Mesh").objectReferenceValue = meshes[index];
-			entry.FindPropertyRelative("m_LocalBounds").boundsValue = bounds[index];
-			entry.FindPropertyRelative("m_NormalizeBlendShapeWeights").boolValue = false;
+			SetMesh(serializedMeshes, statePath, meshes[index].Mesh, meshes[index].Bounds, visibilityClip: tentacleClips[index]);
+			SetMesh(serializedMeshes, ballStatePath, ballMeshes[index].Mesh, ballMeshes[index].Bounds, visibilityClip: ballTentacleClips[index]);
 		}
 		serializedCatalog.ApplyModifiedPropertiesWithoutUndo();
 		serializedMeshes.ApplyModifiedPropertiesWithoutUndo();
@@ -95,12 +93,50 @@ public static class PlayerAirAnimationSetup
 		PlayerAnimationCatalogSynchronizer.Synchronize(catalog);
 	}
 
-	private static AnimationClip LoadClip(string path)
+	internal static AnimationClip LoadClip(string path)
 	{
 		return AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().Single(clip => !clip.name.StartsWith("__preview__", StringComparison.Ordinal));
 	}
 
-	private static void SetBinding(SerializedProperty definition, string prefix, string state, AnimationClip clip)
+	internal static (Mesh Mesh, Bounds Bounds) LoadMesh(string path)
+	{
+		Mesh mesh = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Mesh>().Single();
+		GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+		SkinnedMeshRenderer renderer = model.GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(item => item.sharedMesh == mesh);
+		return (mesh, renderer != null ? renderer.localBounds : mesh.bounds);
+	}
+
+	internal static SerializedProperty FindDefinition(SerializedObject catalog, EPlayerAnimation animation)
+	{
+		SerializedProperty definition = FindOrAppend(catalog.FindProperty("m_Animations"), "m_Animation", (int)animation, null);
+		definition.FindPropertyRelative("m_Animation").intValue = (int)animation;
+		return definition;
+	}
+
+	internal static void SetMesh(SerializedObject settings, string statePath, Mesh mesh, Bounds bounds, bool normalize = false,
+		AnimationClip visibilityClip = null)
+	{
+		SerializedProperty entry = FindOrAppend(settings.FindProperty("m_Entries"), "m_StatePath", 0, statePath);
+		entry.FindPropertyRelative("m_StatePath").stringValue = statePath;
+		entry.FindPropertyRelative("m_Mesh").objectReferenceValue = mesh;
+		entry.FindPropertyRelative("m_LocalBounds").boundsValue = bounds;
+		entry.FindPropertyRelative("m_NormalizeBlendShapeWeights").boolValue = normalize;
+		AnimationCurve visibility = null;
+		if (visibilityClip != null)
+		{
+			foreach (EditorCurveBinding binding in AnimationUtility.GetCurveBindings(visibilityClip))
+			{
+				if (binding.path != "Rig:Character_Model/Rig:Tentacl" || binding.propertyName != "m_Enabled" ||
+					!typeof(Renderer).IsAssignableFrom(binding.type)) continue;
+				visibility = AnimationUtility.GetEditorCurve(visibilityClip, binding);
+				break;
+			}
+		}
+		entry.FindPropertyRelative("m_Visibility").animationCurveValue = visibility ?? new AnimationCurve();
+		entry.FindPropertyRelative("m_VisibilityClipLength").floatValue = visibility != null ? visibilityClip.length : 0f;
+	}
+
+	internal static void SetBinding(SerializedProperty definition, string prefix, string state, AnimationClip clip)
 	{
 		definition.FindPropertyRelative(prefix + "State").stringValue = state;
 		definition.FindPropertyRelative(prefix + "Clip").objectReferenceValue = clip;
@@ -119,12 +155,15 @@ public static class PlayerAirAnimationSetup
 		return array.GetArrayElementAtIndex(next);
 	}
 
-	private static void EnsureState(AnimatorController controller, string name)
+	internal static string EnsureState(AnimatorController controller, string layer, string name)
 	{
-		AnimatorStateMachine machine = controller.layers.Single(layer => layer.name == "Base Layer").stateMachine;
-		if (machine.states.Any(child => child.state.name == name)) return;
-		machine.AddState(name);
-		EditorUtility.SetDirty(machine);
-		EditorUtility.SetDirty(controller);
+		AnimatorStateMachine machine = controller.layers.Single(item => item.name == layer).stateMachine;
+		if (!machine.states.Any(child => child.state.name == name))
+		{
+			machine.AddState(name);
+			EditorUtility.SetDirty(machine);
+			EditorUtility.SetDirty(controller);
+		}
+		return layer + "." + name;
 	}
 }

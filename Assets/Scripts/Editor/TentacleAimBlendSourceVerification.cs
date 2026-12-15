@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 /// </summary>
 public static class TentacleAimBlendSourceVerification
 {
-	public static float Verify(Animator source, TentacleAimBlendBaker.Result result, PlayerAnimationCatalog catalog)
+	public static float Verify(Animator source, TentacleAimBlendBaker.Result result, PlayerAnimationCatalog catalog, bool hasBall)
 	{
 		float maxError = 0f;
 		Vector2[] inputs = { Vector2.zero, Vector2.up, Vector2.down, Vector2.left, Vector2.right };
@@ -25,7 +25,7 @@ public static class TentacleAimBlendSourceVerification
 				Animator originalAnimator = original.GetComponent<Animator>();
 				originalAnimator.runtimeAnimatorController = null; originalAnimator.enabled = false;
 				SkinnedMeshRenderer originalRenderer = Renderer(original);
-				UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(TentacleAimBlendBaker.SourcePath(direction));
+				UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(TentacleAimBlendBaker.SourcePath(direction, hasBall));
 				Mesh originalMesh = assets.OfType<Mesh>().Single();
 				AnimationClip originalClip = assets.OfType<AnimationClip>().Single(clip => !clip.name.StartsWith("__preview__", StringComparison.Ordinal));
 				originalRenderer.sharedMesh = originalMesh;
@@ -43,7 +43,7 @@ public static class TentacleAimBlendSourceVerification
 					TentacleAimBlendBaker.Normalize(originalRenderer);
 					originalRenderer.BakeMesh(originalPose, false);
 					playback.SetAimBlendInput(inputs[direction]);
-					playback.Evaluate(playback.Render(0, state, catalog, phase * catalog.GetDuration(state.m_Animation), true));
+					playback.Evaluate(playback.Render(0, state, catalog, phase * catalog.Get(state.m_Animation).GetDuration(hasBall), true, hasBall));
 					controller.RefreshMesh(); renderer.BakeMesh(convertedPose, false);
 					Vector3[] originalVertices = originalPose.vertices, convertedVertices = convertedPose.vertices;
 					Matrix4x4 originalSpace = original.transform.worldToLocalMatrix * originalRenderer.transform.localToWorldMatrix;
