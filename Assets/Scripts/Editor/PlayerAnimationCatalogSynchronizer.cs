@@ -63,6 +63,11 @@ public static class PlayerAnimationCatalogSynchronizer
 					clip = tentacle ? definition.BallTentacleClip : definition.BallBodyClip;
 				}
 				else continue;
+				if (!ball && clip != null && definition.TryGetAcquisitionBlend(tentacle, out AnimationClip forward, out AnimationClip backward))
+				{
+					changed |= PlayerAimBlendTreeSynchronizer.SynchronizeAcquisition(controller, child.state, clip, forward, backward);
+					break;
+				}
 				if (definition.Animation == EPlayerAnimation.SpecialMoveStandby && clip != null)
 				{
 					PlayerAimBlendSettings blendSettings = catalog.GetAimBlendSettings(tentacle, ball);

@@ -80,7 +80,7 @@ public static class TentacleAimBlendSetup
 		return Save(settings, $"{OutputFolder}/{name}.asset");
 	}
 
-	private static T Save<T>(T asset, string path) where T : Object
+	internal static T Save<T>(T asset, string path) where T : Object
 	{
 		T existing = AssetDatabase.LoadAssetAtPath<T>(path);
 		if (existing == null) { AssetDatabase.CreateAsset(asset, path); existing = asset; }
@@ -89,7 +89,7 @@ public static class TentacleAimBlendSetup
 		return existing;
 	}
 
-	private static Mesh SaveMesh(Mesh mesh, string prefix)
+	internal static Mesh SaveMesh(Mesh mesh, string prefix)
 	{
 		string path = $"{OutputFolder}/{prefix}MeshData.asset";
 		TentacleAimBlendMeshAsset container = AssetDatabase.LoadAssetAtPath<TentacleAimBlendMeshAsset>(path);

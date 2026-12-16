@@ -10,6 +10,14 @@ public sealed partial class PlayerAnimationController
 		AcquisitionPhase == EBallAcquisitionPhase.Lock || AcquisitionPhase == EBallAcquisitionPhase.Aim;
 	public bool IsAcquisitionBusy => AcquisitionPhase == EBallAcquisitionPhase.LiftUp || AcquisitionPhase == EBallAcquisitionPhase.Catch ||
 		AcquisitionPhase == EBallAcquisitionPhase.Shot || AcquisitionPhase == EBallAcquisitionPhase.Running || AcquisitionPhase == EBallAcquisitionPhase.Contain;
+
+	private PlayerAnimationState AcquisitionPose(double now)
+	{
+		if (IsRespawning) return default;
+		PlayerAnimationState pose = IsServer && m_ServerPullPoseFrame == UnityEngine.Time.frameCount
+			? m_ServerPullPose : State(EPlayerAnimationChannel.Acquisition);
+		return pose.Resolve(m_AnimationCatalog, now);
+	}
 	public bool BeginUltraSet()
 	{
 		m_UltraChargeFull = false;

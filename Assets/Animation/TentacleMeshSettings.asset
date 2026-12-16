@@ -80,11 +80,11 @@ MonoBehaviour:
       m_RotationOrder: 4
     m_VisibilityClipLength: 0.31666666
   - m_StatePath: Catch Layer.Ultra_Get_Set
-    m_Mesh: {fileID: -6893521411519031687, guid: 30decc82679f8f04fac46b65a22873a2, type: 3}
+    m_Mesh: {fileID: 3507653153499267645, guid: 7749ea347df93ba4681f8443534c1b64, type: 2}
     m_LocalBounds:
-      m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
-      m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
-    m_NormalizeBlendShapeWeights: 0
+      m_Center: {x: 0.37409568, y: 0.7004632, z: 0.1839729}
+      m_Extent: {x: 0.13893045, y: 0.89250934, z: 0.57767457}
+    m_NormalizeBlendShapeWeights: 1
     m_Visibility:
       serializedVersion: 2
       m_Curve:
@@ -129,11 +129,11 @@ MonoBehaviour:
       m_RotationOrder: 4
     m_VisibilityClipLength: 1.4833335
   - m_StatePath: Catch Layer.Ultra_Get_Charge
-    m_Mesh: {fileID: -6893521411519031687, guid: 664b63e17c838534dad3ed5334612772, type: 3}
+    m_Mesh: {fileID: -568292824526611838, guid: 229e24923524ba8448ca166d5ff23fd8, type: 2}
     m_LocalBounds:
-      m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
-      m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
-    m_NormalizeBlendShapeWeights: 0
+      m_Center: {x: 0.3674727, y: 0.671315, z: 0.20451424}
+      m_Extent: {x: 0.113053925, y: 0.8631224, z: 0.55711746}
+    m_NormalizeBlendShapeWeights: 1
     m_Visibility:
       serializedVersion: 2
       m_Curve:
@@ -213,18 +213,45 @@ MonoBehaviour:
       m_RotationOrder: 4
     m_VisibilityClipLength: 0
   - m_StatePath: Catch Layer.Ultra_Get_Running
-    m_Mesh: {fileID: -6893521411519031687, guid: 8fd3cdabe5f91744c98bb979ad73e42f, type: 3}
+    m_Mesh: {fileID: -120199813567025831, guid: dd417c8d0bc4dbb46aed4d6eb0d79bd6, type: 2}
     m_LocalBounds:
-      m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
-      m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
-    m_NormalizeBlendShapeWeights: 0
+      m_Center: {x: 0.3679083, y: 0.67099357, z: 0.15540203}
+      m_Extent: {x: 0.11347521, y: 0.86358666, z: 0.50820684}
+    m_NormalizeBlendShapeWeights: 1
     m_Visibility:
       serializedVersion: 2
-      m_Curve: []
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.28333354
+        value: 1
+        inSlope: -0
+        outSlope: -0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.98333335
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    m_VisibilityClipLength: 0
+    m_VisibilityClipLength: 0.9833338
   - m_StatePath: Catch Layer.Ultra_Get_Contain
     m_Mesh: {fileID: -6893521411519031687, guid: 79c4df5a9765e0b4ca6e3f44984fd6a2, type: 3}
     m_LocalBounds:
@@ -239,11 +266,11 @@ MonoBehaviour:
       m_RotationOrder: 4
     m_VisibilityClipLength: 0
   - m_StatePath: Catch Layer.Ultra_Get_Aim
-    m_Mesh: {fileID: -6893521411519031687, guid: 3f4b54125fe6fcc40b9a028f94f302a8, type: 3}
+    m_Mesh: {fileID: -4385674604367089383, guid: c6384e6a096ec544686b1f444a96aa6f, type: 2}
     m_LocalBounds:
-      m_Center: {x: 0.96194494, y: 1.3489218, z: 0.17713082}
-      m_Extent: {x: 0.6969023, y: 0.5021782, z: 0.5571734}
-    m_NormalizeBlendShapeWeights: 0
+      m_Center: {x: 0.3674727, y: 0.6713149, z: 0.2045137}
+      m_Extent: {x: 0.113053985, y: 0.8631222, z: 0.55711806}
+    m_NormalizeBlendShapeWeights: 1
     m_Visibility:
       serializedVersion: 2
       m_Curve:

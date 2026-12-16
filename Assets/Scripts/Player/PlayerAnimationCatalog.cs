@@ -25,6 +25,11 @@ public sealed class PlayerAnimationDefinition
 	[SerializeField] private AnimationClip m_BodyClip;
 	[SerializeField] private string m_TentacleState;
 	[SerializeField] private AnimationClip m_TentacleClip;
+	[Header("ボール奪いの前後差分")]
+	[SerializeField] private AnimationClip m_AcquisitionBodyForward;
+	[SerializeField] private AnimationClip m_AcquisitionBodyBackward;
+	[SerializeField] private AnimationClip m_AcquisitionTentacleForward;
+	[SerializeField] private AnimationClip m_AcquisitionTentacleBackward;
 	[Header("ボール所持時の差し替え(未設定なら共通)")]
 	[SerializeField] private string m_BallBodyState;
 	[SerializeField] private AnimationClip m_BallBodyClip;
@@ -55,6 +60,13 @@ public sealed class PlayerAnimationDefinition
 	public float GetDuration(bool hasBall) => hasBall && m_BallBodyClip != null &&
 		m_Animation is EPlayerAnimation.SpecialMoveStandby or EPlayerAnimation.SpecialMoveAirAim or
 			EPlayerAnimation.SpecialMoveAirStandby or EPlayerAnimation.SpecialMoveAirJump ? m_BallBodyClip.length : Duration;
+
+	public bool TryGetAcquisitionBlend(bool tentacle, out AnimationClip forward, out AnimationClip backward)
+	{
+		forward = tentacle ? m_AcquisitionTentacleForward : m_AcquisitionBodyForward;
+		backward = tentacle ? m_AcquisitionTentacleBackward : m_AcquisitionBodyBackward;
+		return forward != null && backward != null;
+	}
 
 	public void GetBinding(bool tentacle, bool hasBall, out string statePath, out AnimationClip clip)
 	{
