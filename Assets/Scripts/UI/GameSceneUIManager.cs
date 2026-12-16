@@ -108,25 +108,18 @@ public class GameSceneUIManager : MonoBehaviour
 			aimGuide.SetAimReticle(m_AimReticle);
 		}
 
-		// エネルギーゲージ全体のRectTransformを取得
-		RectTransform resourceGaugeRect = null;
-
-		if (m_ResourceGaugeUI != null)
-		{
-			resourceGaugeRect =
-				m_ResourceGaugeUI.GetComponent<RectTransform>();
-		}
-
 		// ロックオンUI
 		if (lockOnManager != null)
 		{
+			RectTransform resourceGaugeRect =
+				m_ResourceGaugeUI.GetComponent<RectTransform>();
+
 			lockOnManager.SetUIReferences(
 				resourceGaugeRect,
 				m_LockOnTargetMarker,
 				m_AimReticle,
 				null,
-				playerCamera
-			);
+				playerCamera);
 		}
 
 		// Canvas上のチャージUIを初期化

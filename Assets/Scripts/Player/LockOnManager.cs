@@ -206,7 +206,7 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 
 		if (m_LockOnSearchCircle != null)
 		{
-			m_LockOnSearchCircle.gameObject.SetActive(false);
+			m_LockOnSearchCircle.gameObject.SetActive(true);
 		}
 
 		UpdateLockOnSearchCircleSize();
@@ -293,12 +293,12 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		// ロックオン探索円の表示切り替え
 		if (m_LockOnSearchCircle != null)
 		{
-			// 電撃チャージ中なら、対象の有無に関係なく検索範囲を表示する
-			bool shouldShowSearchCircle =
-				m_ElectricAction != null &&
-				m_ElectricAction.IsCharging;
-
-			m_LockOnSearchCircle.gameObject.SetActive(shouldShowSearchCircle);
+			// 円形エネルギーゲージは常時表示
+			if (m_LockOnSearchCircle != null &&
+				!m_LockOnSearchCircle.gameObject.activeSelf)
+			{
+				m_LockOnSearchCircle.gameObject.SetActive(true);
+			}
 		}
 	}
 
