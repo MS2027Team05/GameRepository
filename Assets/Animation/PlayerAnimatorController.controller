@@ -1089,7 +1089,7 @@ BlendTree:
     m_Motion: {fileID: 1827226128182048838, guid: 3ce83cb53f6938c4f8a75bf6b374fc9a, type: 3}
     m_Threshold: 0
     m_Position: {x: 0, y: 1}
-    m_TimeScale: 2.20339
+    m_TimeScale: 1
     m_CycleOffset: 0
     m_DirectBlendParameter: 
     m_Mirror: 0
