@@ -28,8 +28,12 @@ public sealed class PlayerAnimationDefinition
 	[Header("ボール奪いの前後差分")]
 	[SerializeField] private AnimationClip m_AcquisitionBodyForward;
 	[SerializeField] private AnimationClip m_AcquisitionBodyBackward;
+	[SerializeField] private AnimationClip m_AcquisitionBodyLeft;
+	[SerializeField] private AnimationClip m_AcquisitionBodyRight;
 	[SerializeField] private AnimationClip m_AcquisitionTentacleForward;
 	[SerializeField] private AnimationClip m_AcquisitionTentacleBackward;
+	[SerializeField] private AnimationClip m_AcquisitionTentacleLeft;
+	[SerializeField] private AnimationClip m_AcquisitionTentacleRight;
 	[Header("ボール所持時の差し替え(未設定なら共通)")]
 	[SerializeField] private string m_BallBodyState;
 	[SerializeField] private AnimationClip m_BallBodyClip;
@@ -67,6 +71,10 @@ public sealed class PlayerAnimationDefinition
 		backward = tentacle ? m_AcquisitionTentacleBackward : m_AcquisitionBodyBackward;
 		return forward != null && backward != null;
 	}
+
+	public (AnimationClip Left, AnimationClip Right) GetAcquisitionSideClips(bool tentacle) => tentacle
+		? (m_AcquisitionTentacleLeft, m_AcquisitionTentacleRight)
+		: (m_AcquisitionBodyLeft, m_AcquisitionBodyRight);
 
 	public void GetBinding(bool tentacle, bool hasBall, out string statePath, out AnimationClip clip)
 	{

@@ -91,14 +91,7 @@ public static class TentacleAimBlendSetup
 
 	internal static Mesh SaveMesh(Mesh mesh, string prefix)
 	{
-		string path = $"{OutputFolder}/{prefix}MeshData.asset";
-		TentacleAimBlendMeshAsset container = AssetDatabase.LoadAssetAtPath<TentacleAimBlendMeshAsset>(path);
-		if (container == null)
-		{
-			container = ScriptableObject.CreateInstance<TentacleAimBlendMeshAsset>();
-			container.name = prefix + "MeshData";
-			AssetDatabase.CreateAsset(container, path);
-		}
+		TentacleAimBlendMeshAsset container = GetOrCreateMeshContainer(prefix);
 		if (container.Mesh == null) AssetDatabase.AddObjectToAsset(mesh, container);
 		else
 		{
@@ -112,6 +105,19 @@ public static class TentacleAimBlendSetup
 		EditorUtility.SetDirty(mesh);
 		AssetDatabase.SaveAssetIfDirty(container);
 		return mesh;
+	}
+
+	internal static TentacleAimBlendMeshAsset GetOrCreateMeshContainer(string prefix)
+	{
+		if (!AssetDatabase.IsValidFolder(OutputFolder)) AssetDatabase.CreateFolder("Assets/Animation", "Generated");
+		string path = $"{OutputFolder}/{prefix}MeshData.asset";
+		TentacleAimBlendMeshAsset container = AssetDatabase.LoadAssetAtPath<TentacleAimBlendMeshAsset>(path);
+		if (container != null) return container;
+
+		container = ScriptableObject.CreateInstance<TentacleAimBlendMeshAsset>();
+		container.name = prefix + "MeshData";
+		AssetDatabase.CreateAsset(container, path);
+		return container;
 	}
 
 	private static void WriteResult(string text)

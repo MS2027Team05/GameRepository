@@ -243,7 +243,7 @@ GameRepository/
 ### ボール取得と引き寄せの表示
 
 - PlayerAnimationControllerの取得部分クラスが取得専用レイヤーを制御する。通常取得は置きボールのLift_Upと飛来球のCatchに分かれ、受け手が空中ならCatch_Airを使う。Ultra GetはSet→Charge→Lock→Aim→Shot→Running→Contain→Catchの段階と開始時刻をOwnerから同期する。
-- 地上のSet・Charge・Aim・Runningは、特殊移動と共有する方向入力の同期を使い、中央と前後の姿勢を同じ再生位置で補間する。登録入口は `Tools > Animation > Build Player Acquisition Blend`。身体は方向素材を参照し、触手は段階ごとの共通メッシュにベイクして中央素材の表示キーを引き継ぐ。
+- 地上のSet・Charge・Aim・Runningは、特殊移動と共有する方向入力の同期を使い、中央と前後左右の姿勢を同じ再生位置で補間する。登録入口は `Tools > Animation > Build Player Acquisition Blend`。身体は方向素材を参照し、触手は段階ごとの共通メッシュにベイクして中央素材の表示キーを引き継ぐ。
 - ElectricActionの取得部分クラスはShot完了後に対象と空中版の選択をサーバーへ送る。PlayerBallCarrierの取得部分クラスは、チャージ開始時に選ばれた版を引き寄せ予約と一緒に保持し、着地を挟んでも同じ版のRunning・Contain・Catchを通知する。中断済みの要求は従来どおり要求番号で拒否する。
 - BallControllerの取得部分クラスは、BallAcquisitionAnimationSettingsから引き寄せ距離と選択中のContainの長さを取得する。Containの長さに残り移動を合わせ、同じ版のCatch姿勢を評価してから所持を確定する。引き寄せ中の描画は同期した開始時刻から補正し、所持・得点・物理の正本はサーバーに維持する。
 - `Tools > Animation > Setup Player Ball Animations` で所持時の方向待機・空中再発動と、空中取得を登録する。`Tools > Animation > Verify Player Air Acquisition` は両モデルの取得レイヤーと、離陸・着地を挟んでも版を維持する再生段階を検証する。

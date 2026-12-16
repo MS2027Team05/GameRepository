@@ -23,8 +23,22 @@ public static class PlayerAimBlendTreeSynchronizer
 	}
 
 	internal static bool SynchronizeAcquisition(AnimatorController controller, AnimatorState state,
-		AnimationClip center, AnimationClip forward, AnimationClip backward)
+		AnimationClip center, AnimationClip forward, AnimationClip backward, AnimationClip left, AnimationClip right)
 	{
+		if (left != null && right != null)
+		{
+			ChildMotion[] directions =
+			{
+				CreateChild(center, Vector2.zero),
+				CreateChild(forward, Vector2.up, timeScale: forward.length / center.length),
+				CreateChild(backward, Vector2.down, timeScale: backward.length / center.length),
+				CreateChild(left, Vector2.left, timeScale: left.length / center.length),
+				CreateChild(right, Vector2.right, timeScale: right.length / center.length)
+			};
+			return SynchronizeTree(controller, state, state.name + "DirectionalBlend", BlendTreeType.SimpleDirectional2D,
+				PlayerAimBlendSettings.HorizontalParameter, PlayerAimBlendSettings.VerticalParameter, directions);
+		}
+
 		ChildMotion[] expected =
 		{
 			CreateChild(backward, Vector2.zero, -1f, backward.length / center.length),

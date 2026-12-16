@@ -65,7 +65,8 @@ public static class PlayerAnimationCatalogSynchronizer
 				else continue;
 				if (!ball && clip != null && definition.TryGetAcquisitionBlend(tentacle, out AnimationClip forward, out AnimationClip backward))
 				{
-					changed |= PlayerAimBlendTreeSynchronizer.SynchronizeAcquisition(controller, child.state, clip, forward, backward);
+					var (left, right) = definition.GetAcquisitionSideClips(tentacle);
+					changed |= PlayerAimBlendTreeSynchronizer.SynchronizeAcquisition(controller, child.state, clip, forward, backward, left, right);
 					break;
 				}
 				if (definition.Animation == EPlayerAnimation.SpecialMoveStandby && clip != null)
