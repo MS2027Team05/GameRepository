@@ -59,7 +59,9 @@ public static class TentacleAimBlendBaker
 		}
 		Result result = new Result
 		{
-			Mesh = commonMesh, Clips = new AnimationClip[paths.Length], Poses = new Vector3[paths.Length][][]
+			Mesh = commonMesh,
+			Clips = new AnimationClip[paths.Length],
+			Poses = new Vector3[paths.Length][][]
 		};
 		result.Mesh.name = assetPrefix + "Mesh";
 		result.Mesh.ClearBlendShapes();
