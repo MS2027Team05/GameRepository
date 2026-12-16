@@ -249,6 +249,7 @@ GameRepository/
 
 ### 触手の変形メッシュ表示
 
+- `PlayerAppearance.ApplyCharacterModel` が表示中の男女モデルを切り替える際、プレイヤーごとに1つの `Movement_Tentacl` をそのモデルの `Rig:Loot_jnt` へ付け替える。ローカル座標と触手Animatorの再生状態を保つ。
 - プレイヤー配下の触手は、TentacleMeshController.RefreshMesh()がAnimatorの評価後に再生ステートに対応するメッシュと描画範囲を適用する。男女共通のScriptableObjectで対応表を管理し、特殊移動の自動遷移と取得専用レイヤーの両方に追従する。
 - メッシュ変更時は各レイヤーの再生位置と重みを復元してBlendShapeの参照を再登録する。空中動作では登録時にFBXから取り出した表示キーを同じ再生位置で評価する。対応する動きがないIdle時は触手を非表示にする。
 

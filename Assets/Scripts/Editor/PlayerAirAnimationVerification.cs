@@ -25,7 +25,7 @@ public static class PlayerAirAnimationVerification
 			ValidateAnimators(player.FindProperty("m_Animators"), catalog, false);
 			ValidateAnimators(player.FindProperty("m_TentacleAnimators"), catalog, true);
 			ValidateTransitions(catalog);
-			Debug.Log("AIR_ANIMATION_VERIFICATION_PASSED: 身体2モデル・触手2モデルのAir3動作、触手メッシュ、状態遷移、キャンセル・着地・所持時の分岐を確認しました。");
+			Debug.Log("AIR_ANIMATION_VERIFICATION_PASSED: 身体と触手のAir3動作、触手メッシュ、状態遷移、キャンセル・着地・所持時の分岐を確認しました。");
 			WriteResult("PASSED");
 		}
 		catch (Exception exception)
