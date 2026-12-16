@@ -959,7 +959,7 @@ public partial class MatchManager : NetworkBehaviour
 		NotifySpectatorCommentaryRpc(message);
 	}
 
-	[Rpc(SendTo.Everyone)]
+	[Rpc(SendTo.Everyone, Delivery = RpcDelivery.Unreliable)]
 	private void NotifySpectatorCommentaryRpc(SpectatorCommentaryMessage message, RpcParams rpcParams = default)
 	{
 		if (rpcParams.Receive.SenderClientId != Unity.Netcode.NetworkManager.ServerClientId)

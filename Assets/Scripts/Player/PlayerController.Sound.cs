@@ -96,7 +96,7 @@ public partial class PlayerController
 	}
 
 	/// <summary>通知に入れた発生時の座標を使い、対象に含まれる端末で一度だけ再生します。</summary>
-	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Owner)]
+	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Owner, Delivery = RpcDelivery.Unreliable)]
 	private void MovementSoundRpc(EGameSound cue, Vector3 point, ETeamType team, ESoundAudience audience)
 	{
 		if (!ReplayPlayer.IsReplayActive && GameSoundAudience.CanHear(audience, OwnerClientId, team))

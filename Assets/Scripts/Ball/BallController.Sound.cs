@@ -73,14 +73,14 @@ public partial class BallController
 		PlayBallImpactRpc(point, gain);
 	}
 
-	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server, Delivery = RpcDelivery.Unreliable)]
 	private void PlayBallImpactRpc(Vector3 point, float gain)
 	{
 		if (!ReplayPlayer.IsReplayActive) GameSoundBank.Play(EGameSound.BallImpact, VisualTransform, point, gain);
 	}
 
 	/// <summary>サーバーが確定したボールの合図を各参加端末に一度だけ届けます。</summary>
-	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server, Delivery = RpcDelivery.Unreliable)]
 	internal void PlayBallSoundRpc(EGameSound cue, Vector3 point, ulong actorId, ETeamType team, ESoundAudience audience)
 	{
 		if (!ReplayPlayer.IsReplayActive && (cue == EGameSound.BallImpact || GameSoundAudience.CanHear(audience, actorId, team)))
