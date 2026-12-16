@@ -24,6 +24,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: ed149da8adc5d4842bf748786bd05a9b, type: 3}
     m_TentacleState: Base Layer.Idle
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -38,6 +46,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 56053c13620b34141b4b65c191f4268a, type: 3}
     m_TentacleState: Base Layer.Idle
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -52,6 +68,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 407bf12ee89eae94aa9879242700fa90, type: 3}
     m_TentacleState: Base Layer.Idle
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -66,6 +90,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 73bd07377bbf6cd468cc866b529a7ad7, type: 3}
     m_TentacleState: Base Layer.Idle
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -80,6 +112,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 42846c1d49c18f24e8578222b65fb6be, type: 3}
     m_TentacleState: Base Layer.SpecialMoveAim
     m_TentacleClip: {fileID: 1827226128182048838, guid: 1c40aa7746638a4459a00d047a3e4cbf, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: Base Layer.SpecialMoveBallAim
     m_BallBodyClip: {fileID: 1827226128182048838, guid: d232a20d4453e1a4da8297769526f363, type: 3}
     m_BallTentacleState: Base Layer.SpecialMoveBallAim
@@ -94,6 +134,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: a261d12e78a119b4b906a98dbda4d533, type: 3}
     m_TentacleState: Base Layer.SpecialMoveStandby
     m_TentacleClip: {fileID: 7400000, guid: 90e815bb31ee762468772d5a293f457d, type: 2}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: Base Layer.SpecialMoveBallStandby
     m_BallBodyClip: {fileID: 1827226128182048838, guid: afaa150d17f77d2448f368d001bda327, type: 3}
     m_BallTentacleState: Base Layer.SpecialMoveBallStandby
@@ -108,6 +156,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 186c89132be843644b1ff92d91da67e2, type: 3}
     m_TentacleState: Base Layer.SpecialMoveJump
     m_TentacleClip: {fileID: 1827226128182048838, guid: bf90709fea8dee1409b9d5e55706b69b, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: Base Layer.SpecialMoveBallJump
     m_BallBodyClip: {fileID: 1827226128182048838, guid: 50b96312347b99347944f818a9ecc0c3, type: 3}
     m_BallTentacleState: Base Layer.SpecialMoveBallJump
@@ -122,6 +178,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 83ba65d9173afda49a5bd14357921ae0, type: 3}
     m_TentacleState: Base Layer.Idle
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: Base Layer.SpecialMoveBallFall
     m_BallBodyClip: {fileID: 1827226128182048838, guid: 2995b1499d503e04cb51e759ef4ec722, type: 3}
     m_BallTentacleState: 
@@ -136,6 +200,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 17bb502eb93ca5d43b8d2bcc81822e74, type: 3}
     m_TentacleState: Base Layer.Idle
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: Base Layer.SpecialMoveBallPassive
     m_BallBodyClip: {fileID: 1827226128182048838, guid: 98acbebbe5495484b8e3124e0d4e5904, type: 3}
     m_BallTentacleState: 
@@ -150,6 +222,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: b9a05e0931799f549ad9710d0840e20d, type: 3}
     m_TentacleState: Base Layer.Idle
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: Base Layer.SpecialMoveBallLanding
     m_BallBodyClip: {fileID: 1827226128182048838, guid: 124c03c1c71e82f45bf6f4b71a938284, type: 3}
     m_BallTentacleState: 
@@ -164,6 +244,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 3c66b61e22fb94b4092b513c1924f543, type: 3}
     m_TentacleState: 
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -178,6 +266,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 215d352a049ecaa4ba457a1a15bf8d49, type: 3}
     m_TentacleState: 
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -192,6 +288,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 8e067bea14057ac41b7b59b9192479d0, type: 3}
     m_TentacleState: 
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -206,6 +310,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 47f47589bb6235a419380007945b586c, type: 3}
     m_TentacleState: 
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -219,7 +331,15 @@ MonoBehaviour:
     m_BodyState: Catch Layer.Ultra_Get_Set
     m_BodyClip: {fileID: 1827226128182048838, guid: 8cc40a963823d114ba106b978d39bc03, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Set
-    m_TentacleClip: {fileID: 1827226128182048838, guid: 30decc82679f8f04fac46b65a22873a2, type: 3}
+    m_TentacleClip: {fileID: 7400000, guid: e45db961c47a48a4eb1c3eeb03ffabdc, type: 2}
+    m_AcquisitionBodyForward: {fileID: 1827226128182048838, guid: bd10bbb1e10ec494c9ea9461b662c8b1, type: 3}
+    m_AcquisitionBodyBackward: {fileID: 1827226128182048838, guid: e25e1ae49004ae541927cb30500fa94b, type: 3}
+    m_AcquisitionBodyLeft: {fileID: 1827226128182048838, guid: 30599afa8952d5c498c70f08fcde3063, type: 3}
+    m_AcquisitionBodyRight: {fileID: 1827226128182048838, guid: f39595d6556725c4bbe87ff9068226ce, type: 3}
+    m_AcquisitionTentacleForward: {fileID: 7400000, guid: 3a341a45c5a82e54eb5c7aea9769a09f, type: 2}
+    m_AcquisitionTentacleBackward: {fileID: 7400000, guid: 58a8adcd2b413b642a8569b74e8f525d, type: 2}
+    m_AcquisitionTentacleLeft: {fileID: 7400000, guid: 091fbc5c195d2234e9ddc7a2e958d1a6, type: 2}
+    m_AcquisitionTentacleRight: {fileID: 7400000, guid: f6f8e0b8b2cb55d489ba9f5f4e1de5e1, type: 2}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -233,7 +353,15 @@ MonoBehaviour:
     m_BodyState: Catch Layer.Ultra_Get_Charge
     m_BodyClip: {fileID: 1827226128182048838, guid: ebd6e9c77679c3841938243472e7266e, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Charge
-    m_TentacleClip: {fileID: 1827226128182048838, guid: 664b63e17c838534dad3ed5334612772, type: 3}
+    m_TentacleClip: {fileID: 7400000, guid: a950249540489074192650af8bacf1e8, type: 2}
+    m_AcquisitionBodyForward: {fileID: 1827226128182048838, guid: 991e9b5414d6d354bb4d35fa86156c2b, type: 3}
+    m_AcquisitionBodyBackward: {fileID: 1827226128182048838, guid: a394fd86aa6f2aa4f93fcb321fba40cd, type: 3}
+    m_AcquisitionBodyLeft: {fileID: 1827226128182048838, guid: 6ce6b7fd8db66f943af9d0c7a5625edc, type: 3}
+    m_AcquisitionBodyRight: {fileID: 1827226128182048838, guid: 6f10b7964c3a2794b8d3b3a12aebed9e, type: 3}
+    m_AcquisitionTentacleForward: {fileID: 7400000, guid: 52f8aebd6e030df4486ae89bf353adf7, type: 2}
+    m_AcquisitionTentacleBackward: {fileID: 7400000, guid: db16609cb2fbe86418e1f5c2607e33d3, type: 2}
+    m_AcquisitionTentacleLeft: {fileID: 7400000, guid: bdd434980cfc0474ea460aa7e045bd70, type: 2}
+    m_AcquisitionTentacleRight: {fileID: 7400000, guid: f64b8f99d8c67c044b6aebea055d0805, type: 2}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -248,6 +376,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: c1446723ba1ef894d98524ccb931c701, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Lock
     m_TentacleClip: {fileID: 1827226128182048838, guid: c04871ccb8ec5ae4baee4245127da058, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -262,6 +398,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: f44ea1886ba139a488557c59158be603, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Shot
     m_TentacleClip: {fileID: 1827226128182048838, guid: ed7aed6a06098a142b9f1b81a8a58e2a, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -275,7 +419,15 @@ MonoBehaviour:
     m_BodyState: Catch Layer.Ultra_Get_Running
     m_BodyClip: {fileID: 1827226128182048838, guid: c991305c5d7809d49a0a809d69a30486, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Running
-    m_TentacleClip: {fileID: 1827226128182048838, guid: 8fd3cdabe5f91744c98bb979ad73e42f, type: 3}
+    m_TentacleClip: {fileID: 7400000, guid: 11068ee32863f7247b682cbd34dbab0b, type: 2}
+    m_AcquisitionBodyForward: {fileID: 1827226128182048838, guid: 1623ef1686d3df8449871a69724d0d13, type: 3}
+    m_AcquisitionBodyBackward: {fileID: 1827226128182048838, guid: 7a4631d9044b01141b9ead49d65fae2e, type: 3}
+    m_AcquisitionBodyLeft: {fileID: 1827226128182048838, guid: 155bd9c3a9403a44bbe6775b315b7520, type: 3}
+    m_AcquisitionBodyRight: {fileID: 1827226128182048838, guid: 14b3f8f73c065ee40828e4ba40c5c3dd, type: 3}
+    m_AcquisitionTentacleForward: {fileID: 7400000, guid: a63994c4c58156a4485eae6fb64f1394, type: 2}
+    m_AcquisitionTentacleBackward: {fileID: 7400000, guid: 569cde90f16d2604a81cf8b8a137470d, type: 2}
+    m_AcquisitionTentacleLeft: {fileID: 7400000, guid: 0cb45447c993ed64592fb4432773e158, type: 2}
+    m_AcquisitionTentacleRight: {fileID: 7400000, guid: 920f4d4a10bf44443bb997e0a708849b, type: 2}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -290,6 +442,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 35db3efb866acb44aa6e6656e5cf69bd, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Contain
     m_TentacleClip: {fileID: 1827226128182048838, guid: 79c4df5a9765e0b4ca6e3f44984fd6a2, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -304,6 +464,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: eb5db2e98e26f8f41afb08d115c28736, type: 3}
     m_TentacleState: Base Layer.Idle
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -318,6 +486,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 7826884b929ecb94d9b0fb3bf6e044fe, type: 3}
     m_TentacleState: 
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -331,7 +507,15 @@ MonoBehaviour:
     m_BodyState: Catch Layer.Ultra_Get_Aim
     m_BodyClip: {fileID: 1827226128182048838, guid: 4395d4a857a921c48b0d3e55cd9f49cf, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Aim
-    m_TentacleClip: {fileID: 1827226128182048838, guid: 3f4b54125fe6fcc40b9a028f94f302a8, type: 3}
+    m_TentacleClip: {fileID: 7400000, guid: 3263f7699d13e8a4c8f3fd6adf904ddc, type: 2}
+    m_AcquisitionBodyForward: {fileID: 1827226128182048838, guid: 3ce83cb53f6938c4f8a75bf6b374fc9a, type: 3}
+    m_AcquisitionBodyBackward: {fileID: 1827226128182048838, guid: 50fc95c328af3c24dad62bf6dca8d624, type: 3}
+    m_AcquisitionBodyLeft: {fileID: 1827226128182048838, guid: 88b94d42833707b488d0ecd871286c4b, type: 3}
+    m_AcquisitionBodyRight: {fileID: 1827226128182048838, guid: 77f9a666d110d014eb0b07ce90c96877, type: 3}
+    m_AcquisitionTentacleForward: {fileID: 7400000, guid: f9300ec9879da3242b3e6b4ec650f559, type: 2}
+    m_AcquisitionTentacleBackward: {fileID: 7400000, guid: 68a97ef0c400ee94690c84d528e179c9, type: 2}
+    m_AcquisitionTentacleLeft: {fileID: 7400000, guid: 671bbf67c99d14f44ab1ee2cac147c3c, type: 2}
+    m_AcquisitionTentacleRight: {fileID: 7400000, guid: cf295cb6fb35c5d4d8effeda9bad20d0, type: 2}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -346,6 +530,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: efa96182b85861f4aa80fef87785775f, type: 3}
     m_TentacleState: Base Layer.SpecialMoveAirAim
     m_TentacleClip: {fileID: 1827226128182048838, guid: 7c90966117e36ae429345820617523af, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: Base Layer.SpecialMoveBallAirAim
     m_BallBodyClip: {fileID: 1827226128182048838, guid: 493053496b1279e4ea89a69dd7e7d428, type: 3}
     m_BallTentacleState: Base Layer.SpecialMoveBallAirAim
@@ -360,6 +552,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 315b335eefbf18b4b99d28a1c5a5a4a8, type: 3}
     m_TentacleState: Base Layer.SpecialMoveAirStandby
     m_TentacleClip: {fileID: 1827226128182048838, guid: f1fb02310cd78df40a784bc7d94d1f0a, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: Base Layer.SpecialMoveBallAirStandby
     m_BallBodyClip: {fileID: 1827226128182048838, guid: 54c6d70eb4022414fa6372ba25fe1c1a, type: 3}
     m_BallTentacleState: Base Layer.SpecialMoveBallAirStandby
@@ -374,6 +574,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 96ac491d8d1414c4281b7edd1d0fd44d, type: 3}
     m_TentacleState: Base Layer.SpecialMoveAirJump
     m_TentacleClip: {fileID: 1827226128182048838, guid: c21ffd25017af82498458c2b53d1ed1b, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: Base Layer.SpecialMoveBallAirJump
     m_BallBodyClip: {fileID: 1827226128182048838, guid: 75531c2be9382c840b710fa167b4825e, type: 3}
     m_BallTentacleState: Base Layer.SpecialMoveBallAirJump
@@ -388,6 +596,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 56a99055b31380a4386b4ad69c07e387, type: 3}
     m_TentacleState: 
     m_TentacleClip: {fileID: 0}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -402,6 +618,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: f965869b2e64c4e43a76df2692dcea2d, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Air_Set
     m_TentacleClip: {fileID: 1827226128182048838, guid: 8788e642c2fa963459717b396f9f37dd, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -416,6 +640,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 1e7b66127838e1f418cde8d11d06a2d9, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Air_Charge
     m_TentacleClip: {fileID: 1827226128182048838, guid: 9364be9940d5ef14592da4b815a55571, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -430,6 +662,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: bbf1dfca9f8cb5446b6d6e306f2c5301, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Air_Lock
     m_TentacleClip: {fileID: 1827226128182048838, guid: 4314158e39a88014bbef92bb3728d0cb, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -444,6 +684,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 5222ca465cab9b34fba44278a269a8bf, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Air_Aim
     m_TentacleClip: {fileID: 1827226128182048838, guid: 9a965effdadbf4f4c815220ae261c4db, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -458,6 +706,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 005c234f85c366b4e8143db2e613d93e, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Air_Shot
     m_TentacleClip: {fileID: 1827226128182048838, guid: 73f59a06fcb254f49a6a00cb65943315, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -472,6 +728,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 04de287515c227b4d9897034d99c38e5, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Air_Running
     m_TentacleClip: {fileID: 1827226128182048838, guid: c2439d29a61c94e4b8b69386dea7151d, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 
@@ -486,6 +750,14 @@ MonoBehaviour:
     m_BodyClip: {fileID: 1827226128182048838, guid: 7478198158ec0e64cb6fe8aab8462621, type: 3}
     m_TentacleState: Catch Layer.Ultra_Get_Air_Contain
     m_TentacleClip: {fileID: 1827226128182048838, guid: 2b3a35b24e96e6b4d9df25e8962847df, type: 3}
+    m_AcquisitionBodyForward: {fileID: 0}
+    m_AcquisitionBodyBackward: {fileID: 0}
+    m_AcquisitionBodyLeft: {fileID: 0}
+    m_AcquisitionBodyRight: {fileID: 0}
+    m_AcquisitionTentacleForward: {fileID: 0}
+    m_AcquisitionTentacleBackward: {fileID: 0}
+    m_AcquisitionTentacleLeft: {fileID: 0}
+    m_AcquisitionTentacleRight: {fileID: 0}
     m_BallBodyState: 
     m_BallBodyClip: {fileID: 0}
     m_BallTentacleState: 

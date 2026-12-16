@@ -17,6 +17,10 @@ public partial class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 	[Min(0f)]
 	[SerializeField] private float m_GroundAimMoveSpeed;
 
+	[Tooltip("地上のボール奪い構え中の移動速度(m/s)。0なら通常の地上移動速度を使います。")]
+	[Min(0f)]
+	[SerializeField] private float m_GroundAcquisitionAimMoveSpeed;
+
 	// 想定設定値: 15.0f (地上加減速のレスポンス)
 	[SerializeField] private float m_GroundAcceleration;
 
@@ -150,8 +154,15 @@ public partial class PlayerSurfaceMover : MonoBehaviour, ISurfaceMover
 		Vector3 moveDir = Vector3.zero;
 		Vector3 requestedMoveDirection = Vector3.zero;
 		float moveSpeed = m_GroundMoveSpeed > 0f ? m_GroundMoveSpeed : 10.0f;
-		if (m_GroundAimMoveSpeed > 0f && m_AnimationController != null && m_AnimationController.IsGroundSpecialMoveAiming)
+		if (m_GroundAcquisitionAimMoveSpeed > 0f && m_AnimationController != null &&
+			m_AnimationController.IsAcquisitionAiming && !m_AnimationController.IsAirAcquisition)
+		{
+			moveSpeed = m_GroundAcquisitionAimMoveSpeed;
+		}
+		else if (m_GroundAimMoveSpeed > 0f && m_AnimationController != null && m_AnimationController.IsGroundSpecialMoveAiming)
+		{
 			moveSpeed = m_GroundAimMoveSpeed;
+		}
 		float targetSpeed = moveSpeed * m_SpeedMultiplier;
 
 		if (m_MoveInput.sqrMagnitude > 0.001f && TryResolveMovementBasis(groundNormal, out Vector3 forwardOnPlane, out Vector3 rightOnPlane))

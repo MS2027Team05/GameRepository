@@ -70,10 +70,10 @@ public sealed class PlayerAnimationPlayback
 		// 触手の非ループ素材にも、共通定義のループ指定を適用します。
 		bool manualLoop = definition.Loop && clip != null && !clip.isLooping;
 		bool alignDuration = clip != null && !Mathf.Approximately(clip.length, duration);
-		// Blend Tree内の非ループ差分も、中央待機を基準とする共通の位相でサンプルします。
+		// 方向差分も、動作の共通時間で同じ位相をサンプルします。
 		PlayerAimBlendSettings blendSettings = catalog.GetAimBlendSettings(m_Tentacle, hasBall);
-		bool directionalBlend = state.m_Animation == EPlayerAnimation.SpecialMoveStandby &&
-			blendSettings != null && blendSettings.IsConfigured;
+		bool directionalBlend = definition.TryGetAcquisitionBlend(m_Tentacle, out _, out _) ||
+			(state.m_Animation == EPlayerAnimation.SpecialMoveStandby && blendSettings != null && blendSettings.IsConfigured);
 		normalized = definition.Loop ? normalized % 1f : Mathf.Clamp01(normalized);
 		bool wrongState = m_Animator.GetCurrentAnimatorStateInfo(layer).fullPathHash != hash &&
 			(!m_Animator.IsInTransition(layer) || m_Animator.GetNextAnimatorStateInfo(layer).fullPathHash != hash);

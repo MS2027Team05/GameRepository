@@ -24,9 +24,13 @@ public sealed partial class PlayerAnimationController
 	{
 		bool hasBall = HasAnimationBall;
 		PlayerAimBlendSettings settings = m_AnimationCatalog != null ? m_AnimationCatalog.GetAimBlendSettings(false, hasBall) : null;
-		PlayerAnimationState specialMove = State(EPlayerAnimationChannel.SpecialMove).Resolve(m_AnimationCatalog, AnimationTime, hasBall);
-		bool active = settings != null && settings.IsConfigured && !IsRespawning && !IsStunPlaying &&
-			!IsAcquisitionBusy && specialMove.m_Animation == EPlayerAnimation.SpecialMoveStandby;
+		double now = AnimationTime;
+		PlayerAnimationState specialMove = State(EPlayerAnimationChannel.SpecialMove).Resolve(m_AnimationCatalog, now, hasBall);
+		PlayerAnimationDefinition acquisition = m_AnimationCatalog?.Get(AcquisitionPose(now).m_Animation);
+		bool specialMoveBlend = settings != null && settings.IsConfigured && !IsAcquisitionBusy &&
+			specialMove.m_Animation == EPlayerAnimation.SpecialMoveStandby;
+		bool acquisitionBlend = acquisition != null && acquisition.TryGetAcquisitionBlend(false, out _, out _);
+		bool active = !IsRespawning && !IsStunPlaying && (specialMoveBlend || acquisitionBlend);
 		Vector2 input = Vector2.zero;
 		if (active)
 		{
@@ -53,14 +57,15 @@ public sealed partial class PlayerAnimationController
 			m_AimInputVelocity = Vector2.zero;
 			return;
 		}
-		if (settings.InputBlendDuration <= 0f)
+		float blendDuration = settings != null ? settings.InputBlendDuration : 0f;
+		if (blendDuration <= 0f)
 		{
 			m_RenderedAimInput = input;
 			m_AimInputVelocity = Vector2.zero;
 			return;
 		}
 		m_RenderedAimInput = Vector2.SmoothDamp(m_RenderedAimInput, input, ref m_AimInputVelocity,
-			settings.InputBlendDuration, Mathf.Infinity, Time.deltaTime);
+			blendDuration, Mathf.Infinity, Time.deltaTime);
 		m_RenderedAimInput = Vector2.ClampMagnitude(m_RenderedAimInput, 1f);
 	}
 }

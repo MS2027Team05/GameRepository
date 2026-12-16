@@ -243,12 +243,14 @@ GameRepository/
 ### ボール取得と引き寄せの表示
 
 - PlayerAnimationControllerの取得部分クラスが取得専用レイヤーを制御する。通常取得は置きボールのLift_Upと飛来球のCatchに分かれ、受け手が空中ならCatch_Airを使う。Ultra GetはSet→Charge→Lock→Aim→Shot→Running→Contain→Catchの段階と開始時刻をOwnerから同期する。
+- 地上のSet・Charge・Aim・Runningは、特殊移動と共有する方向入力の同期を使い、中央と前後左右の姿勢を同じ再生位置で補間する。登録入口は `Tools > Animation > Build Player Acquisition Blend`。身体は方向素材を参照し、触手は段階ごとの共通メッシュにベイクして中央素材の表示キーを引き継ぐ。
 - ElectricActionの取得部分クラスはShot完了後に対象と空中版の選択をサーバーへ送る。PlayerBallCarrierの取得部分クラスは、チャージ開始時に選ばれた版を引き寄せ予約と一緒に保持し、着地を挟んでも同じ版のRunning・Contain・Catchを通知する。中断済みの要求は従来どおり要求番号で拒否する。
 - BallControllerの取得部分クラスは、BallAcquisitionAnimationSettingsから引き寄せ距離と選択中のContainの長さを取得する。Containの長さに残り移動を合わせ、同じ版のCatch姿勢を評価してから所持を確定する。引き寄せ中の描画は同期した開始時刻から補正し、所持・得点・物理の正本はサーバーに維持する。
 - `Tools > Animation > Setup Player Ball Animations` で所持時の方向待機・空中再発動と、空中取得を登録する。`Tools > Animation > Verify Player Air Acquisition` は両モデルの取得レイヤーと、離陸・着地を挟んでも版を維持する再生段階を検証する。
 
 ### 触手の変形メッシュ表示
 
+- `PlayerAppearance.ApplyCharacterModel` が表示中の男女モデルを切り替える際、プレイヤーごとに1つの `Movement_Tentacl` をそのモデルの `Rig:Loot_jnt` へ付け替える。ローカル座標と触手Animatorの再生状態を保つ。
 - プレイヤー配下の触手は、TentacleMeshController.RefreshMesh()がAnimatorの評価後に再生ステートに対応するメッシュと描画範囲を適用する。男女共通のScriptableObjectで対応表を管理し、特殊移動の自動遷移と取得専用レイヤーの両方に追従する。
 - メッシュ変更時は各レイヤーの再生位置と重みを復元してBlendShapeの参照を再登録する。空中動作では登録時にFBXから取り出した表示キーを同じ再生位置で評価する。対応する動きがないIdle時は触手を非表示にする。
 

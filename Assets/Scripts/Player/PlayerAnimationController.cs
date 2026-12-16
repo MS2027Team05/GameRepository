@@ -228,7 +228,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		if (baseState.m_Animation == EPlayerAnimation.None) baseState = LocomotionPose();
 		if (IsRespawning) baseState = State(EPlayerAnimationChannel.Respawn);
 		PlayerAnimationState throwState = IsRespawning ? default : State(EPlayerAnimationChannel.Throw).Resolve(m_AnimationCatalog, now);
-		PlayerAnimationState acquisition = IsRespawning ? default : (IsServer && m_ServerPullPoseFrame == Time.frameCount ? m_ServerPullPose : State(EPlayerAnimationChannel.Acquisition)).Resolve(m_AnimationCatalog, now);
+		PlayerAnimationState acquisition = AcquisitionPose(now);
 		PlayerAnimationState stun = IsRespawning ? default : State(EPlayerAnimationChannel.Stun);
 		foreach (PlayerAnimationPlayback target in m_Playback)
 		{

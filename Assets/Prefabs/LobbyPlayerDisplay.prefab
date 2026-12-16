@@ -152,6 +152,10 @@ MonoBehaviour:
   - {fileID: 3857621837643822218}
   - {fileID: 2141440267344118676}
   - {fileID: 8379518664375108539}
+  m_SharedTentacle: {fileID: 0}
+  m_ManTentacleParent: {fileID: 0}
+  m_WomanTentacleParent: {fileID: 0}
+  m_SharedTentacleRenderer: {fileID: 0}
   m_TeamColorRenderers:
   - {fileID: 6552220763436588910}
   - {fileID: 801248141653439951}
