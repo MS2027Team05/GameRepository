@@ -11,7 +11,6 @@ public class GameSceneUIManager : MonoBehaviour
 	[SerializeField] private GameObject m_AimReticle;
 	[SerializeField] private PlayerResourceGaugeUI m_ResourceGaugeUI;
 	[SerializeField] private PlayerChargeProgress m_ChargeProgressUI;
-	[SerializeField] private RectTransform m_LockOnSearchCircle;
 	[SerializeField] private RectTransform m_LockOnTargetMarker;
 	[SerializeField] private PlayerWorldTargetUI m_WorldTargetUI;
 	[SerializeField] private PlayerActionHelpUI m_ActionHelpUI;
@@ -109,11 +108,20 @@ public class GameSceneUIManager : MonoBehaviour
 			aimGuide.SetAimReticle(m_AimReticle);
 		}
 
+		// エネルギーゲージ全体のRectTransformを取得
+		RectTransform resourceGaugeRect = null;
+
+		if (m_ResourceGaugeUI != null)
+		{
+			resourceGaugeRect =
+				m_ResourceGaugeUI.GetComponent<RectTransform>();
+		}
+
 		// ロックオンUI
 		if (lockOnManager != null)
 		{
 			lockOnManager.SetUIReferences(
-				m_LockOnSearchCircle,
+				resourceGaugeRect,
 				m_LockOnTargetMarker,
 				m_AimReticle,
 				null,

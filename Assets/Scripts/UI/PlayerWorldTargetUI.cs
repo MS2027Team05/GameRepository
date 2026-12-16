@@ -81,6 +81,10 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	[SerializeField]
 	private ArrowOffsetSettings m_GoalArrowOffsets = new ArrowOffsetSettings();
 
+	[Header("プレイヤー矢印の位置調整")]
+	[SerializeField]
+	private ArrowOffsetSettings m_PlayerArrowOffsets = new ArrowOffsetSettings();
+
 	[Header("距離・遮蔽による透明度設定")]
 	[Tooltip("ボールが近距離と判定される距離")]
 	[SerializeField, Min(0f)]
@@ -89,6 +93,10 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	[Tooltip("ゴールが近距離と判定される距離")]
 	[SerializeField, Min(0f)]
 	private float m_GoalNearDistance = 30f;
+
+	[Tooltip("この距離以内に入ると味方プレイヤーUIを半透明にします。")]
+	[SerializeField, Min(0f)]
+	private float m_PlayerNearDistance = 45f;
 
 	[Header("ボールの透明度")]
 	[Tooltip("ボールが近い場合の透明度")]
@@ -99,6 +107,15 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	[Tooltip("ゴールが近い場合の透明度")]
 	[SerializeField, Range(0.01f, 1f)]
 	private float m_GoalNearAlpha = 0.5f;
+
+	[Tooltip("味方プレイヤーが近距離にいる場合の透明度")]
+	[SerializeField, Range(0.01f, 1f)]
+	private float m_PlayerNearAlpha = 0.5f;
+
+	[Header("味方プレイヤーUIの表示設定")]
+	[Tooltip("ONの場合、ボールを持っている味方本人のUIを非表示にします。")]
+	[SerializeField]
+	private bool m_HidePlayerMarkerWhenHoldingBall = true;
 
 	[Header("更新設定")]
 	[Tooltip("対象の検索を行う間隔です（秒）。")]
@@ -154,8 +171,10 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	{
 		public PlayerNetworkProfile m_Target;
 		public MarkerView m_View;
-	}
 
+		// 対象プレイヤーのClientId
+		public ulong m_OwnerClientId;
+	}
 	/// <summary>
 	/// 赤・青のUIをまとめて管理します。
 	/// </summary>
@@ -472,7 +491,8 @@ public class PlayerWorldTargetUI : MonoBehaviour
 						new PlayerMarker
 						{
 							m_Target = profile,
-							m_View = view
+							m_View = view,
+							m_OwnerClientId = networkObject.OwnerClientId
 						});
 				}
 			}
@@ -905,6 +925,17 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				continue;
 			}
 
+			// ボールを持っている味方本人のUIを非表示にする
+			if (m_HidePlayerMarkerWhenHoldingBall &&
+				m_BallController != null &&
+				m_BallController.IsSpawned &&
+				m_BallController.HasHolder &&
+				m_BallController.CurrentHolderId == marker.m_OwnerClientId)
+			{
+				marker.m_View.m_Root.SetActive(false);
+				continue;
+			}
+
 			ETeamType team =
 				marker.m_Target.Team;
 
@@ -933,10 +964,27 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				marker.m_Target.transform.position +
 				Vector3.up * m_PlayerHeightOffset;
 
+			// プレイヤーとの距離に応じて透明度を計算
+			float alpha = CalculateNearAlpha(
+				position,
+				m_PlayerNearDistance,
+				m_PlayerNearAlpha);
+
+			// 現在表示しているプレイヤー画像に対応する矢印を選択
+			RectTransform selectedArrow =
+				marker.m_View.m_Red.activeSelf
+				? marker.m_View.m_RedArrow
+				: marker.m_View.m_BlueArrow;
+
+			// プレイヤーUIの位置・透明度・矢印を更新
 			UpdateMarkerPosition(
 				marker.m_View.m_Root.transform,
 				position,
-				marker.m_View.m_OriginalScale * m_PlayerMarkerScale);
+				marker.m_View.m_OriginalScale * m_PlayerMarkerScale,
+				marker.m_View.m_CanvasGroup,
+				alpha,
+				selectedArrow,
+				m_PlayerArrowOffsets);
 		}
 	}
 
