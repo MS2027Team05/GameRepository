@@ -28,7 +28,7 @@ public sealed class MatchSoundController : MonoBehaviour
 	private double m_NextWindAttempt;
 	private const double m_WindRetrySeconds = 0.25;
 	private SoundHandle m_CountdownHandle;
-	private int m_LastCountdown = -1;
+	private bool m_HasPlayedCountdownCue;
 	private readonly MatchMusicController m_Music = new MatchMusicController();
 	private bool m_Playing;
 	private static readonly ProfilerMarker m_StartSeMarker = new ProfilerMarker("Sound.Match.StartSE");
@@ -60,9 +60,18 @@ public sealed class MatchSoundController : MonoBehaviour
 	{
 		m_Music.HandleState(state, m_Match, m_MusicSettings, m_MatchMusic, m_Manager);
 		m_Music.Update(m_Match, m_MusicSettings, m_MatchMusic, ref m_Manager, transform);
-		if (state != MatchManager.EMatchState.Countdown)
+		if (state == MatchManager.EMatchState.Countdown)
 		{
-			m_LastCountdown = -1;
+			if (!m_HasPlayedCountdownCue)
+			{
+				m_HasPlayedCountdownCue = true;
+				m_Manager?.Stop(m_CountdownHandle);
+				m_CountdownHandle = GameSoundBank.Play(EGameSound.Countdown, transform);
+			}
+		}
+		else
+		{
+			m_HasPlayedCountdownCue = false;
 			m_Manager?.Stop(m_CountdownHandle);
 			m_CountdownHandle = default;
 		}
@@ -99,22 +108,7 @@ public sealed class MatchSoundController : MonoBehaviour
 
 	private void Update()
 	{
-		UpdateCountdownAudio();
 		m_Music.Update(m_Match, m_MusicSettings, m_MatchMusic, ref m_Manager, transform);
-	}
-
-	private void UpdateCountdownAudio()
-	{
-		if (m_Match == null || m_Match.MatchState != MatchManager.EMatchState.Countdown)
-		{
-			m_LastCountdown = -1;
-			return;
-		}
-		int remaining = m_Match.CountdownRemainingSeconds;
-		if (remaining <= 0 || remaining == m_LastCountdown) return;
-		m_LastCountdown = remaining;
-		m_Manager?.Stop(m_CountdownHandle);
-		m_CountdownHandle = GameSoundBank.Play(EGameSound.Countdown, transform);
 	}
 
 	internal void StartReplayMusic() => m_Music.BeginReplay(m_Manager);
@@ -209,7 +203,7 @@ public sealed class MatchSoundController : MonoBehaviour
 		SetWindTarget(null);
 		m_Manager?.Stop(m_CountdownHandle);
 		m_CountdownHandle = default;
-		m_LastCountdown = -1;
+		m_HasPlayedCountdownCue = false;
 		if (m_Manager != null)
 		{
 			m_Manager.Stop(m_StartHandle);

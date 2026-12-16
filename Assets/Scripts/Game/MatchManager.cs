@@ -39,7 +39,7 @@ public partial class MatchManager : NetworkBehaviour
 	[SerializeField] private int m_MatchDurationSeconds;
 	[SerializeField] private bool m_StartAutomatically;
 	[Header("開始・リスタート")]
-	[SerializeField, Min(1)] private int m_CountdownDurationSeconds;
+	[SerializeField, Min(0.1f)] private float m_CountdownDurationSeconds;
 	[SerializeField] private PlayerSpawner m_PlayerSpawner;
 	[SerializeField] private BallController m_Ball;
 
@@ -568,9 +568,9 @@ public partial class MatchManager : NetworkBehaviour
 			return;
 		}
 
-		if (m_MatchDurationSeconds <= 0 || m_CountdownDurationSeconds <= 0 || m_PlayerSpawner == null || m_Ball == null)
+		if (m_MatchDurationSeconds <= 0 || m_CountdownDurationSeconds <= 0f || m_PlayerSpawner == null || m_Ball == null)
 		{
-			Debug.LogError("[MatchManager] 制限時間とカウントダウン秒数を1以上にし、PlayerSpawnerとBallを設定してください。", this);
+			Debug.LogError("[MatchManager] 制限時間とカウントダウン秒数を正の値にし、PlayerSpawnerとBallを設定してください。", this);
 			return;
 		}
 

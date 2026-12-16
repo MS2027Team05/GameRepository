@@ -10,6 +10,8 @@ using UnityEngine;
 public sealed class BallStolenAlertBannerUI : MonoBehaviour
 {
 	private const string m_DefaultAlertMessage = "ボールが奪取された！";
+	private const string m_TeammateAlertPrefix = "味方の";
+	private const string m_DefaultTeammateAlertMessage = "味方のボールが奪取された！";
 	private const float m_DefaultShowDuration = 0.22f;
 	private const float m_DefaultHoldDuration = 1.4f;
 	private const float m_DefaultFadeOutDuration = 0.35f;
@@ -23,7 +25,10 @@ public sealed class BallStolenAlertBannerUI : MonoBehaviour
 	[SerializeField] private TMP_Text m_ShadowText;
 
 	[Header("文言設定")]
+	[Tooltip("自身がボールを奪取された時に表示する文言です(未設定時は既定文言)。")]
 	[SerializeField] private string m_AlertMessage;
+	[Tooltip("味方がボールを奪取された時に表示する文言です(未設定時は「味方の」+自身用文言)。")]
+	[SerializeField] private string m_TeammateAlertMessage;
 
 	[Header("色設定(固定色 / チームカラーの切り替え)")]
 	[Tooltip("有効時、メインテキストに被奪取チームのカラーを使用します")]
@@ -124,7 +129,7 @@ public sealed class BallStolenAlertBannerUI : MonoBehaviour
 		}
 	}
 
-	private void HandleBallStolenAlertClient(ETeamType victimTeam, ETeamType stealerTeam)
+	private void HandleBallStolenAlertClient(ulong victimClientId, ETeamType victimTeam, ETeamType stealerTeam)
 	{
 		if (MatchManager.Instance == null ||
 			!MatchManager.Instance.IsSpawned ||
@@ -150,7 +155,11 @@ public sealed class BallStolenAlertBannerUI : MonoBehaviour
 			return;
 		}
 
-		ShowBanner(victimTeam);
+		NetworkManager networkManager = NetworkManager.Singleton;
+		bool isLocalPlayerVictim = networkManager != null &&
+			networkManager.IsListening &&
+			networkManager.LocalClientId == victimClientId;
+		ShowBanner(victimTeam, isLocalPlayerVictim);
 	}
 
 	private ETeamType ResolveLocalPlayerTeam()
@@ -171,9 +180,31 @@ public sealed class BallStolenAlertBannerUI : MonoBehaviour
 		return profile != null ? profile.Team : ETeamType.None;
 	}
 
-	private void ShowBanner(ETeamType victimTeam)
+	private string ResolveAlertMessage(bool isLocalPlayerVictim)
 	{
-		string message = string.IsNullOrEmpty(m_AlertMessage) ? m_DefaultAlertMessage : m_AlertMessage;
+		if (isLocalPlayerVictim)
+		{
+			return string.IsNullOrEmpty(m_AlertMessage) ? m_DefaultAlertMessage : m_AlertMessage;
+		}
+
+		if (!string.IsNullOrEmpty(m_TeammateAlertMessage))
+		{
+			return m_TeammateAlertMessage;
+		}
+
+		if (!string.IsNullOrEmpty(m_AlertMessage))
+		{
+			return m_AlertMessage.StartsWith(m_TeammateAlertPrefix, System.StringComparison.Ordinal)
+				? m_AlertMessage
+				: string.Concat(m_TeammateAlertPrefix, m_AlertMessage);
+		}
+
+		return m_DefaultTeammateAlertMessage;
+	}
+
+	private void ShowBanner(ETeamType victimTeam, bool isLocalPlayerVictim)
+	{
+		string message = ResolveAlertMessage(isLocalPlayerVictim);
 		Color teamColor = victimTeam == ETeamType.Red ? m_RedTeamColor : m_BlueTeamColor;
 		Color mainColor = m_UseTeamColorForMainText ? teamColor : m_FixedMainColor;
 		Color shadowColor = m_UseTeamColorForShadow ? teamColor : m_FixedShadowColor;

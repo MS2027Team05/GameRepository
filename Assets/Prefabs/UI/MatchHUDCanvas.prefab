@@ -502,6 +502,7 @@ MonoBehaviour:
   m_MainText: {fileID: 6597188117820283725}
   m_ShadowText: {fileID: 1418742548987468583}
   m_AlertMessage: "\u30DC\u30FC\u30EB\u304C\u596A\u53D6\u3055\u308C\u305F\uFF01"
+  m_TeammateAlertMessage: "\u5473\u65B9\u306E\u30DC\u30FC\u30EB\u304C\u596A\u53D6\u3055\u308C\u305F\uFF01"
   m_UseTeamColorForMainText: 0
   m_UseTeamColorForShadow: 0
   m_FixedMainColor: {r: 1, g: 1, b: 1, a: 1}
@@ -1269,6 +1270,9 @@ MonoBehaviour:
   m_RedScoreText: {fileID: 2791591041174285542}
   m_BlueScoreText: {fileID: 7381291919241718554}
   m_CountdownText: {fileID: 4365835241593593363}
+  m_ReadyMessage: Ready..
+  m_GoMessage: GO!
+  m_GoDisplayDuration: 0.8
   m_GoalBannerRoot: {fileID: 4631535306536529436}
   m_GoalMessageText: {fileID: 2079238379722477164}
   m_GoalBannerMessage: GOAL!!
@@ -1276,7 +1280,7 @@ MonoBehaviour:
   m_BlueGoalColor: {r: 0, g: 0, b: 1, a: 1}
   m_GoalSlideDuration: 0.75
   m_GoalSlideStartOffsetX: 1400
-  m_ReplayBannerRoot: {fileID: 0}
+  m_ReplayBannerRoot: {fileID: 548643000877855390}
   m_ReplayMessageText: {fileID: 8568786668541720592}
   m_ReplayMessage: 
 --- !u!1 &6831822663116084193

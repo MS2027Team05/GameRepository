@@ -22,6 +22,12 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 		[SerializeField] private RectTransform m_RectTransform;
 		[SerializeField] private Image m_BackgroundImage;
 		[SerializeField] private TMP_Text m_NameText;
+		[Tooltip("準備完了表示の親オブジェクト(背景とアイコンをまとめて表示切替する場合・任意)")]
+		[SerializeField] private GameObject m_ReadyStatusRoot;
+		[Tooltip("準備完了表示の背景Image")]
+		[SerializeField] private Image m_ReadyStatusBackgroundImage;
+		[Tooltip("準備完了を示すアイコンImage")]
+		[SerializeField] private Image m_ReadyStatusIconImage;
 
 		public ETeamType Team => m_Team;
 		public int SlotIndex => m_SlotIndex;
@@ -29,6 +35,9 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 		public RectTransform RectTransform => m_RectTransform;
 		public Image BackgroundImage => m_BackgroundImage;
 		public TMP_Text NameText => m_NameText;
+		public GameObject ReadyStatusRoot => m_ReadyStatusRoot;
+		public Image ReadyStatusBackgroundImage => m_ReadyStatusBackgroundImage;
+		public Image ReadyStatusIconImage => m_ReadyStatusIconImage;
 	}
 
 	private const float m_MinScaleEpsilon = 0.001f;
@@ -39,6 +48,18 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 	[Header("ネームプレート背景スプライト(チーム別)")]
 	[SerializeField] private Sprite m_RedBackgroundSprite;
 	[SerializeField] private Sprite m_BlueBackgroundSprite;
+
+	[Header("準備完了表示設定(アイコン共通・背景チーム別)")]
+	[Tooltip("準備完了時に表示するアイコンSprite")]
+	[SerializeField] private Sprite m_ReadyIconSprite;
+	[Tooltip("未完了時に表示するアイコンSprite(任意。未設定かつ背景維持時はアイコンのみ非表示)")]
+	[SerializeField] private Sprite m_NotReadyIconSprite;
+	[Tooltip("Redチームの準備状態表示背景Sprite(Ready / NotReady共通)")]
+	[SerializeField] private Sprite m_RedReadyBackgroundSprite;
+	[Tooltip("Blueチームの準備状態表示背景Sprite(Ready / NotReady共通)")]
+	[SerializeField] private Sprite m_BlueReadyBackgroundSprite;
+	[Tooltip("有効時、準備未完了プレイヤーのReady表示ルートごと非表示にします")]
+	[SerializeField] private bool m_HideReadyStatusWhenNotReady;
 
 	[Header("ネームプレートスロット(Red 0,1 / Blue 0,1)")]
 	[SerializeField] private NamePlateSlot[] m_NamePlateSlots;
@@ -208,6 +229,48 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 				plate.NameText.text = targetName;
 			}
 		}
+
+		ApplyReadyStatusVisuals(plate, info.Team, info.PlayerData.IsReady);
+	}
+
+	private void ApplyReadyStatusVisuals(NamePlateSlot plate, ETeamType team, bool isReady)
+	{
+		bool showReadyRoot = isReady || !m_HideReadyStatusWhenNotReady;
+		if (plate.ReadyStatusRoot != null && plate.ReadyStatusRoot.activeSelf != showReadyRoot)
+		{
+			plate.ReadyStatusRoot.SetActive(showReadyRoot);
+		}
+
+		if (plate.ReadyStatusBackgroundImage != null)
+		{
+			Sprite bgSprite = team == ETeamType.Red
+				? m_RedReadyBackgroundSprite
+				: m_BlueReadyBackgroundSprite;
+			if (bgSprite != null && plate.ReadyStatusBackgroundImage.sprite != bgSprite)
+			{
+				plate.ReadyStatusBackgroundImage.sprite = bgSprite;
+			}
+
+			if (plate.ReadyStatusBackgroundImage.enabled != showReadyRoot)
+			{
+				plate.ReadyStatusBackgroundImage.enabled = showReadyRoot;
+			}
+		}
+
+		if (plate.ReadyStatusIconImage != null)
+		{
+			Sprite iconSprite = isReady ? m_ReadyIconSprite : m_NotReadyIconSprite;
+			if (iconSprite != null && plate.ReadyStatusIconImage.sprite != iconSprite)
+			{
+				plate.ReadyStatusIconImage.sprite = iconSprite;
+			}
+
+			bool showIcon = showReadyRoot && (isReady || m_NotReadyIconSprite != null);
+			if (plate.ReadyStatusIconImage.enabled != showIcon)
+			{
+				plate.ReadyStatusIconImage.enabled = showIcon;
+			}
+		}
 	}
 
 	private void PositionPlate(RectTransform plateRect, Vector2 canvasLocalPoint)
@@ -265,6 +328,16 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 			if (plate.NameText != null)
 			{
 				plate.NameText.raycastTarget = false;
+			}
+
+			if (plate.ReadyStatusBackgroundImage != null)
+			{
+				plate.ReadyStatusBackgroundImage.raycastTarget = false;
+			}
+
+			if (plate.ReadyStatusIconImage != null)
+			{
+				plate.ReadyStatusIconImage.raycastTarget = false;
 			}
 		}
 	}

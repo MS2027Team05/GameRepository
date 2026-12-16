@@ -20164,7 +20164,7 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   m_MatchDurationSeconds: 300
   m_StartAutomatically: 1
-  m_CountdownDurationSeconds: 5
+  m_CountdownDurationSeconds: 1
   m_PlayerSpawner: {fileID: 2066604226}
   m_Ball: {fileID: 146070833806134462}
   m_FinishMatchTransitionDelay: 0

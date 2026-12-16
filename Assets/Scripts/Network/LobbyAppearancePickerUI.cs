@@ -1,6 +1,5 @@
 ﻿using System;
 using DG.Tweening;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -29,13 +28,17 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		[Tooltip("モデル切替用矢印スプライト")]
 		[SerializeField] private Sprite m_ModelArrowSprite;
 
+		[Tooltip("タイプ表示(TYPE A / TYPE B)の背景スプライト(任意)")]
+		[SerializeField] private Sprite m_TypeBackgroundSprite;
+
 		public Sprite ModelArrowSprite => m_ModelArrowSprite;
+		public Sprite TypeBackgroundSprite => m_TypeBackgroundSprite;
 	}
 
 	private const float m_DefaultArrowNudgeDistance = 6.0f;
 	private const float m_DefaultArrowNudgeDuration = 0.7f;
-	private const float m_DefaultTypePunchScale = 0.14f;
-	private const float m_DefaultTypePunchDuration = 0.22f;
+	private const float m_DefaultTypeScrollDistance = 24.0f;
+	private const float m_DefaultTypeTransitionDuration = 0.12f;
 	private const float m_DefaultCanvasMarginX = 20.0f;
 
 	[Header("参照")]
@@ -48,8 +51,8 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 	[SerializeField] private Button m_NextModelButton;
 	[SerializeField] private Image m_PrevModelArrowImage;
 	[SerializeField] private Image m_NextModelArrowImage;
+	[SerializeField] private Image m_SelectedModelTypeBackgroundImage;
 	[SerializeField] private Image m_SelectedModelTypeImage;
-	[SerializeField] private TMP_Text m_GuideLabelText;
 
 	[Header("チーム別UIスプライト設定")]
 	[SerializeField] private TeamThemeSprites m_RedTeamTheme;
@@ -60,10 +63,10 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 	[SerializeField] private float m_ArrowIdleNudgeDistance;
 	[Tooltip("未Ready時の矢印往復の片道時間(秒、0以下時は0.7秒)")]
 	[SerializeField] private float m_ArrowIdleNudgeDuration;
-	[Tooltip("モデル変更時にタイプ画像を弾ませるスケール量(0以下時は0.14)")]
-	[SerializeField] private float m_TypePunchScale;
-	[Tooltip("モデル変更時の弾み時間(秒、0以下時は0.22秒)")]
-	[SerializeField] private float m_TypePunchDuration;
+	[Tooltip("モデル変更時の文字画像スクロール距離(px、0以下時は24px)")]
+	[SerializeField] private float m_TypeScrollDistance;
+	[Tooltip("モデル変更時のフェードアウト/イン片道時間(秒、0以下時は0.12秒)")]
+	[SerializeField] private float m_TypeTransitionDuration;
 
 	[Header("ローカルプレイヤー追従設定")]
 	[Tooltip("有効時、モデル選択バーをローカルプレイヤーの台座位置へ追従配置します")]
@@ -81,15 +84,21 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 	private bool m_CanCustomize;
 	private bool m_IsInitialized;
 	private bool m_HasCachedArrowBasePos;
+	private bool m_HasCachedTypeBasePos;
+	private bool m_HasAppliedInitialTypeSprite;
+	private bool m_HasPendingTransition;
+	private int m_PendingTransitionDirection = 1;
 	private Vector2 m_PrevArrowBasePos;
 	private Vector2 m_NextArrowBasePos;
+	private Vector2 m_SelectedTypeBasePos;
+	private Sprite m_PendingTargetSprite;
 	private LobbyPlayerData m_CurrentLocalPlayer;
 	private RectTransform m_CachedCanvasRect;
 	private Camera m_CachedUiCamera;
 	private Camera m_CachedMainCamera;
 	private Tween m_PrevArrowTween;
 	private Tween m_NextArrowTween;
-	private Tween m_TypePunchTween;
+	private Sequence m_TypeTransitionSequence;
 
 	/// <summary>
 	/// 初期化処理を行います。LobbyManager参照の注入とイベント登録を実行します。
@@ -119,6 +128,7 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 
 		m_IsInitialized = true;
 		CacheArrowBasePositions();
+		CacheTypeBasePosition();
 		SetupListeners();
 		SetupOptionVisuals();
 	}
@@ -131,13 +141,13 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 	private void OnDisable()
 	{
 		StopArrowIdleAnimation();
-		KillTypePunchTween();
+		KillTypeTransitionTween(true);
 	}
 
 	private void OnDestroy()
 	{
 		StopArrowIdleAnimation();
-		KillTypePunchTween();
+		KillTypeTransitionTween(true);
 	}
 
 	private void LateUpdate()
@@ -327,14 +337,14 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		EnsureFocusGlow(m_PrevModelButton);
 		EnsureFocusGlow(m_NextModelButton);
 
+		if (m_SelectedModelTypeBackgroundImage != null)
+		{
+			m_SelectedModelTypeBackgroundImage.raycastTarget = false;
+		}
+
 		if (m_SelectedModelTypeImage != null)
 		{
 			m_SelectedModelTypeImage.raycastTarget = false;
-		}
-
-		if (m_GuideLabelText != null)
-		{
-			m_GuideLabelText.raycastTarget = false;
 		}
 	}
 
@@ -377,26 +387,33 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 			nextType = m_ModelOptions[nextIndex].CharacterType;
 		}
 
+		m_PendingTransitionDirection = delta < 0 ? -1 : 1;
+		m_HasPendingTransition = true;
 		m_LobbyManager.SetCharacterType(nextType);
-		PlayTypeChangeFeedback();
 	}
 
 	private void ApplyTeamThemeSprites(ETeamType team)
 	{
 		TeamThemeSprites theme = team == ETeamType.Red ? m_RedTeamTheme : m_BlueTeamTheme;
-		if (theme.ModelArrowSprite == null)
+
+		if (theme.ModelArrowSprite != null)
 		{
-			return;
+			if (m_PrevModelArrowImage != null && m_PrevModelArrowImage.sprite != theme.ModelArrowSprite)
+			{
+				m_PrevModelArrowImage.sprite = theme.ModelArrowSprite;
+			}
+
+			if (m_NextModelArrowImage != null && m_NextModelArrowImage.sprite != theme.ModelArrowSprite)
+			{
+				m_NextModelArrowImage.sprite = theme.ModelArrowSprite;
+			}
 		}
 
-		if (m_PrevModelArrowImage != null && m_PrevModelArrowImage.sprite != theme.ModelArrowSprite)
+		if (m_SelectedModelTypeBackgroundImage != null &&
+			theme.TypeBackgroundSprite != null &&
+			m_SelectedModelTypeBackgroundImage.sprite != theme.TypeBackgroundSprite)
 		{
-			m_PrevModelArrowImage.sprite = theme.ModelArrowSprite;
-		}
-
-		if (m_NextModelArrowImage != null && m_NextModelArrowImage.sprite != theme.ModelArrowSprite)
-		{
-			m_NextModelArrowImage.sprite = theme.ModelArrowSprite;
+			m_SelectedModelTypeBackgroundImage.sprite = theme.TypeBackgroundSprite;
 		}
 	}
 
@@ -407,18 +424,40 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 			return;
 		}
 
+		Sprite targetSprite = null;
 		for (int i = 0; i < m_ModelOptions.Length; i++)
 		{
 			if (m_ModelOptions[i].CharacterType == selectedType &&
 				m_ModelOptions[i].TypeDisplaySprite != null)
 			{
-				if (m_SelectedModelTypeImage.sprite != m_ModelOptions[i].TypeDisplaySprite)
-				{
-					m_SelectedModelTypeImage.sprite = m_ModelOptions[i].TypeDisplaySprite;
-				}
+				targetSprite = m_ModelOptions[i].TypeDisplaySprite;
 				break;
 			}
 		}
+
+		if (targetSprite == null)
+		{
+			return;
+		}
+
+		if (!m_HasAppliedInitialTypeSprite)
+		{
+			CacheTypeBasePosition();
+			m_HasAppliedInitialTypeSprite = true;
+			m_PendingTargetSprite = targetSprite;
+			m_SelectedModelTypeImage.sprite = targetSprite;
+			ResetTypeVisualTransformAndAlpha();
+			return;
+		}
+
+		if (m_PendingTargetSprite == targetSprite)
+		{
+			return;
+		}
+
+		int direction = m_HasPendingTransition ? m_PendingTransitionDirection : 1;
+		m_HasPendingTransition = false;
+		PlayTypeTransition(targetSprite, direction);
 	}
 
 	private void StartArrowIdleAnimation()
@@ -483,35 +522,85 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 		}
 	}
 
-	private void PlayTypeChangeFeedback()
+	private void CacheTypeBasePosition()
+	{
+		if (m_HasCachedTypeBasePos || m_SelectedModelTypeImage == null)
+		{
+			return;
+		}
+
+		m_SelectedTypeBasePos = m_SelectedModelTypeImage.rectTransform.anchoredPosition;
+		m_HasCachedTypeBasePos = true;
+	}
+
+	private void ResetTypeVisualTransformAndAlpha()
 	{
 		if (m_SelectedModelTypeImage == null)
 		{
 			return;
 		}
 
-		KillTypePunchTween();
-		m_SelectedModelTypeImage.transform.localScale = Vector3.one;
+		if (m_HasCachedTypeBasePos)
+		{
+			m_SelectedModelTypeImage.rectTransform.anchoredPosition = m_SelectedTypeBasePos;
+		}
 
-		float punchScale = m_TypePunchScale > 0.001f ? m_TypePunchScale : m_DefaultTypePunchScale;
-		float punchDuration = m_TypePunchDuration > 0.01f ? m_TypePunchDuration : m_DefaultTypePunchDuration;
-
-		m_TypePunchTween = m_SelectedModelTypeImage.transform
-			.DOPunchScale(Vector3.one * punchScale, punchDuration, 1, 0.5f)
-			.SetUpdate(true);
+		Color color = m_SelectedModelTypeImage.color;
+		color.a = 1.0f;
+		m_SelectedModelTypeImage.color = color;
 	}
 
-	private void KillTypePunchTween()
+	private void PlayTypeTransition(Sprite nextSprite, int direction)
 	{
-		if (m_TypePunchTween != null)
+		if (m_SelectedModelTypeImage == null || nextSprite == null)
 		{
-			m_TypePunchTween.Kill();
-			m_TypePunchTween = null;
+			return;
+		}
+
+		CacheTypeBasePosition();
+		KillTypeTransitionTween(false);
+		ResetTypeVisualTransformAndAlpha();
+		m_PendingTargetSprite = nextSprite;
+
+		RectTransform rect = m_SelectedModelTypeImage.rectTransform;
+		float distance = m_TypeScrollDistance > 0.01f ? m_TypeScrollDistance : m_DefaultTypeScrollDistance;
+		float duration = m_TypeTransitionDuration > 0.01f ? m_TypeTransitionDuration : m_DefaultTypeTransitionDuration;
+		float exitOffsetX = -(direction < 0 ? -1.0f : 1.0f) * distance;
+
+		Sequence sequence = DOTween.Sequence().SetUpdate(true);
+		sequence.Append(rect.DOAnchorPosX(m_SelectedTypeBasePos.x + exitOffsetX, duration).SetEase(Ease.InQuad));
+		sequence.Join(m_SelectedModelTypeImage.DOFade(0.0f, duration).SetEase(Ease.InQuad));
+		sequence.AppendCallback(() =>
+		{
+			if (m_SelectedModelTypeImage != null)
+			{
+				m_SelectedModelTypeImage.sprite = nextSprite;
+				rect.anchoredPosition = new Vector2(m_SelectedTypeBasePos.x - exitOffsetX, m_SelectedTypeBasePos.y);
+			}
+		});
+		sequence.Append(rect.DOAnchorPosX(m_SelectedTypeBasePos.x, duration).SetEase(Ease.OutQuad));
+		sequence.Join(m_SelectedModelTypeImage.DOFade(1.0f, duration).SetEase(Ease.OutQuad));
+		sequence.OnComplete(() => m_TypeTransitionSequence = null);
+
+		m_TypeTransitionSequence = sequence;
+	}
+
+	private void KillTypeTransitionTween(bool snapToTarget)
+	{
+		if (m_TypeTransitionSequence != null)
+		{
+			m_TypeTransitionSequence.Kill();
+			m_TypeTransitionSequence = null;
 		}
 
 		if (m_SelectedModelTypeImage != null)
 		{
-			m_SelectedModelTypeImage.transform.localScale = Vector3.one;
+			if (snapToTarget && m_PendingTargetSprite != null)
+			{
+				m_SelectedModelTypeImage.sprite = m_PendingTargetSprite;
+			}
+
+			ResetTypeVisualTransformAndAlpha();
 		}
 	}
 }

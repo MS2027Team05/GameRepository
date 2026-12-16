@@ -1,4 +1,5 @@
-﻿using TMPro;
+﻿using System.Collections.Generic;
+using TMPro;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -7,8 +8,8 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 試合終了後のリザルト画面を制御するUIコントローラー。
-/// チーム得点・勝敗結果の表示、ローカルプレイヤーの個人表彰表示、
-/// およびタイトル画面・ロビーへの復帰を担当します。
+/// チーム得点・勝敗結果の表示、各参加プレイヤーのモデル・カラー・名前の表示、
+/// ローカルプレイヤーの個人表彰表示、およびタイトル画面・ロビーへの復帰を担当します。
 /// </summary>
 public class ResultUIController : MonoBehaviour
 {
@@ -16,6 +17,12 @@ public class ResultUIController : MonoBehaviour
 	[SerializeField] private TextMeshProUGUI m_RedScoreText;
 	[SerializeField] private TextMeshProUGUI m_BlueScoreText;
 	[SerializeField] private TextMeshProUGUI m_WinnerResultText;
+
+	[Header("参加プレイヤー表示(3Dキャラクター台座)")]
+	[Tooltip("リザルトシーン上に配置されたLobbyPlayerDisplayの配列(前半分Red・後半分Blue)")]
+	[SerializeField] private LobbyPlayerDisplay[] m_PlayerDisplays;
+	[Tooltip("プレイヤー外見カタログ参照(チームカラー適用用・任意)")]
+	[SerializeField] private PlayerAppearanceCatalog m_AppearanceCatalog;
 
 	[Header("ローカル個人表彰UI(任意)")]
 	[Tooltip("ローカルプレイヤーの個人表彰全体を覆うパネル(背景を含む親オブジェクト)")]
@@ -113,8 +120,98 @@ public class ResultUIController : MonoBehaviour
 			}
 		}
 
+		SessionPlayerDataStore store = SessionPlayerDataStore.Instance;
+
+		// 参加プレイヤーの3Dモデル・名前表示
+		DisplayPlayerModels(store);
+
 		// ローカルプレイヤーの個人表彰表示
-		DisplayLocalPlayerAwards(SessionPlayerDataStore.Instance);
+		DisplayLocalPlayerAwards(store);
+	}
+
+	private void DisplayPlayerModels(SessionPlayerDataStore store)
+	{
+		if (m_PlayerDisplays == null || m_PlayerDisplays.Length == 0)
+		{
+			return;
+		}
+
+		for (int i = 0; i < m_PlayerDisplays.Length; i++)
+		{
+			if (m_PlayerDisplays[i] != null)
+			{
+				m_PlayerDisplays[i].gameObject.SetActive(false);
+			}
+		}
+
+		IReadOnlyDictionary<ulong, LobbyPlayerData> allPlayers = store != null
+			? store.GetAllPlayerData()
+			: null;
+		if (allPlayers == null || allPlayers.Count == 0)
+		{
+			return;
+		}
+
+		var redPlayers = new List<LobbyPlayerData>();
+		var bluePlayers = new List<LobbyPlayerData>();
+		foreach (KeyValuePair<ulong, LobbyPlayerData> kvp in allPlayers)
+		{
+			LobbyPlayerData playerData = kvp.Value;
+			if (playerData.Team == ETeamType.Red)
+			{
+				redPlayers.Add(playerData);
+			}
+			else if (playerData.Team == ETeamType.Blue)
+			{
+				bluePlayers.Add(playerData);
+			}
+		}
+
+		int halfSlots = Mathf.Max(1, m_PlayerDisplays.Length / 2);
+		AssignTeamDisplays(redPlayers, 0, halfSlots);
+		AssignTeamDisplays(bluePlayers, halfSlots, m_PlayerDisplays.Length - halfSlots);
+	}
+
+	private void AssignTeamDisplays(IReadOnlyList<LobbyPlayerData> teamPlayers, int startSlot, int maxSlots)
+	{
+		if (m_PlayerDisplays == null || maxSlots <= 0)
+		{
+			return;
+		}
+
+		int assignCount = Mathf.Min(teamPlayers.Count, maxSlots);
+		for (int i = 0; i < assignCount; i++)
+		{
+			int slotIndex = startSlot + i;
+			if (slotIndex < 0 || slotIndex >= m_PlayerDisplays.Length)
+			{
+				break;
+			}
+
+			LobbyPlayerDisplay display = m_PlayerDisplays[slotIndex];
+			if (display != null)
+			{
+				LobbyPlayerData playerData = teamPlayers[i];
+				display.gameObject.SetActive(true);
+				display.ApplyPlayerData(playerData, GetTeamColor(playerData.Team));
+				display.ResetAnimationState();
+			}
+		}
+	}
+
+	private Color GetTeamColor(ETeamType team)
+	{
+		if (m_AppearanceCatalog != null)
+		{
+			return m_AppearanceCatalog.GetTeamDisplayColor(team);
+		}
+
+		return team switch
+		{
+			ETeamType.Red => new Color(1.0f, 0.4f, 0.4f),
+			ETeamType.Blue => new Color(0.4f, 0.6f, 1.0f),
+			_ => Color.white,
+		};
 	}
 
 	private void DisplayLocalPlayerAwards(SessionPlayerDataStore store)
