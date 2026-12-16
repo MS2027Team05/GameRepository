@@ -1,4 +1,4 @@
-// BallController.cs
+﻿// BallController.cs
 using System;
 using System.Collections;
 using Unity.Netcode;
@@ -65,6 +65,15 @@ public class BallController : NetworkBehaviour
 
 	private readonly NetworkVariable<bool> m_IsShotInFlight =
 		new NetworkVariable<bool>();
+
+	// 最後にボールを投げたプレイヤーのClientId
+	private readonly NetworkVariable<ulong> m_LastThrowerClientId =
+		new NetworkVariable<ulong>();
+
+	/// <summary>
+	/// 最後にボールを投げたプレイヤーのClientIdを取得します。
+	/// </summary>
+	public ulong LastThrowerClientId => m_LastThrowerClientId.Value;
 
 	private Rigidbody m_Rigidbody;
 	private NetworkTransform m_NetworkTransform;
@@ -247,6 +256,7 @@ public class BallController : NetworkBehaviour
 			m_InitialRotation = transform.rotation;
 			m_LastReleaseOrigin = m_InitialPosition;
 			m_WasFriendlyPassAssisted = false;
+			m_LastThrowerClientId.Value = 0;
 			SetMatchPaused(MatchManager.Instance != null && MatchManager.Instance.MatchState != MatchManager.EMatchState.Playing);
 		}
 		m_HasHolder.OnValueChanged +=
@@ -820,6 +830,7 @@ public class BallController : NetworkBehaviour
 
 		m_LastPasserTeam = passerTeam;
 		m_LastPasserClientId = previousHolderClientId;
+		m_LastThrowerClientId.Value = previousHolderClientId;
 		m_IsPassInFlight = true;
 		m_IsShotInFlight.Value = true;
 		m_IsGoalHomingInFlight = !useTransform;
@@ -938,6 +949,7 @@ public class BallController : NetworkBehaviour
 
 		m_LastPasserTeam = passerTeam;
 		m_LastPasserClientId = previousHolderClientId;
+		m_LastThrowerClientId.Value = previousHolderClientId;
 		m_IsPassInFlight = true;
 		m_IsShotInFlight.Value = true;
 		m_IsGoalHomingInFlight = false;

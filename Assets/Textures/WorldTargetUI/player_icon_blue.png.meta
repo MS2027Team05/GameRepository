@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: a072c29095cf4434c828f9b2285225dc
+guid: b3378ee9e59fad24cb92cad56612e08d
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 3983633401551678934
-    second: ball_green_0
+      213: -3619022942411983996
+    second: player_icon_blue_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -113,13 +113,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: ball_green_0
+      name: player_icon_blue_0
       rect:
         serializedVersion: 2
         x: 0
         y: 0
-        width: 1113
-        height: 988
+        width: 1011
+        height: 881
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -128,8 +128,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 6dd6ed6f875b84730800000000000000
-      internalID: 3983633401551678934
+      spriteID: 4837b8beec5a6cdc0800000000000000
+      internalID: -3619022942411983996
       vertices: []
       indices: 
       edges: []

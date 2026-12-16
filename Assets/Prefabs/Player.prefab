@@ -2105,6 +2105,7 @@ MonoBehaviour:
   m_PlayerTemplate: {fileID: 7535788521457154430}
   m_PlayerBlue: {fileID: 8415711332120213857}
   m_PlayerRed: {fileID: 7401627640296912529}
+  m_BallMarkerDelayAfterThrow: 2
   m_BallHeightOffset: 0.5
   m_GoalHeightOffset: 3
   m_PlayerHeightOffset: 2
@@ -2130,10 +2131,9 @@ MonoBehaviour:
     m_Left: {x: -75, y: 0}
     m_Right: {x: 75, y: 0}
   m_BallNearDistance: 15
-  m_GoalNearDistance: 30
   m_PlayerNearDistance: 45
   m_BallNearAlpha: 0.75
-  m_GoalNearAlpha: 0.75
+  m_GoalAlpha: 0.66
   m_PlayerNearAlpha: 0.5
   m_HidePlayerMarkerWhenHoldingBall: 1
   m_RefreshInterval: 0.5

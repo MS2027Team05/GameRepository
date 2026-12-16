@@ -19,8 +19,47 @@ public class MatchHudController : MonoBehaviour
 	[Header("リプレイ演出中の文字(任意)")]
 	[SerializeField] private TMPro.TMP_Text m_ReplayMessageText;
 	[SerializeField] private string m_ReplayMessage;
+
+	[Header("ゴール演出アニメーション")]
+	[SerializeField] private Transform m_GoalAnnouncementRoot;
+	[SerializeField] private CanvasGroup m_GoalAnnouncementCanvasGroup;
+	[SerializeField] private UnityEngine.UI.Image m_GoalAnnouncementImage;
+
+	[SerializeField] private Sprite m_RedGoalSprite;
+	[SerializeField] private Sprite m_BlueGoalSprite;
+
+	[SerializeField, Min(0.01f)]
+	private float m_GoalAnimationDuration = 0.7f;
+
+	[SerializeField, Min(1f)]
+	private float m_GoalStartScale = 1.8f;
+
 	private string m_LastGoalMessage;
 	private int m_LastCountdownSeconds = -1;
+
+	private Coroutine m_GoalAnimationCoroutine;
+	private Vector3 m_GoalOriginalScale;
+	private bool m_WasGoalVisible;
+	private Sprite m_LastGoalSprite;
+
+	private void Awake()
+	{
+		if (m_GoalAnnouncementRoot != null)
+		{
+			m_GoalOriginalScale =
+				m_GoalAnnouncementRoot.localScale;
+		}
+
+		if (m_GoalAnnouncementCanvasGroup != null)
+		{
+			m_GoalAnnouncementCanvasGroup.alpha = 0f;
+		}
+
+		if (m_GoalAnnouncementImage != null)
+		{
+			m_GoalAnnouncementImage.enabled = false;
+		}
+	}
 
 	private void OnEnable()
 	{
@@ -45,6 +84,11 @@ public class MatchHudController : MonoBehaviour
 
 	private void OnDisable()
 	{
+		if (m_GoalAnimationCoroutine != null)
+		{
+			StopCoroutine(m_GoalAnimationCoroutine);
+			m_GoalAnimationCoroutine = null;
+		}
 		if (m_GoalMessageText != null) m_GoalMessageText.enabled = false;
 		if (m_ReplayMessageText != null) m_ReplayMessageText.enabled = false;
 		if (m_MatchManager == null)
@@ -105,28 +149,119 @@ public class MatchHudController : MonoBehaviour
 
 	private void UpdateGoalMessage()
 	{
-		if (m_GoalMessageText == null) return;
-		bool visible = m_MatchManager != null && m_MatchManager.IsSpawned &&
-			m_MatchManager.MatchState == MatchManager.EMatchState.GoalCelebration;
+		if (m_GoalAnnouncementImage == null) return;
+
+		bool visible =
+			m_MatchManager != null &&
+			m_MatchManager.IsSpawned &&
+			m_MatchManager.MatchState ==
+				MatchManager.EMatchState.GoalCelebration;
+
 		if (!visible)
 		{
-			m_GoalMessageText.enabled = false;
+			m_GoalAnnouncementImage.enabled = false;
+			m_WasGoalVisible = false;
+
+			if (m_GoalAnimationCoroutine != null)
+			{
+				StopCoroutine(m_GoalAnimationCoroutine);
+				m_GoalAnimationCoroutine = null;
+			}
+
 			return;
 		}
 
-		// 同期された得点先を使い、HUDの再有効化や途中接続時にも文言を復元します。
-		string message = m_MatchManager.GoalScoringTeam switch
+		Sprite goalSprite = m_MatchManager.GoalScoringTeam switch
 		{
-			ETeamType.Red => m_RedGoalMessage,
-			ETeamType.Blue => m_BlueGoalMessage,
-			_ => string.Empty,
+			ETeamType.Red => m_RedGoalSprite,
+			ETeamType.Blue => m_BlueGoalSprite,
+			_ => null,
 		};
-		m_GoalMessageText.enabled = !string.IsNullOrWhiteSpace(message);
-		if (message != m_LastGoalMessage)
+
+		if (goalSprite == null)
 		{
-			m_LastGoalMessage = message;
-			m_GoalMessageText.SetText(message);
+			m_GoalAnnouncementImage.enabled = false;
+			return;
 		}
+
+		bool isNewAnnouncement =
+			!m_WasGoalVisible ||
+			goalSprite != m_LastGoalSprite;
+
+		m_GoalAnnouncementImage.sprite = goalSprite;
+		m_GoalAnnouncementImage.enabled = true;
+
+		if (isNewAnnouncement)
+		{
+			m_WasGoalVisible = true;
+			m_LastGoalSprite = goalSprite;
+
+			if (m_GoalAnimationCoroutine != null)
+			{
+				StopCoroutine(m_GoalAnimationCoroutine);
+			}
+
+			m_GoalAnimationCoroutine =
+				StartCoroutine(PlayGoalAnnouncement());
+		}
+	}
+
+	private System.Collections.IEnumerator PlayGoalAnnouncement()
+	{
+		Transform target = m_GoalAnnouncementRoot;
+
+		if (target == null)
+		{
+			target = m_GoalAnnouncementImage.transform;
+		}
+
+		Vector3 originalScale =
+			m_GoalAnnouncementRoot != null
+				? m_GoalOriginalScale
+				: target.localScale;
+
+		Vector3 startScale =
+			originalScale * m_GoalStartScale;
+
+		target.localScale = startScale;
+
+		if (m_GoalAnnouncementCanvasGroup != null)
+		{
+			m_GoalAnnouncementCanvasGroup.alpha = 0f;
+		}
+
+		float elapsed = 0f;
+		float duration = Mathf.Max(0.01f, m_GoalAnimationDuration);
+
+		while (elapsed < duration)
+		{
+			elapsed += Time.unscaledDeltaTime;
+
+			float t = Mathf.Clamp01(elapsed / duration);
+			float easedT = 1f - Mathf.Pow(1f - t, 3f);
+
+			target.localScale = Vector3.Lerp(
+				startScale,
+				originalScale,
+				easedT
+			);
+
+			if (m_GoalAnnouncementCanvasGroup != null)
+			{
+				m_GoalAnnouncementCanvasGroup.alpha = easedT;
+			}
+
+			yield return null;
+		}
+
+		target.localScale = originalScale;
+
+		if (m_GoalAnnouncementCanvasGroup != null)
+		{
+			m_GoalAnnouncementCanvasGroup.alpha = 1f;
+		}
+
+		m_GoalAnimationCoroutine = null;
 	}
 
 	private void UpdateCountdown()
