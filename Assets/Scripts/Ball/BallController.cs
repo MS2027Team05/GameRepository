@@ -138,9 +138,9 @@ public partial class BallController : NetworkBehaviour
 	public event Action<ulong, ulong, ETeamType, ETeamType, Vector3> BallStealStartedFromEnemy;
 
 	/// <summary>
-	/// 全クライアント向けに、電撃により保持者からボールが引き剥がされた瞬間に通知します(被奪取者チーム, 奪取者チーム)。
+	/// 全クライアント向けに、電撃により保持者からボールが引き剥がされた瞬間に通知します(被奪取者ClientId, 被奪取者チーム, 奪取者チーム)。
 	/// </summary>
-	public static event Action<ETeamType, ETeamType> BallStolenAlertClient;
+	public static event Action<ulong, ETeamType, ETeamType> BallStolenAlertClient;
 
 	/// <summary>
 	/// ボールの所持状態が変化したときに通知します(現在所持されている場合はtrue)。
@@ -645,7 +645,7 @@ public partial class BallController : NetworkBehaviour
 					newHolderTeam,
 					oldHolderTeam,
 					transform.position);
-				NotifyBallStolenRpc(oldHolderTeam, newHolderTeam);
+				NotifyBallStolenRpc(oldHolderClientId, oldHolderTeam, newHolderTeam);
 			}
 		}
 
@@ -1627,9 +1627,9 @@ public partial class BallController : NetworkBehaviour
 	}
 
 	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
-	private void NotifyBallStolenRpc(ETeamType victimTeam, ETeamType stealerTeam)
+	private void NotifyBallStolenRpc(ulong victimClientId, ETeamType victimTeam, ETeamType stealerTeam)
 	{
-		BallStolenAlertClient?.Invoke(victimTeam, stealerTeam);
+		BallStolenAlertClient?.Invoke(victimClientId, victimTeam, stealerTeam);
 	}
 
 	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]

@@ -7,6 +7,9 @@ using UnityEngine;
 public class MatchHudController : MonoBehaviour
 {
 	private const string m_DefaultGoalBannerMessage = "GOAL!!!";
+	private const string m_DefaultReadyMessage = "Ready...";
+	private const string m_DefaultGoMessage = "Go!";
+	private const float m_DefaultGoDisplayDuration = 0.8f;
 	private const float m_DefaultGoalSlideDuration = 0.45f;
 	private const float m_DefaultGoalSlideStartOffsetX = 1200.0f;
 	private const float m_GoalSlideOffscreenMargin = 100.0f;
@@ -18,6 +21,13 @@ public class MatchHudController : MonoBehaviour
 	[SerializeField] private TMPro.TMP_Text m_RedScoreText;
 	[SerializeField] private TMPro.TMP_Text m_BlueScoreText;
 	[SerializeField] private TMPro.TMP_Text m_CountdownText;
+	[Header("カウントダウン設定")]
+	[Tooltip("カウントダウン中に表示する開始前文言です(未設定時はReady...)。")]
+	[SerializeField] private string m_ReadyMessage;
+	[Tooltip("試合開始直後に表示する文言です(未設定時はGo!)。")]
+	[SerializeField] private string m_GoMessage;
+	[Tooltip("Go!を表示し続ける秒数です(0以下で既定値0.8秒)。")]
+	[SerializeField] private float m_GoDisplayDuration;
 	[Header("得点演出中の文字")]
 	[Tooltip("文字と背景板をまとめてスライド・表示切替する場合の親RectTransform(任意)。")]
 	[SerializeField] private RectTransform m_GoalBannerRoot;
@@ -38,7 +48,10 @@ public class MatchHudController : MonoBehaviour
 	[SerializeField] private TMPro.TMP_Text m_ReplayMessageText;
 	[SerializeField] private string m_ReplayMessage;
 	private string m_LastGoalMessage;
-	private int m_LastCountdownSeconds = -1;
+	private string m_LastDisplayedCountdownText;
+	private bool m_HasTrackedMatchState;
+	private MatchManager.EMatchState m_PreviousMatchState = MatchManager.EMatchState.Waiting;
+	private double m_GoHideDeadline = -1d;
 	private bool m_HasShownReplayMessage;
 	private Tween m_GoalSlideTween;
 	private Vector2 m_GoalMessageBaseAnchoredPos;
@@ -75,6 +88,10 @@ public class MatchHudController : MonoBehaviour
 	private void OnDisable()
 	{
 		HideGoalBanner();
+		if (m_CountdownText != null) m_CountdownText.enabled = false;
+		m_HasTrackedMatchState = false;
+		m_GoHideDeadline = -1d;
+		m_LastDisplayedCountdownText = null;
 		if (m_ReplayBannerRoot != null) m_ReplayBannerRoot.SetActive(false);
 		if (m_ReplayMessageText != null) m_ReplayMessageText.enabled = false;
 		m_HasShownReplayMessage = false;
@@ -131,7 +148,8 @@ public class MatchHudController : MonoBehaviour
 	{
 		if (m_ReplayMessageText == null && m_ReplayBannerRoot == null) return;
 		bool visible = m_MatchManager != null && m_MatchManager.IsSpawned &&
-			m_MatchManager.MatchState == MatchManager.EMatchState.GoalReplay;
+			m_MatchManager.MatchState == MatchManager.EMatchState.GoalReplay &&
+			!SpectatorDisplayManager.IsDisplay1Spectator;
 
 		if (m_ReplayBannerRoot != null && m_ReplayBannerRoot.activeSelf != visible)
 		{
@@ -309,22 +327,68 @@ public class MatchHudController : MonoBehaviour
 
 	private void UpdateCountdown()
 	{
-		if (m_MatchManager == null || m_CountdownText == null) return;
-		bool visible = m_MatchManager.IsSpawned && m_MatchManager.MatchState == MatchManager.EMatchState.Countdown;
-		m_CountdownText.enabled = visible;
-		if (!visible)
+		if (m_CountdownText == null)
 		{
-			m_LastCountdownSeconds = -1;
 			return;
 		}
 
-		// サーバー時刻から表示を算出し、数値が変化したときだけテキストを更新します。
-		int seconds = Mathf.Max(1, m_MatchManager.CountdownRemainingSeconds);
-		if (seconds != m_LastCountdownSeconds)
+		if (m_MatchManager == null || !m_MatchManager.IsSpawned)
 		{
-			m_LastCountdownSeconds = seconds;
-			m_CountdownText.SetText("{0}", seconds);
+			m_CountdownText.enabled = false;
+			m_HasTrackedMatchState = false;
+			m_GoHideDeadline = -1d;
+			m_LastDisplayedCountdownText = null;
+			return;
 		}
+
+		MatchManager.EMatchState currentState = m_MatchManager.MatchState;
+		if (!m_HasTrackedMatchState)
+		{
+			m_HasTrackedMatchState = true;
+			m_PreviousMatchState = currentState;
+		}
+
+		if (currentState == MatchManager.EMatchState.Countdown)
+		{
+			m_GoHideDeadline = -1d;
+			string readyText = !string.IsNullOrWhiteSpace(m_ReadyMessage) ? m_ReadyMessage : m_DefaultReadyMessage;
+			if (m_LastDisplayedCountdownText != readyText)
+			{
+				m_LastDisplayedCountdownText = readyText;
+				m_CountdownText.SetText(readyText);
+			}
+
+			m_CountdownText.enabled = true;
+			m_PreviousMatchState = currentState;
+			return;
+		}
+
+		if (currentState == MatchManager.EMatchState.Playing)
+		{
+			if (m_PreviousMatchState == MatchManager.EMatchState.Countdown)
+			{
+				float duration = m_GoDisplayDuration > 0.01f ? m_GoDisplayDuration : m_DefaultGoDisplayDuration;
+				m_GoHideDeadline = Time.unscaledTimeAsDouble + duration;
+			}
+
+			if (m_GoHideDeadline > 0d && Time.unscaledTimeAsDouble < m_GoHideDeadline)
+			{
+				string goText = !string.IsNullOrWhiteSpace(m_GoMessage) ? m_GoMessage : m_DefaultGoMessage;
+				if (m_LastDisplayedCountdownText != goText)
+				{
+					m_LastDisplayedCountdownText = goText;
+					m_CountdownText.SetText(goText);
+				}
+
+				m_CountdownText.enabled = true;
+				m_PreviousMatchState = currentState;
+				return;
+			}
+		}
+
+		m_GoHideDeadline = -1d;
+		m_CountdownText.enabled = false;
+		m_PreviousMatchState = currentState;
 	}
 
 	private void UpdateRedScore(int score)

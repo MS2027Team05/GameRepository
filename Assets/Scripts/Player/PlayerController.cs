@@ -47,6 +47,11 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		NetworkVariableReadPermission.Everyone,
 		NetworkVariableWritePermission.Owner);
 
+	// 終点座標の同期は最大約15Hzに間引き、10cm以上の変化時のみ通知します。
+	private const double m_MovingEffectEndPointSendInterval = 0.066d;
+	private const float m_MovingEffectEndPointThresholdSq = 0.01f;
+	private double m_LastMovingEffectEndPointSentAt = double.NegativeInfinity;
+
 	// 各担当者が実装するインターフェース・コンポーネント参照
 	private IGravityMover m_GravityMover;
 	private ISurfaceMover m_SurfaceMover;
@@ -822,11 +827,12 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		{
 			m_MovingEffect.SetActive(true);
 		}
-		UpdateMovingEffectPositions(targetPoint);
+		UpdateLocalMovingEffectPositions(targetPoint);
 
 		if (IsSpawned && IsOwner)
 		{
 			m_NetMovingEffectEndPoint.Value = targetPoint;
+			m_LastMovingEffectEndPointSentAt = Time.unscaledTimeAsDouble;
 			if (!m_NetIsMovingEffectActive.Value)
 			{
 				m_NetIsMovingEffectActive.Value = true;
@@ -836,6 +842,28 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	private void UpdateMovingEffectPositions(Vector3 targetPoint)
 	{
+		UpdateLocalMovingEffectPositions(targetPoint);
+
+		if (!IsSpawned || !IsOwner)
+		{
+			return;
+		}
+
+		double now = Time.unscaledTimeAsDouble;
+		if (now - m_LastMovingEffectEndPointSentAt < m_MovingEffectEndPointSendInterval)
+		{
+			return;
+		}
+
+		if ((m_NetMovingEffectEndPoint.Value - targetPoint).sqrMagnitude > m_MovingEffectEndPointThresholdSq)
+		{
+			m_NetMovingEffectEndPoint.Value = targetPoint;
+			m_LastMovingEffectEndPointSentAt = now;
+		}
+	}
+
+	private void UpdateLocalMovingEffectPositions(Vector3 targetPoint)
+	{
 		if (m_StartPoint != null)
 		{
 			m_StartPoint.position = transform.position;
@@ -843,11 +871,6 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		if (m_EndPoint != null)
 		{
 			m_EndPoint.position = targetPoint;
-		}
-
-		if (IsSpawned && IsOwner && (m_NetMovingEffectEndPoint.Value - targetPoint).sqrMagnitude > 0.0001f)
-		{
-			m_NetMovingEffectEndPoint.Value = targetPoint;
 		}
 	}
 
@@ -858,6 +881,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 			m_MovingEffect.SetActive(false);
 		}
 
+		m_LastMovingEffectEndPointSentAt = double.NegativeInfinity;
 		if (IsSpawned && IsOwner && m_NetIsMovingEffectActive.Value)
 		{
 			m_NetIsMovingEffectActive.Value = false;
@@ -1495,6 +1519,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	public override void OnNetworkDespawn()
 	{
 		StopActionAudio();
+		m_LastMovingEffectEndPointSentAt = double.NegativeInfinity;
 		m_IsMoveActionHeld = false;
 		m_IsMoveActionPending = false;
 		m_HasPendingAirMove = false;

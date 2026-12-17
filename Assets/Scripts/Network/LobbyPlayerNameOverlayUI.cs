@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using TMPro;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 /// <summary>
-/// ロビー画面上の最大4人のプレイヤーに対応する2D UIネームプレート(チーム背景画像+名前テキスト)を管理し、
+/// ロビー画面上の最大4人のプレイヤーに対応する2D UIネームプレート(チーム背景画像+名前テキスト+Ready表示/操作)を管理し、
 /// 3D空間の台座ワールド座標をスクリーン/Canvas座標へ投影して追従配置するクラス。
 /// </summary>
 public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
@@ -22,6 +24,12 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 		[SerializeField] private RectTransform m_RectTransform;
 		[SerializeField] private Image m_BackgroundImage;
 		[SerializeField] private TMP_Text m_NameText;
+		[Tooltip("準備状態表示の親オブジェクト(任意)")]
+		[SerializeField] private GameObject m_ReadyStatusRoot;
+		[Tooltip("準備状態表示Image(自他およびReady状態に応じた画像を表示)")]
+		[SerializeField] private Image m_ReadyStatusBackgroundImage;
+		[Tooltip("自スロットのReady切替用Button")]
+		[SerializeField] private Button m_ReadyButton;
 
 		public ETeamType Team => m_Team;
 		public int SlotIndex => m_SlotIndex;
@@ -29,6 +37,9 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 		public RectTransform RectTransform => m_RectTransform;
 		public Image BackgroundImage => m_BackgroundImage;
 		public TMP_Text NameText => m_NameText;
+		public GameObject ReadyStatusRoot => m_ReadyStatusRoot;
+		public Image ReadyStatusBackgroundImage => m_ReadyStatusBackgroundImage;
+		public Button ReadyButton => m_ReadyButton;
 	}
 
 	private const float m_MinScaleEpsilon = 0.001f;
@@ -39,6 +50,22 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 	[Header("ネームプレート背景スプライト(チーム別)")]
 	[SerializeField] private Sprite m_RedBackgroundSprite;
 	[SerializeField] private Sprite m_BlueBackgroundSprite;
+
+	[Header("準備状態表示スプライト(チーム別・統合画像/背景画像)")]
+	[Tooltip("Redチーム・自プレイヤー未Ready時の統合画像(未Ready文言+背景)")]
+	[SerializeField] private Sprite m_RedLocalNotReadySprite;
+	[Tooltip("Redチーム・他プレイヤー未Ready時の背景のみ画像")]
+	[FormerlySerializedAs("m_RedReadyBackgroundSprite")]
+	[SerializeField] private Sprite m_RedOtherNotReadySprite;
+	[Tooltip("Redチーム・Ready時の統合画像(Ready文言+背景・自他共通)")]
+	[SerializeField] private Sprite m_RedReadySprite;
+	[Tooltip("Blueチーム・自プレイヤー未Ready時の統合画像(未Ready文言+背景)")]
+	[SerializeField] private Sprite m_BlueLocalNotReadySprite;
+	[Tooltip("Blueチーム・他プレイヤー未Ready時の背景のみ画像")]
+	[FormerlySerializedAs("m_BlueReadyBackgroundSprite")]
+	[SerializeField] private Sprite m_BlueOtherNotReadySprite;
+	[Tooltip("Blueチーム・Ready時の統合画像(Ready文言+背景・自他共通)")]
+	[SerializeField] private Sprite m_BlueReadySprite;
 
 	[Header("ネームプレートスロット(Red 0,1 / Blue 0,1)")]
 	[SerializeField] private NamePlateSlot[] m_NamePlateSlots;
@@ -53,12 +80,16 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 	[Tooltip("Canvas左右端への見切れ防止パディング")]
 	[SerializeField] private float m_CanvasMarginX;
 
+	public event Action OnLocalReadyButtonClicked;
+
 	private readonly List<LobbyCharacterDisplayManager.SlotDisplayInfo> m_SlotBuffer =
 		new List<LobbyCharacterDisplayManager.SlotDisplayInfo>(4);
 
 	private RectTransform m_CachedCanvasRect;
 	private Camera m_CachedUiCamera;
 	private Camera m_CachedMainCamera;
+	private Button m_CurrentLocalReadyButton;
+	private int m_CurrentLocalSlotIndex = -1;
 	private bool m_IsOverlayVisible = true;
 
 	private void Awake()
@@ -70,6 +101,7 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 
 		ResolveCanvasReferences();
 		ConfigureNonRaycastVisuals();
+		SetupReadyButtons();
 		HideAllPlates();
 	}
 
@@ -92,6 +124,38 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 		{
 			UpdateAllNamePlates();
 		}
+	}
+
+	/// <summary>
+	/// 現在ローカルプレイヤーが着席しているスロットのReady切替Buttonを取得します。
+	/// </summary>
+	public Button GetLocalReadyButton()
+	{
+		if (!m_IsOverlayVisible || m_NamePlateSlots == null)
+		{
+			return null;
+		}
+
+		if (m_CurrentLocalReadyButton != null &&
+			m_CurrentLocalReadyButton.gameObject.activeInHierarchy &&
+			m_CurrentLocalReadyButton.IsInteractable())
+		{
+			return m_CurrentLocalReadyButton;
+		}
+
+		for (int i = 0; i < m_NamePlateSlots.Length; i++)
+		{
+			NamePlateSlot plate = m_NamePlateSlots[i];
+			if (plate.Root != null &&
+				plate.Root.activeInHierarchy &&
+				plate.ReadyButton != null &&
+				plate.ReadyButton.IsInteractable())
+			{
+				return plate.ReadyButton;
+			}
+		}
+
+		return null;
 	}
 
 	private void UpdateAllNamePlates()
@@ -128,6 +192,14 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 		Vector3 scaledWorldOffset = m_WorldPositionOffset;
 		scaledWorldOffset.y *= charScale;
 
+		bool hasNetwork = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+		ulong localClientId = hasNetwork ? NetworkManager.Singleton.LocalClientId : ulong.MaxValue;
+		bool isLocalSpectator = IsLocalSpectator();
+
+		Button previousLocalButton = m_CurrentLocalReadyButton;
+		Button nextLocalButton = null;
+		int nextLocalSlotIndex = -1;
+
 		for (int i = 0; i < m_NamePlateSlots.Length; i++)
 		{
 			NamePlateSlot plate = m_NamePlateSlots[i];
@@ -139,6 +211,7 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 			if (!TryFindSlotState(plate.Team, plate.SlotIndex, out LobbyCharacterDisplayManager.SlotDisplayInfo info) ||
 				!info.IsOccupied)
 			{
+				SetSlotReadyInteraction(plate, false);
 				SetPlateActive(plate.Root, false);
 				continue;
 			}
@@ -147,6 +220,7 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 			Vector3 screenPoint = mainCam.WorldToScreenPoint(worldPos);
 			if (screenPoint.z <= m_MinScaleEpsilon)
 			{
+				SetSlotReadyInteraction(plate, false);
 				SetPlateActive(plate.Root, false);
 				continue;
 			}
@@ -157,14 +231,30 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 				m_CachedUiCamera,
 				out Vector2 canvasLocalPoint))
 			{
+				SetSlotReadyInteraction(plate, false);
 				SetPlateActive(plate.Root, false);
 				continue;
 			}
 
+			bool isLocalSlot = hasNetwork &&
+				!isLocalSpectator &&
+				info.PlayerData.Team != ETeamType.Spectator &&
+				info.PlayerData.ClientId == localClientId;
+
 			SetPlateActive(plate.Root, true);
-			ApplyPlateVisuals(plate, info);
+			ApplyPlateVisuals(plate, info, isLocalSlot);
 			PositionPlate(plate.RectTransform, canvasLocalPoint);
+
+			if (isLocalSlot && plate.ReadyButton != null)
+			{
+				nextLocalButton = plate.ReadyButton;
+				nextLocalSlotIndex = i;
+			}
 		}
+
+		m_CurrentLocalSlotIndex = nextLocalSlotIndex;
+		m_CurrentLocalReadyButton = nextLocalButton;
+		SyncSelectionAfterSlotUpdate(previousLocalButton, nextLocalButton);
 	}
 
 	private bool TryFindSlotState(
@@ -186,7 +276,7 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 		return false;
 	}
 
-	private void ApplyPlateVisuals(NamePlateSlot plate, LobbyCharacterDisplayManager.SlotDisplayInfo info)
+	private void ApplyPlateVisuals(NamePlateSlot plate, LobbyCharacterDisplayManager.SlotDisplayInfo info, bool isLocalSlot)
 	{
 		if (plate.BackgroundImage != null)
 		{
@@ -207,6 +297,158 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 			{
 				plate.NameText.text = targetName;
 			}
+		}
+
+		ApplyReadyStatusVisuals(plate, info.Team, info.PlayerData.IsReady, isLocalSlot);
+	}
+
+	private void ApplyReadyStatusVisuals(NamePlateSlot plate, ETeamType team, bool isReady, bool isLocalSlot)
+	{
+		if (plate.ReadyStatusRoot != null && !plate.ReadyStatusRoot.activeSelf)
+		{
+			plate.ReadyStatusRoot.SetActive(true);
+		}
+
+		if (plate.ReadyStatusBackgroundImage != null)
+		{
+			Sprite targetSprite = ResolveReadyStatusSprite(team, isReady, isLocalSlot);
+			if (targetSprite != null && plate.ReadyStatusBackgroundImage.sprite != targetSprite)
+			{
+				plate.ReadyStatusBackgroundImage.sprite = targetSprite;
+			}
+
+			if (!plate.ReadyStatusBackgroundImage.enabled)
+			{
+				plate.ReadyStatusBackgroundImage.enabled = true;
+			}
+		}
+
+		SetSlotReadyInteraction(plate, isLocalSlot);
+	}
+
+	private Sprite ResolveReadyStatusSprite(ETeamType team, bool isReady, bool isLocalSlot)
+	{
+		bool isRed = team == ETeamType.Red;
+		if (isReady)
+		{
+			return isRed ? m_RedReadySprite : m_BlueReadySprite;
+		}
+
+		if (isLocalSlot)
+		{
+			return isRed ? m_RedLocalNotReadySprite : m_BlueLocalNotReadySprite;
+		}
+
+		return isRed ? m_RedOtherNotReadySprite : m_BlueOtherNotReadySprite;
+	}
+
+	private void SetupReadyButtons()
+	{
+		if (m_NamePlateSlots == null)
+		{
+			return;
+		}
+
+		for (int i = 0; i < m_NamePlateSlots.Length; i++)
+		{
+			NamePlateSlot plate = m_NamePlateSlots[i];
+			SetSlotReadyInteraction(plate, false);
+
+			if (plate.ReadyButton == null)
+			{
+				continue;
+			}
+
+			EnsureFocusGlow(plate.ReadyButton);
+			int capturedSlotIndex = i;
+			plate.ReadyButton.onClick.AddListener(() => HandleSlotReadyButtonClicked(capturedSlotIndex));
+		}
+	}
+
+	private void HandleSlotReadyButtonClicked(int slotIndex)
+	{
+		if (!m_IsOverlayVisible || slotIndex != m_CurrentLocalSlotIndex)
+		{
+			return;
+		}
+
+		OnLocalReadyButtonClicked?.Invoke();
+	}
+
+	private static void SetSlotReadyInteraction(NamePlateSlot plate, bool isInteractable)
+	{
+		if (plate.ReadyStatusBackgroundImage != null &&
+			plate.ReadyStatusBackgroundImage.raycastTarget != isInteractable)
+		{
+			plate.ReadyStatusBackgroundImage.raycastTarget = isInteractable;
+		}
+
+		if (plate.ReadyButton == null)
+		{
+			return;
+		}
+
+		if (plate.ReadyButton.targetGraphic != null &&
+			plate.ReadyButton.targetGraphic != plate.ReadyStatusBackgroundImage &&
+			plate.ReadyButton.targetGraphic.raycastTarget != isInteractable)
+		{
+			plate.ReadyButton.targetGraphic.raycastTarget = isInteractable;
+		}
+
+		if (plate.ReadyButton.interactable != isInteractable)
+		{
+			plate.ReadyButton.interactable = isInteractable;
+		}
+
+		Navigation nav = plate.ReadyButton.navigation;
+		Navigation.Mode targetMode = isInteractable ? Navigation.Mode.Automatic : Navigation.Mode.None;
+		if (nav.mode != targetMode)
+		{
+			nav.mode = targetMode;
+			plate.ReadyButton.navigation = nav;
+		}
+
+		if (!isInteractable && plate.ReadyButton.TryGetComponent<UIFocusGlowOutline>(out UIFocusGlowOutline glow))
+		{
+			glow.SetFocusState(false);
+		}
+	}
+
+	private static void EnsureFocusGlow(Selectable selectable)
+	{
+		if (selectable != null && !selectable.TryGetComponent<UIFocusGlowOutline>(out _))
+		{
+			selectable.gameObject.AddComponent<UIFocusGlowOutline>();
+		}
+	}
+
+	private static bool IsLocalSpectator()
+	{
+		if (SpectatorDisplayManager.IsLocalSpectator)
+		{
+			return true;
+		}
+
+		bool isServer = NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
+		return isServer && !NetworkConnectManager.IsPlayerHost;
+	}
+
+	private static void SyncSelectionAfterSlotUpdate(Button previousLocalButton, Button nextLocalButton)
+	{
+		if (EventSystem.current == null || previousLocalButton == nextLocalButton)
+		{
+			return;
+		}
+
+		if (previousLocalButton != null &&
+			EventSystem.current.currentSelectedGameObject == previousLocalButton.gameObject)
+		{
+			GameObject target = nextLocalButton != null &&
+				nextLocalButton.gameObject.activeInHierarchy &&
+				nextLocalButton.IsInteractable()
+				? nextLocalButton.gameObject
+				: null;
+			EventSystem.current.SetSelectedGameObject(target);
 		}
 	}
 
@@ -266,19 +508,41 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 			{
 				plate.NameText.raycastTarget = false;
 			}
+
+			if (plate.ReadyStatusBackgroundImage != null)
+			{
+				plate.ReadyStatusBackgroundImage.raycastTarget = false;
+			}
 		}
 	}
 
 	private void HideAllPlates()
 	{
+		m_CurrentLocalSlotIndex = -1;
+		m_CurrentLocalReadyButton = null;
+
 		if (m_NamePlateSlots == null)
 		{
 			return;
 		}
 
+		GameObject selectedObject = EventSystem.current != null
+			? EventSystem.current.currentSelectedGameObject
+			: null;
+
 		for (int i = 0; i < m_NamePlateSlots.Length; i++)
 		{
-			SetPlateActive(m_NamePlateSlots[i].Root, false);
+			NamePlateSlot plate = m_NamePlateSlots[i];
+			if (selectedObject != null &&
+				plate.ReadyButton != null &&
+				selectedObject == plate.ReadyButton.gameObject)
+			{
+				EventSystem.current.SetSelectedGameObject(null);
+				selectedObject = null;
+			}
+
+			SetSlotReadyInteraction(plate, false);
+			SetPlateActive(plate.Root, false);
 		}
 	}
 
