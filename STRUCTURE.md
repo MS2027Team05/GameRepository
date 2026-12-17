@@ -258,6 +258,7 @@ GameRepository/
 
 - PlayerAnimationControllerのスタン部分クラスは、Ownerの実際のスタン状態から開始時刻と解除を同期し、スタン専用レイヤーでループ再生する。通常移動・投球・取得より優先し、男女変更や途中参加にも同じ経過位置を反映する。
 - 復帰モーション中はスタン表示を解除する。空中被弾時の着地待ちと持続時間は既存のPlayerControllerが管理し、表示側はそのスタンフラグに追従する。
+- `PlayerStunSpriteEffect` は `Player.prefab` の背後に配置し、`PlayerAnimationController` の同期済みスタン開始時刻から連番の再生位置を求める。`PlayerNetworkProfile` の所属チームから相手チームの連番を選び、未設定時は共通の連番を使う。試合中の各カメラにスプライトを正対させ、素材はPrefabのInspectorで指定する。
 
 ### 受け身から着地復帰への接続
 
