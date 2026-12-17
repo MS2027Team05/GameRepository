@@ -21,7 +21,6 @@ public class GameSceneUIManager : MonoBehaviour
 	[SerializeField] private GameObject m_AimReticle;
 	[SerializeField] private PlayerResourceGaugeUI m_ResourceGaugeUI;
 	[SerializeField] private PlayerChargeProgress m_ChargeProgressUI;
-	[SerializeField] private RectTransform m_LockOnSearchCircle;
 	[SerializeField] private RectTransform m_LockOnTargetMarker;
 	[SerializeField] private PlayerWorldTargetUI m_WorldTargetUI;
 	[SerializeField] private PlayerActionHelpUI m_ActionHelpUI;
@@ -243,13 +242,15 @@ public class GameSceneUIManager : MonoBehaviour
 		// ロックオンUI
 		if (lockOnManager != null)
 		{
+			RectTransform resourceGaugeRect =
+				m_ResourceGaugeUI.GetComponent<RectTransform>();
+
 			lockOnManager.SetUIReferences(
-				m_LockOnSearchCircle,
+				resourceGaugeRect,
 				m_LockOnTargetMarker,
 				m_AimReticle,
 				null,
-				playerCamera
-			);
+				playerCamera);
 		}
 
 		// Canvas上のチャージUIを初期化

@@ -16,7 +16,12 @@ public class ResultUIController : MonoBehaviour
 	[Header("スコア・勝敗UI")]
 	[SerializeField] private TextMeshProUGUI m_RedScoreText;
 	[SerializeField] private TextMeshProUGUI m_BlueScoreText;
-	[SerializeField] private TextMeshProUGUI m_WinnerResultText;
+
+	[Header("勝敗画像")]
+	[SerializeField] private Image m_WinnerResultImage;
+	[SerializeField] private Sprite m_RedVictorySprite;
+	[SerializeField] private Sprite m_BlueVictorySprite;
+	[SerializeField] private Sprite m_DrawSprite;
 
 	[Header("参加プレイヤー表示(3Dキャラクター台座)")]
 	[Tooltip("リザルトシーン上に配置されたLobbyPlayerDisplayの配列(前半分Red・後半分Blue)")]
@@ -100,23 +105,24 @@ public class ResultUIController : MonoBehaviour
 			m_BlueScoreText.text = blueScore.ToString();
 		}
 
-		// 勝敗判定表示
-		if (m_WinnerResultText != null)
+		// 勝敗画像の表示
+		if (m_WinnerResultImage != null)
 		{
-			switch (winnerTeam)
+			Sprite resultSprite = winnerTeam switch
 			{
-				case ETeamType.Red:
-					m_WinnerResultText.text = "RED TEAM VICTORY!";
-					m_WinnerResultText.color = new Color(1.0f, 0.3f, 0.3f);
-					break;
-				case ETeamType.Blue:
-					m_WinnerResultText.text = "BLUE TEAM VICTORY!";
-					m_WinnerResultText.color = new Color(0.3f, 0.6f, 1.0f);
-					break;
-				default:
-					m_WinnerResultText.text = "DRAW MATCH";
-					m_WinnerResultText.color = Color.white;
-					break;
+				ETeamType.Red => m_RedVictorySprite,
+				ETeamType.Blue => m_BlueVictorySprite,
+				_ => m_DrawSprite,
+			};
+
+			if (resultSprite != null)
+			{
+				m_WinnerResultImage.sprite = resultSprite;
+				m_WinnerResultImage.enabled = true;
+			}
+			else
+			{
+				m_WinnerResultImage.enabled = false;
 			}
 		}
 

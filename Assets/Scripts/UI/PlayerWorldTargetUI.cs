@@ -29,6 +29,11 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	[SerializeField] private GameObject m_PlayerBlue;
 	[SerializeField] private GameObject m_PlayerRed;
 
+	[Header("自分が投げた後のボールUI表示遅延")]
+	[Tooltip("自分がボールを投げてから、ボールUIを再表示するまでの時間です。")]
+	[SerializeField, Min(0f)]
+	private float m_BallMarkerDelayAfterThrow = 2f;
+
 	[Header("対象位置の調整")]
 	[Tooltip("ボールUIの表示位置を上方向へずらす量です。")]
 	[SerializeField] private float m_BallHeightOffset = 0.5f;
@@ -81,24 +86,38 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	[SerializeField]
 	private ArrowOffsetSettings m_GoalArrowOffsets = new ArrowOffsetSettings();
 
+	[Header("プレイヤー矢印の位置調整")]
+	[SerializeField]
+	private ArrowOffsetSettings m_PlayerArrowOffsets = new ArrowOffsetSettings();
+
 	[Header("距離・遮蔽による透明度設定")]
 	[Tooltip("ボールが近距離と判定される距離")]
 	[SerializeField, Min(0f)]
 	private float m_BallNearDistance = 15f;
 
-	[Tooltip("ゴールが近距離と判定される距離")]
+	[Tooltip("この距離以内に入ると味方プレイヤーUIを半透明にします。")]
 	[SerializeField, Min(0f)]
-	private float m_GoalNearDistance = 30f;
+	private float m_PlayerNearDistance = 45f;
 
 	[Header("ボールの透明度")]
 	[Tooltip("ボールが近い場合の透明度")]
 	[SerializeField, Range(0.01f, 1f)]
-	private float m_BallNearAlpha = 0.5f;
+	private float m_BallNearAlpha = 0.66f;
 
 	[Header("ゴールの透明度")]
-	[Tooltip("ゴールが近い場合の透明度")]
+	[Tooltip("ゴールUIの常時表示する透明度")]
 	[SerializeField, Range(0.01f, 1f)]
-	private float m_GoalNearAlpha = 0.5f;
+	private float m_GoalAlpha = 0.66f;
+
+	[Header("プレイヤーの透明度")]
+	[Tooltip("味方プレイヤーが近距離にいる場合の透明度")]
+	[SerializeField, Range(0.01f, 1f)]
+	private float m_PlayerNearAlpha = 0.66f;
+
+	[Header("味方プレイヤーUIの表示設定")]
+	[Tooltip("ONの場合、ボールを持っている味方本人のUIを非表示にします。")]
+	[SerializeField]
+	private bool m_HidePlayerMarkerWhenHoldingBall = true;
 
 	[Header("更新設定")]
 	[Tooltip("対象の検索を行う間隔です（秒）。")]
@@ -146,6 +165,15 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		m_ArrowOriginalPositions =
 			new Dictionary<RectTransform, Vector2>();
 
+	// 前フレームで自分がボールを所持していたか
+	private bool m_WasLocalPlayerHoldingBall;
+
+	// 自分が投げたボールが飛行状態だったか
+	private bool m_WasLocalThrowInFlight;
+
+	// ボールUIの表示を再開する時刻
+	private float m_BallMarkerShowTime;
+
 	/// <summary>
 	/// ゴールUIと対象ゴールの組み合わせです。
 	/// </summary>
@@ -162,8 +190,10 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	{
 		public PlayerNetworkProfile m_Target;
 		public MarkerView m_View;
-	}
 
+		// 対象プレイヤーのClientId
+		public ulong m_OwnerClientId;
+	}
 	/// <summary>
 	/// 赤・青のUIをまとめて管理します。
 	/// </summary>
@@ -281,6 +311,9 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		m_CachedBallHolderClientId = ulong.MaxValue;
 		m_CachedBallHolderProfile = null;
 		m_NextRefreshTime = 0f;
+		m_WasLocalPlayerHoldingBall = false;
+		m_WasLocalThrowInFlight = false;
+		m_BallMarkerShowTime = 0f;
 
 		if (m_RootRect == null ||
 			m_LocalNetworkObject == null ||
@@ -482,7 +515,8 @@ public class PlayerWorldTargetUI : MonoBehaviour
 						new PlayerMarker
 						{
 							m_Target = profile,
-							m_View = view
+							m_View = view,
+							m_OwnerClientId = networkObject.OwnerClientId
 						});
 				}
 			}
@@ -584,6 +618,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		return view;
 	}
 
+
 	/// <summary>
 	/// ボールUIを更新します。
 	/// </summary>
@@ -598,22 +633,70 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			!m_BallController.IsSpawned)
 		{
 			SetObjectActiveIfChanged(m_BallRoot, false);
+			m_WasLocalPlayerHoldingBall = false;
+			m_BallMarkerShowTime = 0f;
 			return;
 		}
 
-		// 自分がボールを所持している場合は、ボールUIを非表示にする
-		if (m_BallController.HasHolder &&
-			m_BallController.CurrentHolderId ==
-			m_LocalNetworkObject.OwnerClientId)
+		ulong localClientId =
+			m_LocalNetworkObject.OwnerClientId;
+
+		bool hasHolder =
+			m_BallController.HasHolder;
+
+		bool isLocalHolding =
+			hasHolder &&
+			m_BallController.CurrentHolderId == localClientId;
+
+		// 自分が投げたボールが飛行中か判定
+		bool isLocalThrowInFlight =
+			!hasHolder &&
+			m_BallController.IsShotInFlight &&
+			m_BallController.LastThrowerClientId == localClientId;
+
+		// 自分の投球が始まった瞬間だけタイマーを開始
+		if (isLocalThrowInFlight && !m_WasLocalThrowInFlight)
 		{
-			m_BallRoot.SetActive(false);
+			m_BallMarkerShowTime =
+				Time.time + m_BallMarkerDelayAfterThrow;
+
+			Debug.Log("[PlayerWorldTargetUI] 自分の投球を検出。ボールUIを2秒間非表示にします。");
+		}
+
+		// 飛行状態を保存
+		m_WasLocalThrowInFlight = isLocalThrowInFlight;
+
+		// 所持状態を保存
+		m_WasLocalPlayerHoldingBall = isLocalHolding;
+
+		// 自分がボールを所持している場合は非表示
+		if (isLocalHolding)
+		{
+			SetObjectActiveIfChanged(m_BallRoot, false);
+			m_BallMarkerShowTime = 0f;
 			return;
 		}
+
+		// 投球後、誰かがキャッチしたら待機を即解除
+		if (m_BallMarkerShowTime > 0f && hasHolder)
+		{
+			m_BallMarkerShowTime = 0f;
+		}
+
+		// 投球後の待機時間中は非表示
+		if (m_BallMarkerShowTime > 0f &&
+			Time.time < m_BallMarkerShowTime)
+		{
+			SetObjectActiveIfChanged(m_BallRoot, false);
+			return;
+		}
+
+		// 待機終了
+		m_BallMarkerShowTime = 0f;
 
 		GameObject selectedImage = m_BallNormal;
 
-		// 常に緑色にする設定がOFFの場合のみ、所持チームに応じて色を変更
-		if (!m_BallAlwaysGreen && m_BallController.HasHolder)
+		if (hasHolder)
 		{
 			PlayerNetworkProfile holderProfile =
 				FindHolderProfile(m_BallController.CurrentHolderId);
@@ -887,11 +970,8 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				marker.m_Target.transform.position +
 				Vector3.up * m_GoalHeightOffset;
 
-			// ボールを持っているかどうかでゴールUIの透明度を決定
-			// ボールを持っていない場合は薄く、持っている場合は不透明にする
-			float alpha = m_BallController.HasHolder
-				? 1f
-				: m_GoalNearAlpha;
+			// ゴールUIは常に設定した透明度で表示
+			float alpha = m_GoalAlpha;
 
 			// 現在表示しているゴール画像に対応する矢印を選択
 			RectTransform selectedArrow =
@@ -925,6 +1005,17 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				continue;
 			}
 
+			// ボールを持っている味方本人のUIを非表示にする
+			if (m_HidePlayerMarkerWhenHoldingBall &&
+				m_BallController != null &&
+				m_BallController.IsSpawned &&
+				m_BallController.HasHolder &&
+				m_BallController.CurrentHolderId == marker.m_OwnerClientId)
+			{
+				SetObjectActiveIfChanged(marker.m_View.m_Root, false);
+				continue;
+			}
+
 			ETeamType team =
 				marker.m_Target.Team;
 
@@ -953,10 +1044,27 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				marker.m_Target.transform.position +
 				Vector3.up * m_PlayerHeightOffset;
 
+			// プレイヤーとの距離に応じて透明度を計算
+			float alpha = CalculateNearAlpha(
+				position,
+				m_PlayerNearDistance,
+				m_PlayerNearAlpha);
+
+			// 現在表示しているプレイヤー画像に対応する矢印を選択
+			RectTransform selectedArrow =
+				marker.m_View.m_Red.activeSelf
+				? marker.m_View.m_RedArrow
+				: marker.m_View.m_BlueArrow;
+
+			// プレイヤーUIの位置・透明度・矢印を更新
 			UpdateMarkerPosition(
 				marker.m_View.m_Root.transform,
 				position,
-				marker.m_View.m_OriginalScale * m_PlayerMarkerScale);
+				marker.m_View.m_OriginalScale * m_PlayerMarkerScale,
+				marker.m_View.m_CanvasGroup,
+				alpha,
+				selectedArrow,
+				m_PlayerArrowOffsets);
 		}
 	}
 

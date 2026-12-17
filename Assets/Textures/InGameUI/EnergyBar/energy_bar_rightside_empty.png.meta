@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 187228a738706cd4d9606230361a4603
+guid: 84f8edac4e7ab184180ed2e9eefd969c
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 5206401695609627910
-    second: energy_bar_leftside_empty_full_0
+      213: 4786322910306549620
+    second: energy_bar_rightside_empty_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -113,7 +113,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: energy_bar_leftside_empty_full_0
+      name: energy_bar_rightside_empty_0
       rect:
         serializedVersion: 2
         x: 0
@@ -128,8 +128,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 605adc8e1cad04840800000000000000
-      internalID: 5206401695609627910
+      spriteID: 47fb221f35f6c6240800000000000000
+      internalID: 4786322910306549620
       vertices: []
       indices: 
       edges: []
