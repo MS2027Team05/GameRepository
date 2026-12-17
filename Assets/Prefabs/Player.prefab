@@ -1463,6 +1463,7 @@ MonoBehaviour:
   m_TransparencyIgnoreObjects:
   - {fileID: 487500158197711538}
   - {fileID: 7984665348811062728}
+  - {fileID: 8074295182235641012}
   m_FOVCurve:
     serializedVersion: 2
     m_Curve:
@@ -1618,6 +1619,7 @@ MonoBehaviour:
   m_SilhouetteMaterial: {fileID: 2100000, guid: 06864d2c934b20f499049f7d85c1ba13, type: 2}
   m_ExcludeRenderers:
   - {fileID: 4024797945444823526}
+  - {fileID: 8074295182235641013}
   m_RedTeamColor: {r: 1, g: 0.15686275, b: 0.15686275, a: 1}
   m_BlueTeamColor: {r: 0.15686275, g: 0.15686275, b: 1, a: 1}
   m_DefaultOutlineColor: {r: 0.1, g: 0.1, b: 0.1, a: 1}
