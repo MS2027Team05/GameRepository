@@ -82,6 +82,9 @@ public partial class BallController : NetworkBehaviour
 	private PlayerBallCarrier m_AppliedHolder;
 	private Vector3 m_InitialPosition;
 	private Quaternion m_InitialRotation;
+	private float m_BasePhysicsRadius;
+	private float m_BaseSensorRadius;
+	private bool m_HasCachedBaseColliderRadii;
 	public bool IsMatchPaused { get; private set; }
 
 	private const float m_RepickupClearDistance = 2.2f;
@@ -163,6 +166,51 @@ public partial class BallController : NetworkBehaviour
 
 	internal BallHoldAttachment HoldAttachment => m_HoldAttachment;
 	internal PlayerBallCarrier AppliedHolder => m_AppliedHolder;
+
+	/// <summary>
+	/// 見た目のスケール倍率に合わせて、物理用・センサー用のSphereCollider半径を更新します。
+	/// </summary>
+	internal void SetColliderScaleMultiplier(float scaleMultiplier)
+	{
+		EnsureBaseColliderRadii();
+		float clampedScale = Mathf.Max(0.01f, scaleMultiplier);
+
+		UpdateSphereColliderRadius(m_PhysicsCollider, m_BasePhysicsRadius, clampedScale);
+		UpdateSphereColliderRadius(m_SensorCollider, m_BaseSensorRadius, clampedScale);
+	}
+
+	private void EnsureBaseColliderRadii()
+	{
+		if (m_HasCachedBaseColliderRadii)
+		{
+			return;
+		}
+
+		m_HasCachedBaseColliderRadii = true;
+		if (m_PhysicsCollider is SphereCollider physicsSphere)
+		{
+			m_BasePhysicsRadius = physicsSphere.radius;
+		}
+
+		if (m_SensorCollider is SphereCollider sensorSphere)
+		{
+			m_BaseSensorRadius = sensorSphere.radius;
+		}
+	}
+
+	private static void UpdateSphereColliderRadius(Collider targetCollider, float baseRadius, float scaleMultiplier)
+	{
+		if (!(targetCollider is SphereCollider sphere) || baseRadius <= 0.0f)
+		{
+			return;
+		}
+
+		float targetRadius = baseRadius * scaleMultiplier;
+		if (!Mathf.Approximately(sphere.radius, targetRadius))
+		{
+			sphere.radius = targetRadius;
+		}
+	}
 
 	/// <summary>
 	/// Host側でボールを投げたときに通知します(投球者ClientId, 味方へのロックオンパスの場合はtrue)。
@@ -257,6 +305,7 @@ public partial class BallController : NetworkBehaviour
 		m_NetworkTransform = GetComponent<NetworkTransform>();
 		m_BallPhysics = GetComponent<BallPhysicsController>();
 		m_HoldAttachment = new BallHoldAttachment(transform, m_VisualRoot);
+		EnsureBaseColliderRadii();
 	}
 
 	/// <summary>

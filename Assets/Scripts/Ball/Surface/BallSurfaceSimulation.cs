@@ -388,6 +388,55 @@ public sealed partial class BallSurfaceSimulation
 				ballRadius);
 	}
 
+	/// <summary>
+	/// Surface走行中のボール半径変化を追従します(Edge回り込み・Concave空中遷移中は次フレーム以降へ保留)。
+	/// </summary>
+	public bool UpdateBallRadius(
+		float ballRadius)
+	{
+		if (!m_IsInitialized)
+		{
+			return false;
+		}
+
+		float clampedRadius =
+			Mathf.Max(
+				0.0f,
+				ballRadius);
+
+		if (Mathf.Approximately(
+			m_BallRadius,
+			clampedRadius))
+		{
+			return true;
+		}
+
+		if (m_IsConvexEdgeTransition ||
+			m_IsConvexVertexSpherePatch ||
+			m_IsConcaveAirborneTransfer)
+		{
+			return false;
+		}
+
+		if (!TryGetTriangleWorldData(
+			m_CurrentTriangleIndex,
+			out _,
+			out _,
+			out _,
+			out Vector3 currentNormal))
+		{
+			return false;
+		}
+
+		m_BallRadius =
+			clampedRadius;
+
+		return TrySetWorldStateFromFacePoint(
+			m_CurrentTriangleIndex,
+			m_SurfacePoint,
+			currentNormal);
+	}
+
 
 	// 直近の内部失敗を記録し、Advanceが失敗した場合だけ出力します。
 	private string m_LastGeometryFailure;

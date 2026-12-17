@@ -118,6 +118,9 @@ public partial class BallPhysicsController
 			return;
 		}
 
+		m_SurfaceSimulation.UpdateBallRadius(
+			GetBallWorldRadius());
+
 		BallSurfaceSimulation.EAdvanceResult result =
 			m_SurfaceSimulation.Advance(
 				Time.fixedDeltaTime);

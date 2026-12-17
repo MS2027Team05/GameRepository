@@ -1,8 +1,8 @@
 ﻿using UnityEngine;
 
 /// <summary>
-/// ボール未所持時の視認性向上のため、所持状態・引き寄せ・リスポーンに応じて描画ルート(VisualRoot)のスケールと直接拾得時の吸い込み演出を制御します。
-/// 物理判定・センサー判定側のコライダーサイズは変更しません。
+/// ボール未所持時の視認性向上のため、所持状態・引き寄せ・リスポーンに応じて描画ルート(VisualRoot)のスケールと直接拾得時の吸い込み演出を制御し、
+/// あわせて物理用・センサー用SphereColliderのサイズを現在のスケール倍率へ同期します。
 /// </summary>
 [DefaultExecutionOrder(50)]
 public sealed class BallVisualScaleController : MonoBehaviour
@@ -65,6 +65,7 @@ public sealed class BallVisualScaleController : MonoBehaviour
 		}
 
 		SnapScale(UnheldScale);
+		ApplyScaleMultiplier();
 	}
 
 	private void OnEnable()
@@ -96,7 +97,7 @@ public sealed class BallVisualScaleController : MonoBehaviour
 		{
 			CancelDirectPickupBlend();
 			SnapScale(UnheldScale);
-			m_BallController.HoldAttachment.SetScaleMultiplier(m_CurrentScale);
+			ApplyScaleMultiplier();
 			CacheVisualWorldPose();
 			return;
 		}
@@ -108,7 +109,7 @@ public sealed class BallVisualScaleController : MonoBehaviour
 			m_LastPullPhase = m_BallController.PullVisualPhase;
 			CancelDirectPickupBlend();
 			SnapScale(m_BallController.HasHolder ? HeldScale : UnheldScale);
-			m_BallController.HoldAttachment.SetScaleMultiplier(m_CurrentScale);
+			ApplyScaleMultiplier();
 			CacheVisualWorldPose();
 			return;
 		}
@@ -133,7 +134,7 @@ public sealed class BallVisualScaleController : MonoBehaviour
 			UpdateTransitionScale();
 		}
 
-		m_BallController.HoldAttachment.SetScaleMultiplier(m_CurrentScale);
+		ApplyScaleMultiplier();
 		CacheVisualWorldPose();
 	}
 
@@ -144,7 +145,7 @@ public sealed class BallVisualScaleController : MonoBehaviour
 		m_LastHasHolder = false;
 		CancelDirectPickupBlend();
 		SnapScale(UnheldScale);
-		m_BallController?.HoldAttachment?.SetScaleMultiplier(m_CurrentScale);
+		ApplyScaleMultiplier();
 		CacheVisualWorldPose();
 	}
 
@@ -206,7 +207,7 @@ public sealed class BallVisualScaleController : MonoBehaviour
 			CancelDirectPickupBlend();
 			SnapScale(HeldScale);
 			m_BallController?.HoldAttachment?.ResetAttachedLocalPose();
-			m_BallController?.HoldAttachment?.SetScaleMultiplier(HeldScale);
+			ApplyScaleMultiplier();
 			return;
 		}
 
@@ -352,5 +353,16 @@ public sealed class BallVisualScaleController : MonoBehaviour
 		m_TransitionElapsed = 0.0f;
 		m_TransitionDuration = 0.0f;
 		m_IsTransitioning = false;
+	}
+
+	private void ApplyScaleMultiplier()
+	{
+		if (m_BallController == null)
+		{
+			return;
+		}
+
+		m_BallController.HoldAttachment?.SetScaleMultiplier(m_CurrentScale);
+		m_BallController.SetColliderScaleMultiplier(m_CurrentScale);
 	}
 }
