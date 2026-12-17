@@ -18,6 +18,7 @@ using UnityEngine.UI;
 ///
 /// IndicatorはGameObject単位で切り替え、MainやGlowなど子Graphicをまとめて表示します。
 /// </remarks>
+[DefaultExecutionOrder(1000)]
 public class BallScreenIndicator : MonoBehaviour
 {
 	private enum EIndicatorState

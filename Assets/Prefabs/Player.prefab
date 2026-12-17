@@ -2175,6 +2175,7 @@ MonoBehaviour:
   m_PlayerNearAlpha: 0.5
   m_HidePlayerMarkerWhenHoldingBall: 1
   m_RefreshInterval: 0.5
+  m_PositionSmoothSpeed: 45
 --- !u!1 &4790597387840612930
 GameObject:
   m_ObjectHideFlags: 0
