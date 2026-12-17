@@ -2525,7 +2525,7 @@ MonoBehaviour:
     m_HighlightedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
     m_PressedColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 1}
     m_SelectedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
-    m_DisabledColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 0.5019608}
+    m_DisabledColor: {r: 1, g: 1, b: 1, a: 1}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
   m_SpriteState:
@@ -4783,7 +4783,7 @@ MonoBehaviour:
     m_HighlightedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
     m_PressedColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 1}
     m_SelectedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
-    m_DisabledColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 0.5019608}
+    m_DisabledColor: {r: 1, g: 1, b: 1, a: 1}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
   m_SpriteState:
@@ -5325,7 +5325,7 @@ MonoBehaviour:
     m_HighlightedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
     m_PressedColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 1}
     m_SelectedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
-    m_DisabledColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 0.5019608}
+    m_DisabledColor: {r: 1, g: 1, b: 1, a: 1}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
   m_SpriteState:
@@ -6300,7 +6300,7 @@ MonoBehaviour:
     m_HighlightedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
     m_PressedColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 1}
     m_SelectedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
-    m_DisabledColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 0.5019608}
+    m_DisabledColor: {r: 1, g: 1, b: 1, a: 1}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
   m_SpriteState:
@@ -8910,10 +8910,10 @@ MonoBehaviour:
   m_RedBackgroundSprite: {fileID: 21300000, guid: 580d525969ef46348a3577691c6de0cb, type: 3}
   m_BlueBackgroundSprite: {fileID: 21300000, guid: c5894692b400ee444b8b5a22a4b2211a, type: 3}
   m_RedLocalNotReadySprite: {fileID: 21300000, guid: 2238190f96bb1644db06973fda70b66b, type: 3}
-  m_RedOtherNotReadySprite: {fileID: 21300000, guid: c255e0fd78f275a4c95354520f8092ad, type: 3}
+  m_RedOtherNotReadySprite: {fileID: 21300000, guid: 580d525969ef46348a3577691c6de0cb, type: 3}
   m_RedReadySprite: {fileID: 21300000, guid: f25dd99f10988ef4a981bafb98c4a2b1, type: 3}
   m_BlueLocalNotReadySprite: {fileID: 21300000, guid: c47318a984b0e2e4a97237dc71257efa, type: 3}
-  m_BlueOtherNotReadySprite: {fileID: 21300000, guid: c056e3fd3062af14eb85b180111a5813, type: 3}
+  m_BlueOtherNotReadySprite: {fileID: 21300000, guid: c5894692b400ee444b8b5a22a4b2211a, type: 3}
   m_BlueReadySprite: {fileID: 21300000, guid: 90a78206c7ab57442874e739cd6bffb3, type: 3}
   m_NamePlateSlots:
   - m_Team: 1
@@ -8956,6 +8956,8 @@ MonoBehaviour:
   m_ScaleWorldOffsetWithCharacter: 1
   m_CanvasOffset: {x: 0, y: 110}
   m_CanvasMarginX: 20
+  m_UseFixedCanvasY: 1
+  m_FixedCanvasY: 208.6
 --- !u!224 &2483324857246160020
 RectTransform:
   m_ObjectHideFlags: 0

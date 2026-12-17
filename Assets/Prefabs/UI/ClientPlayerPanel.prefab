@@ -850,6 +850,8 @@ MonoBehaviour:
   m_FollowTargetRoot: {fileID: 7279886972564528233}
   m_FollowCanvasOffset: {x: 0, y: 375}
   m_CanvasMarginX: 20
+  m_UseFixedCanvasY: 1
+  m_FixedCanvasY: -106.7
   m_ModelOptions:
   - m_CharacterType: 0
     m_TypeDisplaySprite: {fileID: 21300000, guid: 1ab6f20a3eceff5468fa3eae21280c29, type: 3}
