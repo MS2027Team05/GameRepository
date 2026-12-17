@@ -127,7 +127,7 @@ GameRepository/
 │   │   │   ├── LobbyTeamSelectPanelController.cs # 途中参加・未所属時・席替え用チーム/観戦選択UI制御
 │   │   │   ├── LobbyUIController.cs         # ロビーUI表示・ロール別パネル制御
 │   │   │   ├── LobbyAppearancePickerUI.cs   # ロビー内ローカルプレイヤー追従型のモデル種別選択UI制御
-│   │   │   ├── LobbyPlayerNameOverlayUI.cs  # ロビー最大4名の2Dネームプレート・準備完了表示・座標追従制御
+│   │   │   ├── LobbyPlayerNameOverlayUI.cs  # ロビー最大4名の2Dネームプレート・準備状態表示(自スロットReady操作集約)・座標追従制御
 │   │   │   ├── LobbyCharacterDisplayManager.cs # ロビー内3Dモデル表示・台座同期
 │   │   │   ├── LobbyPlayerDisplay.cs        # 表示特化キャラクター外見・頭上ネーム・リプレイアニメ制御
 │   │   │   ├── LobbyPlayerData.cs           # ロビー参加プレイヤー同期データ構造体
