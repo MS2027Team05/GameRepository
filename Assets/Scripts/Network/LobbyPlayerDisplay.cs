@@ -21,7 +21,10 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 	[Tooltip("スケール補正の基準カメラ距離(0以下の場合は10mとして扱います)")]
 	[SerializeField] private float m_ReferenceDistance;
 
-	private static readonly int m_IsMovingHash = Animator.StringToHash("IsMoving");
+	private const int m_BaseLayerIndex = 0;
+	private const float m_MoveBlendDuration = 0.1f;
+	private static readonly int m_IdleStateHash = Animator.StringToHash("Base Layer.Idle");
+	private static readonly int m_RunStateHash = Animator.StringToHash("Base Layer.Run");
 
 	private Camera m_CachedCamera;
 	private Camera m_OverrideCamera;
@@ -29,6 +32,7 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 	private Transform m_TargetBillboardTransform;
 	private Vector3 m_InitialNameScale;
 	private bool m_HasCachedScale;
+	private bool m_IsNameVisible = true;
 
 	private void Awake()
 	{
@@ -38,7 +42,7 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 
 	private void LateUpdate()
 	{
-		if (m_NameText == null || !m_NameText.gameObject.activeInHierarchy)
+		if (m_NameText == null || !m_NameText.gameObject.activeInHierarchy || !m_IsNameVisible)
 		{
 			return;
 		}
@@ -89,6 +93,34 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 	}
 
 	/// <summary>
+	/// 頭上3Dネームテキストの表示/非表示を切り替えます(2D UIネーム表示時はfalseにします)。
+	/// </summary>
+	public void SetNameTextVisible(bool visible)
+	{
+		m_IsNameVisible = visible;
+		ResolveReferences();
+
+		if (m_NameText != null)
+		{
+			m_NameText.gameObject.SetActive(visible);
+		}
+
+		if (m_NameBillboardRoot != null && m_NameBillboardRoot != transform)
+		{
+			m_NameBillboardRoot.gameObject.SetActive(visible);
+		}
+	}
+
+	/// <summary>
+	/// 表示モデルの統一スケールを設定します。
+	/// </summary>
+	public void SetDisplayScale(float scale)
+	{
+		float validScale = scale > 0.001f ? scale : 1.0f;
+		transform.localScale = Vector3.one * validScale;
+	}
+
+	/// <summary>
 	/// リプレイ再生時などに表示用モデルの歩行アニメーション状態を切り替えます。
 	/// </summary>
 	public void SetMovingAnimation(bool isMoving)
@@ -99,13 +131,33 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 			return;
 		}
 
+		int targetHash = isMoving ? m_RunStateHash : m_IdleStateHash;
 		for (int i = 0; i < m_Animators.Length; i++)
 		{
 			Animator animator = m_Animators[i];
-			if (animator != null && animator.runtimeAnimatorController != null)
+			if (animator == null || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null)
 			{
-				animator.SetBool(m_IsMovingHash, isMoving);
+				continue;
 			}
+
+			if (!animator.HasState(m_BaseLayerIndex, targetHash))
+			{
+				continue;
+			}
+
+			AnimatorStateInfo currentState = animator.GetCurrentAnimatorStateInfo(m_BaseLayerIndex);
+			if (!animator.IsInTransition(m_BaseLayerIndex) && currentState.fullPathHash == targetHash)
+			{
+				continue;
+			}
+
+			if (animator.IsInTransition(m_BaseLayerIndex) &&
+				animator.GetNextAnimatorStateInfo(m_BaseLayerIndex).fullPathHash == targetHash)
+			{
+				continue;
+			}
+
+			animator.CrossFadeInFixedTime(targetHash, m_MoveBlendDuration, m_BaseLayerIndex);
 		}
 	}
 
@@ -123,17 +175,18 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 		for (int i = 0; i < m_Animators.Length; i++)
 		{
 			Animator animator = m_Animators[i];
-			if (animator == null || animator.runtimeAnimatorController == null)
+			if (animator == null || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null)
 			{
 				continue;
 			}
 
 			animator.Rebind();
-			animator.SetBool(m_IsMovingHash, false);
-			if (animator.isActiveAndEnabled)
+			if (animator.HasState(m_BaseLayerIndex, m_IdleStateHash))
 			{
-				animator.Update(0f);
+				animator.Play(m_IdleStateHash, m_BaseLayerIndex, 0f);
 			}
+
+			animator.Update(0f);
 		}
 	}
 

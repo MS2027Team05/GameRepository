@@ -113,6 +113,7 @@ public class SpectatorDisplayManager : MonoBehaviour
 
 	private void OnDestroy()
 	{
+		GameSceneUIManager.SetHudHidden(GameSceneUIManager.EPlayerHudHideReason.Spectator, false);
 		if (m_Instance == this)
 		{
 			m_Instance = null;
@@ -139,6 +140,7 @@ public class SpectatorDisplayManager : MonoBehaviour
 		{
 			if (m_SpectatorCamera != null) m_SpectatorCamera.gameObject.SetActive(false);
 			if (m_SpectatorUIRoot != null) m_SpectatorUIRoot.SetActive(false);
+			GameSceneUIManager.SetHudHidden(GameSceneUIManager.EPlayerHudHideReason.Spectator, false);
 			return;
 		}
 
@@ -198,6 +200,24 @@ public class SpectatorDisplayManager : MonoBehaviour
 					canvases[i].targetDisplay = targetDisplayIndex;
 				}
 			}
+		}
+
+		EnsureCommentaryComponents(isServer);
+		GameSceneUIManager.SetHudHidden(GameSceneUIManager.EPlayerHudHideReason.Spectator, IsDisplay1Spectator);
+	}
+
+	private void EnsureCommentaryComponents(bool isServer)
+	{
+		if (isServer && GetComponent<SpectatorCommentaryRelay>() == null &&
+			FindFirstObjectByType<SpectatorCommentaryRelay>(FindObjectsInactive.Include) == null)
+		{
+			gameObject.AddComponent<SpectatorCommentaryRelay>();
+		}
+
+		if (GetComponent<SpectatorCommentaryController>() == null &&
+			FindFirstObjectByType<SpectatorCommentaryController>(FindObjectsInactive.Include) == null)
+		{
+			gameObject.AddComponent<SpectatorCommentaryController>();
 		}
 	}
 }

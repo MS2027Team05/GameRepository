@@ -14,6 +14,10 @@ public sealed class PlayerAppearance : MonoBehaviour
 	[SerializeField] private GameObject m_WomanModel;
 	[SerializeField] private Renderer[] m_ManRenderers;
 	[SerializeField] private Renderer[] m_WomanRenderers;
+	[SerializeField] private Transform m_SharedTentacle;
+	[SerializeField] private Transform m_ManTentacleParent;
+	[SerializeField] private Transform m_WomanTentacleParent;
+	[SerializeField] private Renderer m_SharedTentacleRenderer;
 
 	[Header("チームカラー設定")]
 	[SerializeField] private Renderer[] m_TeamColorRenderers;
@@ -143,8 +147,15 @@ public sealed class PlayerAppearance : MonoBehaviour
 			return;
 		}
 
-		m_ManModel.SetActive(characterType == ECharacterType.Man);
-		m_WomanModel.SetActive(characterType == ECharacterType.Woman);
+		bool isWoman = characterType == ECharacterType.Woman;
+		GameObject activeModel = isWoman ? m_WomanModel : m_ManModel;
+		GameObject inactiveModel = isWoman ? m_ManModel : m_WomanModel;
+		Transform tentacleParent = isWoman ? m_WomanTentacleParent : m_ManTentacleParent;
+		activeModel.SetActive(true);
+		// 親を切り替える間も触手のAnimatorを有効に保ちます。
+		if (m_SharedTentacle != null && m_SharedTentacle.gameObject.scene.IsValid() && tentacleParent != null && m_SharedTentacle.parent != tentacleParent)
+			m_SharedTentacle.SetParent(tentacleParent, false);
+		inactiveModel.SetActive(false);
 
 		m_CurrentCharacterType = characterType;
 		m_HasAppliedCharacterType = true;
@@ -237,6 +248,11 @@ public sealed class PlayerAppearance : MonoBehaviour
 
 		if (team == ETeamType.None)
 		{
+			if (m_SharedTentacleRenderer != null && m_AppearanceCatalog != null)
+			{
+				Material tentacleMaterial = m_AppearanceCatalog.GetBodyMaterial(m_CurrentCharacterType, EHighlightColor.Black);
+				if (tentacleMaterial != null) m_SharedTentacleRenderer.sharedMaterial = tentacleMaterial;
+			}
 			return;
 		}
 

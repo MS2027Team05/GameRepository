@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -78,13 +78,15 @@ public class NetworkConnectManager : NetworkBehaviour
 
 	private void Awake()
 	{
-		InitializeTransport();
 		SetupButtonListeners();
 		SetupInputConstraints();
 	}
 
 	private void Start()
 	{
+		// 全オブジェクトのAwake完了後にUnityTransportをキャッシュする
+		TryEnsureTransport();
+
 		// 起動時はJoinPanelのみを有効化し、他パネルは完全に非表示
 		ShowJoinPanelOnly();
 
@@ -171,12 +173,22 @@ public class NetworkConnectManager : NetworkBehaviour
 		base.OnDestroy();
 	}
 
-	private void InitializeTransport()
+	/// <summary>
+	/// UnityTransport参照が未取得の場合にNetworkManagerから取得してキャッシュします。
+	/// </summary>
+	private bool TryEnsureTransport()
 	{
+		if (m_UnityTransport != null)
+		{
+			return true;
+		}
+
 		if (NetworkManager.Singleton != null)
 		{
 			m_UnityTransport = NetworkManager.Singleton.GetComponent<UnityTransport>();
 		}
+
+		return m_UnityTransport != null;
 	}
 
 	private void SetupInputConstraints()
@@ -202,12 +214,12 @@ public class NetworkConnectManager : NetworkBehaviour
 
 		if (m_ClientButton != null)
 		{
-			m_ClientButton.onClick.AddListener(StartAsClient);
+			m_ClientButton.onClick.AddListener(() => MenuButtonSound.RunAfterClick(this, m_ClientButton, StartAsClient, fadeMusic: false));
 		}
 
 		if (m_ClientSpectatorButton != null)
 		{
-			m_ClientSpectatorButton.onClick.AddListener(StartAsSpectatorClient);
+			m_ClientSpectatorButton.onClick.AddListener(() => MenuButtonSound.RunAfterClick(this, m_ClientSpectatorButton, StartAsSpectatorClient, fadeMusic: false));
 		}
 
 		if (m_QuitButton != null)
@@ -244,7 +256,7 @@ public class NetworkConnectManager : NetworkBehaviour
 		// HostPlayerPanel ボタン
 		if (m_StartLobbyButton != null)
 		{
-			m_StartLobbyButton.onClick.AddListener(ProceedToLobbyScene);
+			m_StartLobbyButton.onClick.AddListener(() => MenuButtonSound.RunSharedClick(this, m_StartLobbyButton.transform, ProceedToLobbyScene));
 		}
 
 		if (m_HostDisconnectButton != null)
@@ -305,6 +317,13 @@ public class NetworkConnectManager : NetworkBehaviour
 			return;
 		}
 
+		if (!TryEnsureTransport())
+		{
+			Debug.LogError("[NetworkConnectManager] UnityTransportの取得に失敗したためHost起動を中断します。");
+			SetStatusMessage("エラー: UnityTransportが見つかりません");
+			return;
+		}
+
 		IsPlayerHost = asPlayer;
 		IsSpectatorClient = false;
 		m_PendingInitialSpectatorSync = false;
@@ -315,10 +334,7 @@ public class NetworkConnectManager : NetworkBehaviour
 		SetStatusMessage(asPlayer ? "Host(Player兼任)起動中..." : "Host(観戦専用)起動中...");
 
 		ushort port = m_DefaultPort > 0 ? m_DefaultPort : (ushort)7777;
-		if (m_UnityTransport != null)
-		{
-			m_UnityTransport.SetConnectionData("127.0.0.1", port, "0.0.0.0");
-		}
+		m_UnityTransport.SetConnectionData("127.0.0.1", port, "0.0.0.0");
 
 		NetworkConnectionApprovalHandler approvalHandler =
 			NetworkConnectionApprovalHandler.EnsureAttached(NetworkManager.Singleton);
@@ -357,6 +373,13 @@ public class NetworkConnectManager : NetworkBehaviour
 			return;
 		}
 
+		if (!TryEnsureTransport())
+		{
+			Debug.LogError("[NetworkConnectManager] UnityTransportの取得に失敗したためClient接続を中断します。");
+			SetStatusMessage("エラー: UnityTransportが見つかりません");
+			return;
+		}
+
 		IsPlayerHost = false;
 		IsSpectatorClient = asSpectator;
 		m_PendingInitialSpectatorSync = asSpectator;
@@ -380,10 +403,7 @@ public class NetworkConnectManager : NetworkBehaviour
 		LocalPlayerProfilePreferences.SetTargetIp(targetIp);
 
 		ushort port = m_DefaultPort > 0 ? m_DefaultPort : (ushort)7777;
-		if (m_UnityTransport != null)
-		{
-			m_UnityTransport.SetConnectionData(targetIp, port);
-		}
+		m_UnityTransport.SetConnectionData(targetIp, port);
 
 		SetStatusMessage(asSpectator ? $"観戦者として接続試行中: {targetIp}:{port} ..." : $"接続試行中: {targetIp}:{port} ...");
 		NetworkConnectionApprovalHandler approvalHandler =

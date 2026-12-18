@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
@@ -8,7 +8,7 @@ using UnityEngine.Serialization;
 /// <summary>
 /// 試合の進行状態、残り時間、チーム得点をサーバー権限で管理します。
 /// </summary>
-public class MatchManager : NetworkBehaviour
+public partial class MatchManager : NetworkBehaviour
 {
 	/// <summary>
 	/// 現在の試合状態。
@@ -22,6 +22,7 @@ public class MatchManager : NetworkBehaviour
 		PreparingRestart = 4,
 		GoalCelebration = 5,
 		GoalReplay = 6,
+		OpeningCutscene = 7,
 	}
 
 	/// <summary>
@@ -38,7 +39,7 @@ public class MatchManager : NetworkBehaviour
 	[SerializeField] private int m_MatchDurationSeconds;
 	[SerializeField] private bool m_StartAutomatically;
 	[Header("開始・リスタート")]
-	[SerializeField, Min(1)] private int m_CountdownDurationSeconds;
+	[SerializeField, Min(0.1f)] private float m_CountdownDurationSeconds;
 	[SerializeField] private PlayerSpawner m_PlayerSpawner;
 	[SerializeField] private BallController m_Ball;
 
@@ -62,6 +63,12 @@ public class MatchManager : NetworkBehaviour
 	[Tooltip("クライアント応答が揃わない場合のリプレイ強制終了タイムアウト(秒、0以下で既定値10秒)。")]
 	[SerializeField] private float m_ReplayTimeoutSeconds;
 
+	[Header("オープニングカットシーン設定")]
+	[Tooltip("オープニングカットシーン再生コンポーネントです(未設定時は同一オブジェクトまたはシーン内から自動取得)。")]
+	[SerializeField] private OpeningCutscenePlayer m_OpeningCutscenePlayer;
+	[Tooltip("クライアント応答が揃わない場合のオープニングカットシーン強制終了タイムアウト(秒、0以下で既定値30秒)。")]
+	[SerializeField] private float m_OpeningCutsceneTimeoutSeconds;
+
 	private const float m_SceneReadyTimeoutSeconds = 15.0f;
 
 	private readonly NetworkVariable<double> m_CountdownEndTime = new NetworkVariable<double>();
@@ -84,6 +91,7 @@ public class MatchManager : NetworkBehaviour
 	private double m_SceneReadyDeadlineTime;
 	private readonly HashSet<ulong> m_PendingGoalEffectClients = new HashSet<ulong>();
 	private readonly HashSet<ulong> m_PendingReplayClients = new HashSet<ulong>();
+	private readonly HashSet<ulong> m_PendingOpeningCutsceneClients = new HashSet<ulong>();
 	private uint m_GoalEffectSequence;
 	private uint m_LocalGoalEffectSequence;
 	private int m_LocalGoalEffectCount;
@@ -91,6 +99,10 @@ public class MatchManager : NetworkBehaviour
 	private uint m_ReplaySequence;
 	private uint m_ActiveLocalReplaySequence;
 	private double m_ReplayDeadlineTime;
+	private uint m_OpeningCutsceneSequence;
+	private uint m_ActiveLocalOpeningCutsceneSequence;
+	private double m_OpeningCutsceneDeadlineTime;
+	private bool m_IsInitialKickoffPending;
 	private bool m_IsPostMatchReplay;
 	private bool m_HasBestGoal;
 	private float m_BestGoalScore;
@@ -121,11 +133,13 @@ public class MatchManager : NetworkBehaviour
 
 	private double m_MatchEndTime;
 	private bool m_HasScoredGoal;
+	private bool m_IsTransitioningToResult;
 
 	/// <summary>
 	/// シーン内でネットワーク生成されている試合管理インスタンス。
 	/// </summary>
 	public static MatchManager Instance { get; private set; }
+	internal BallController MatchBall => m_Ball;
 
 	/// <summary>
 	/// 試合状態が変化した際に通知します。
@@ -158,6 +172,16 @@ public class MatchManager : NetworkBehaviour
 	public event Action<bool> InfiniteTimeEnabledChanged;
 
 	/// <summary>
+	/// サーバー側でゴールが確定した際に得点詳細情報を通知します。
+	/// </summary>
+	public event Action<GoalScoredDetail> GoalScoredDetailedServer;
+
+	/// <summary>
+	/// サーバーから配信された観戦カメラ向け実況イベントを全端末へ通知します。
+	/// </summary>
+	public event Action<SpectatorCommentaryMessage> SpectatorCommentaryReceived;
+
+	/// <summary>
 	/// ロビーまたはスタッフメニューから設定可能な時間無制限フラグ。
 	/// </summary>
 	public static bool IsInfiniteTimeDebugEnabled { get; set; }
@@ -187,6 +211,9 @@ public class MatchManager : NetworkBehaviour
 	}
 
 	public EMatchState MatchState => m_MatchState.Value;
+	internal int MatchDurationSeconds => m_MatchDurationSeconds;
+	// カウントダウンの終了時刻はプレー中も同期済みなので、途中参加端末も再開からの秒数を求められます。
+	internal double PlaySegmentElapsedSeconds => NetworkManager != null ? System.Math.Max(0d, NetworkManager.ServerTime.Time - m_CountdownEndTime.Value) : 0d;
 	public int RemainingTimeSeconds => m_RemainingTimeSeconds.Value;
 	public int RedScore => m_RedScore.Value;
 	public int BlueScore => m_BlueScore.Value;
@@ -223,7 +250,17 @@ public class MatchManager : NetworkBehaviour
 		}
 
 		Instance = this;
+		if (IsClient && Debug.isDebugBuild)
+		{
+			GameSoundBank.CueUnavailable += RecordMissingCue;
+			SoundSystem.SoundManager.VoiceStarted += RecordStartedCue;
+		}
+		if (IsClient && TryGetComponent(out MatchSoundController sound))
+		{
+			sound.Bind(this, m_Ball);
+		}
 		EnsureReplayComponents();
+		EnsureOpeningCutscenePlayer();
 		EnsureStatsTracker();
 		if (m_GoalHighlightEvaluator == null)
 		{
@@ -254,16 +291,26 @@ public class MatchManager : NetworkBehaviour
 
 	public override void OnNetworkDespawn()
 	{
+		GameSoundBank.CueUnavailable -= RecordMissingCue;
+		SoundSystem.SoundManager.VoiceStarted -= RecordStartedCue;
+		m_EarHistory.Clear();
+		if (TryGetComponent(out MatchSoundController sound))
+		{
+			sound.Unbind();
+		}
 		if (IsServer)
 		{
 			NetworkManager.OnClientDisconnectCallback -= HandleGoalEffectClientDisconnected;
 		}
 		m_ReplayPlayer?.Stop();
+		m_OpeningCutscenePlayer?.Stop();
 		m_IsLocalGoalEffectPending = false;
 		m_LocalGoalEffectCount = 0;
+		m_IsTransitioningToResult = false;
 		m_SceneReadyClients.Clear();
 		m_PendingGoalEffectClients.Clear();
 		m_PendingReplayClients.Clear();
+		m_PendingOpeningCutsceneClients.Clear();
 		UnsubscribeFromNetworkVariables();
 
 		if (Instance == this)
@@ -308,6 +355,18 @@ public class MatchManager : NetworkBehaviour
 			if (m_ReplayPlayer == null)
 			{
 				m_ReplayPlayer = gameObject.AddComponent<ReplayPlayer>();
+			}
+		}
+	}
+
+	private void EnsureOpeningCutscenePlayer()
+	{
+		if (m_OpeningCutscenePlayer == null)
+		{
+			m_OpeningCutscenePlayer = GetComponent<OpeningCutscenePlayer>();
+			if (m_OpeningCutscenePlayer == null)
+			{
+				m_OpeningCutscenePlayer = FindFirstObjectByType<OpeningCutscenePlayer>();
 			}
 		}
 	}
@@ -368,8 +427,11 @@ public class MatchManager : NetworkBehaviour
 			return;
 		}
 
-		bool areClientsReady = AreAllDisplayClientsSceneReady() || NetworkManager.ServerTime.Time >= m_SceneReadyDeadlineTime;
-		if (m_IsStartRequested && m_PlayerSpawner.IsSpawned && m_PlayerSpawner.IsReady && m_Ball.IsSpawned && areClientsReady)
+		if (m_IsStartRequested &&
+			m_PlayerSpawner.IsSpawned &&
+			m_PlayerSpawner.IsReady &&
+			m_Ball.IsSpawned &&
+			(AreAllDisplayClientsSceneReady() || NetworkManager.ServerTime.Time >= m_SceneReadyDeadlineTime))
 		{
 			m_IsStartRequested = false;
 			BeginRestartPreparation();
@@ -395,8 +457,22 @@ public class MatchManager : NetworkBehaviour
 
 		if (m_MatchState.Value == EMatchState.PreparingRestart && m_PlayerSpawner.ArePlayersReadyForRestart)
 		{
-			m_CountdownEndTime.Value = NetworkManager.ServerTime.Time + m_CountdownDurationSeconds;
-			m_MatchState.Value = EMatchState.Countdown;
+			if (m_IsInitialKickoffPending)
+			{
+				m_IsInitialKickoffPending = false;
+				BeginOpeningCutscene();
+			}
+			else
+			{
+				m_CountdownEndTime.Value = NetworkManager.ServerTime.Time + m_CountdownDurationSeconds;
+				m_MatchState.Value = EMatchState.Countdown;
+			}
+		}
+
+		if (m_MatchState.Value == EMatchState.OpeningCutscene &&
+			(m_PendingOpeningCutsceneClients.Count == 0 || NetworkManager.ServerTime.Time >= m_OpeningCutsceneDeadlineTime))
+		{
+			CompleteOpeningCutscenePhase();
 		}
 
 		if (m_MatchState.Value == EMatchState.Countdown && NetworkManager.ServerTime.Time >= m_CountdownEndTime.Value)
@@ -441,17 +517,21 @@ public class MatchManager : NetworkBehaviour
 
 		m_HasScoredGoal = false;
 		m_IsStartRequested = false;
+		m_IsTransitioningToResult = false;
+		m_IsInitialKickoffPending = true;
 		m_GoalScoringTeam.Value = ETeamType.None;
 		m_IsGoalProcessing = false;
 		m_SceneReadyClients.Clear();
 		m_PendingGoalEffectClients.Clear();
 		m_PendingReplayClients.Clear();
+		m_PendingOpeningCutsceneClients.Clear();
 		m_IsLocalGoalEffectPending = false;
 		m_LocalGoalEffectCount = 0;
 		m_IsPostMatchReplay = false;
 		m_HasBestGoal = false;
 		m_BestGoalScore = 0f;
 		m_ReplayPlayer?.Stop();
+		m_OpeningCutscenePlayer?.Stop();
 		m_ReplayRecorder?.ResetForNewMatch();
 		m_StatsTracker?.ResetMatchStats();
 		SessionPlayerDataStore.Instance?.ClearLatestMatchAwards();
@@ -488,14 +568,15 @@ public class MatchManager : NetworkBehaviour
 			return;
 		}
 
-		if (m_MatchDurationSeconds <= 0 || m_CountdownDurationSeconds <= 0 || m_PlayerSpawner == null || m_Ball == null)
+		if (m_MatchDurationSeconds <= 0 || m_CountdownDurationSeconds <= 0f || m_PlayerSpawner == null || m_Ball == null)
 		{
-			Debug.LogError("[MatchManager] 制限時間とカウントダウン秒数を1以上にし、PlayerSpawnerとBallを設定してください。", this);
+			Debug.LogError("[MatchManager] 制限時間とカウントダウン秒数を正の値にし、PlayerSpawnerとBallを設定してください。", this);
 			return;
 		}
 
 		m_RemainingTimeSeconds.Value = m_MatchDurationSeconds;
 		m_PlayTimeRemaining = m_MatchDurationSeconds;
+		m_IsInitialKickoffPending = true;
 		m_SceneReadyDeadlineTime = NetworkManager != null
 			? NetworkManager.ServerTime.Time + m_SceneReadyTimeoutSeconds
 			: 0d;
@@ -541,6 +622,26 @@ public class MatchManager : NetworkBehaviour
 		yield return null;
 		yield return null;
 
+		// 既存の準備完了通知に各端末の試合音声の読み込み待ちを含めます。
+		if (TryGetComponent(out MatchSoundController sound) && sound.HasPendingAudioPreload)
+		{
+			double deadline = Time.realtimeSinceStartupAsDouble + m_SceneReadyTimeoutSeconds;
+			SoundSystem.SoundManager.ReportBgmDebug(null, "試合音声準備待ち開始", SoundSystem.SoundManager.EBgmDebugCategory.Waiting);
+			while (IsSpawned && sound != null && sound.HasPendingAudioPreload && Time.realtimeSinceStartupAsDouble < deadline)
+			{
+				yield return null;
+			}
+			if (sound != null && sound.HasPendingAudioPreload)
+			{
+				Debug.LogWarning("[MatchManager] 試合音声の準備待ちがタイムアウトしました。");
+				SoundSystem.SoundManager.ReportBgmDebug(null, "試合音声準備待ちタイムアウト", SoundSystem.SoundManager.EBgmDebugCategory.Waiting);
+			}
+			else
+			{
+				SoundSystem.SoundManager.ReportBgmDebug(null, "試合音声準備待ち終了", SoundSystem.SoundManager.EBgmDebugCategory.Waiting);
+			}
+		}
+
 		if (IsSpawned)
 		{
 			NotifySceneReadyServerRpc();
@@ -560,8 +661,10 @@ public class MatchManager : NetworkBehaviour
 			return true;
 		}
 
-		foreach (var client in NetworkManager.ConnectedClientsList)
+		IReadOnlyList<NetworkClient> connectedClients = NetworkManager.ConnectedClientsList;
+		for (int i = 0; i < connectedClients.Count; i++)
 		{
+			NetworkClient client = connectedClients[i];
 			if (client.ClientId == Unity.Netcode.NetworkManager.ServerClientId && !IsHost)
 			{
 				continue;
@@ -574,6 +677,89 @@ public class MatchManager : NetworkBehaviour
 		}
 
 		return true;
+	}
+
+	private void BeginOpeningCutscene()
+	{
+		EnsureOpeningCutscenePlayer();
+		m_OpeningCutsceneSequence++;
+		m_PendingOpeningCutsceneClients.Clear();
+		CollectActiveDisplayClients(m_PendingOpeningCutsceneClients);
+
+		float timeout = m_OpeningCutsceneTimeoutSeconds > 1.0f ? m_OpeningCutsceneTimeoutSeconds : 30.0f;
+		m_OpeningCutsceneDeadlineTime = NetworkManager.ServerTime.Time + timeout;
+		m_MatchState.Value = EMatchState.OpeningCutscene;
+
+		PlayOpeningCutsceneRpc(m_OpeningCutsceneSequence);
+	}
+
+	[Rpc(SendTo.ClientsAndHost)]
+	private void PlayOpeningCutsceneRpc(uint cutsceneSequence, RpcParams rpcParams = default)
+	{
+		if (rpcParams.Receive.SenderClientId != Unity.Netcode.NetworkManager.ServerClientId)
+		{
+			return;
+		}
+
+		EnsureOpeningCutscenePlayer();
+		m_ActiveLocalOpeningCutsceneSequence = cutsceneSequence;
+
+		if (m_OpeningCutscenePlayer != null && m_OpeningCutscenePlayer.Play(OnLocalOpeningCutsceneFinished))
+		{
+			return;
+		}
+
+		CompleteOpeningCutsceneServerRpc(cutsceneSequence);
+	}
+
+	private void OnLocalOpeningCutsceneFinished()
+	{
+		if (IsSpawned)
+		{
+			CompleteOpeningCutsceneServerRpc(m_ActiveLocalOpeningCutsceneSequence);
+		}
+	}
+
+	[Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+	private void CompleteOpeningCutsceneServerRpc(uint cutsceneSequence, RpcParams rpcParams = default)
+	{
+		if (m_MatchState.Value == EMatchState.OpeningCutscene && cutsceneSequence == m_OpeningCutsceneSequence)
+		{
+			m_PendingOpeningCutsceneClients.Remove(rpcParams.Receive.SenderClientId);
+		}
+	}
+
+	private void CompleteOpeningCutscenePhase()
+	{
+		m_PendingOpeningCutsceneClients.Clear();
+		m_CountdownEndTime.Value = NetworkManager.ServerTime.Time + m_CountdownDurationSeconds;
+		m_MatchState.Value = EMatchState.Countdown;
+	}
+
+	/// <summary>
+	/// ホスト(サーバー)側のデバッグ操作として再生中のオープニングカットシーンを即座にスキップします。
+	/// </summary>
+	public void SkipOpeningCutscene()
+	{
+		if (!IsServer || !IsSpawned || m_MatchState.Value != EMatchState.OpeningCutscene)
+		{
+			return;
+		}
+
+		StopOpeningCutsceneClientsRpc();
+		CompleteOpeningCutscenePhase();
+	}
+
+	[Rpc(SendTo.ClientsAndHost)]
+	private void StopOpeningCutsceneClientsRpc(RpcParams rpcParams = default)
+	{
+		if (rpcParams.Receive.SenderClientId != Unity.Netcode.NetworkManager.ServerClientId)
+		{
+			return;
+		}
+
+		EnsureOpeningCutscenePlayer();
+		m_OpeningCutscenePlayer?.Stop(true);
 	}
 
 	private void BeginRestartPreparation()
@@ -656,6 +842,8 @@ public class MatchManager : NetworkBehaviour
 		}
 
 		// 得点変更イベントから再度呼ばれても重複加算しないよう、先に制限を設定します。
+		int redScoreBefore = m_RedScore.Value;
+		int blueScoreBefore = m_BlueScore.Value;
 		bool hadScoredGoal = m_HasScoredGoal;
 		m_IsGoalProcessing = true;
 		m_HasScoredGoal = true;
@@ -677,12 +865,23 @@ public class MatchManager : NetworkBehaviour
 			: 0f;
 		ulong scorerClientId = m_Ball != null ? m_Ball.LastInteractingClientId : 0;
 		ulong assistClientId = (m_Ball != null && m_Ball.WasFriendlyPassAssisted) ? m_Ball.LastAssistClientId : 0;
+		int passChainCount = m_Ball != null ? m_Ball.CurrentPassChainCount : 0;
 
 		EnsureStatsTracker();
 		m_StatsTracker?.RecordGoalScored(scorerClientId, assistClientId, shotDistance);
 
 		bool isNewBestGoal = EvaluateGoalHighlight(team, goalPosition, shotDistance, scorerClientId);
-		BeginGoalCelebration(team, isNewBestGoal);
+		GoalScoredDetailedServer?.Invoke(new GoalScoredDetail(
+			team,
+			redScoreBefore,
+			blueScoreBefore,
+			m_RedScore.Value,
+			m_BlueScore.Value,
+			assistClientId != 0 && assistClientId != scorerClientId,
+			passChainCount,
+			shotDistance,
+			(float)m_PlayTimeRemaining));
+		BeginGoalCelebration(team, isNewBestGoal, goalPosition);
 		m_IsGoalProcessing = false;
 		return true;
 	}
@@ -723,12 +922,12 @@ public class MatchManager : NetworkBehaviour
 		return false;
 	}
 
-	private void BeginGoalCelebration(ETeamType team, bool isNewBestGoal)
+	private void BeginGoalCelebration(ETeamType team, bool isNewBestGoal, Vector3 goalPosition)
 	{
 		m_GoalScoringTeam.Value = team;
 		m_MatchState.Value = EMatchState.GoalCelebration;
-		m_PlayerSpawner.SetMatchActionsEnabled(false);
-		m_Ball.SetMatchPaused(true);
+		m_PlayerSpawner.SetMatchActionsEnabled(false, keepAerialMomentum: true);
+		m_Ball.PauseForGoalPassThrough(goalPosition);
 		m_GoalEffectSequence++;
 		m_PendingGoalEffectClients.Clear();
 		CollectActiveDisplayClients(m_PendingGoalEffectClients);
@@ -745,6 +944,30 @@ public class MatchManager : NetworkBehaviour
 		m_IsLocalGoalEffectPending = true;
 		m_ReplayRecorder?.NotifyGoalScored(team, sequence, isNewBestGoal);
 		GoalScored?.Invoke(team);
+	}
+
+	/// <summary>
+	/// サーバー側から観戦カメラ向けの実況イベントを全端末へ配信します。
+	/// </summary>
+	public void BroadcastSpectatorCommentary(in SpectatorCommentaryMessage message)
+	{
+		if (!IsSpawned || !IsServer)
+		{
+			return;
+		}
+
+		NotifySpectatorCommentaryRpc(message);
+	}
+
+	[Rpc(SendTo.Everyone, Delivery = RpcDelivery.Unreliable)]
+	private void NotifySpectatorCommentaryRpc(SpectatorCommentaryMessage message, RpcParams rpcParams = default)
+	{
+		if (rpcParams.Receive.SenderClientId != Unity.Netcode.NetworkManager.ServerClientId)
+		{
+			return;
+		}
+
+		SpectatorCommentaryReceived?.Invoke(message);
 	}
 
 	private bool ShouldPlayReplayAfterGoal()
@@ -769,6 +992,8 @@ public class MatchManager : NetworkBehaviour
 		float timeout = m_ReplayTimeoutSeconds > 1.0f ? m_ReplayTimeoutSeconds : 10.0f;
 		m_ReplayDeadlineTime = NetworkManager.ServerTime.Time + timeout;
 		m_MatchState.Value = EMatchState.GoalReplay;
+		m_Ball?.SetMatchPaused(true);
+		m_PlayerSpawner?.SetMatchActionsEnabled(false);
 
 		PlayGoalReplayRpc(useBestGoal, m_ReplaySequence);
 	}
@@ -786,7 +1011,7 @@ public class MatchManager : NetworkBehaviour
 			: m_ReplayRecorder?.LatestGoalClip;
 
 		if (clip != null && clip.IsValid && m_ReplayPlayer != null &&
-			m_ReplayPlayer.Play(clip, OnLocalReplayPlaybackFinished))
+			m_ReplayPlayer.Play(clip, OnLocalReplayPlaybackFinished, useBestGoal, GetComponent<MatchSoundController>()))
 		{
 			return;
 		}
@@ -828,8 +1053,10 @@ public class MatchManager : NetworkBehaviour
 	private void CollectActiveDisplayClients(HashSet<ulong> targetSet)
 	{
 		targetSet.Clear();
-		foreach (var client in NetworkManager.ConnectedClientsList)
+		IReadOnlyList<NetworkClient> connectedClients = NetworkManager.ConnectedClientsList;
+		for (int i = 0; i < connectedClients.Count; i++)
 		{
+			NetworkClient client = connectedClients[i];
 			if (client.ClientId != Unity.Netcode.NetworkManager.ServerClientId || IsHost)
 			{
 				targetSet.Add(client.ClientId);
@@ -871,6 +1098,7 @@ public class MatchManager : NetworkBehaviour
 		m_SceneReadyClients.Remove(clientId);
 		m_PendingGoalEffectClients.Remove(clientId);
 		m_PendingReplayClients.Remove(clientId);
+		m_PendingOpeningCutsceneClients.Remove(clientId);
 	}
 
 	/// <summary>
@@ -907,18 +1135,78 @@ public class MatchManager : NetworkBehaviour
 		FinalizeMatchAndTransition();
 	}
 
-	private void FinalizeMatchAndTransition()
+	/// <summary>
+	/// 指定されたシーン名がリザルトシーンに該当するかを判定します。
+	/// </summary>
+	public bool IsResultSceneName(string sceneName)
 	{
+		if (string.IsNullOrEmpty(sceneName))
+		{
+			return false;
+		}
+
+		string configuredScene = !string.IsNullOrEmpty(m_ResultSceneName) ? m_ResultSceneName : "ResultScene";
+		return string.Equals(sceneName, configuredScene, StringComparison.OrdinalIgnoreCase) ||
+			string.Equals(sceneName, "ResultScene", StringComparison.OrdinalIgnoreCase);
+	}
+
+	/// <summary>
+	/// デバッグ操作等から試合を即時終了し、統計・個人表彰の確定と同期を行った上でリザルトシーンへ遷移します。
+	/// </summary>
+	public void ForceFinishMatchToResult(string resultSceneNameOverride = null)
+	{
+		if (!IsServer || !IsSpawned)
+		{
+			Debug.LogWarning("[MatchManager] 強制リザルト遷移はサーバーのみ実行できます。");
+			return;
+		}
+
+		if (m_IsTransitioningToResult)
+		{
+			return;
+		}
+
+		m_IsPostMatchReplay = false;
+		m_RemainingTimeSeconds.Value = 0;
+		m_PendingGoalEffectClients.Clear();
+		m_PendingReplayClients.Clear();
+		m_PendingOpeningCutsceneClients.Clear();
+		m_IsLocalGoalEffectPending = false;
+		m_IsStartRequested = false;
+
+		m_ReplayPlayer?.Stop(true);
+		m_OpeningCutscenePlayer?.Stop(true);
+		m_PlayerSpawner?.SetMatchActionsEnabled(false);
+		m_Ball?.SetMatchPaused(true);
+
+		if (SessionPlayerDataStore.Instance != null)
+		{
+			SessionPlayerDataStore.Instance.SetMatchResult(m_RedScore.Value, m_BlueScore.Value, WinnerTeam);
+		}
+
+		FinalizeMatchAndTransition(0.25f, resultSceneNameOverride);
+	}
+
+	private void FinalizeMatchAndTransition(float? transitionDelayOverride = null, string resultSceneNameOverride = null)
+	{
+		if (m_IsTransitioningToResult)
+		{
+			return;
+		}
+
+		m_IsTransitioningToResult = true;
 		m_MatchState.Value = EMatchState.Finished;
-		StartCoroutine(TransitionToResultSceneCoroutine());
+		StartCoroutine(TransitionToResultSceneCoroutine(transitionDelayOverride, resultSceneNameOverride));
 	}
 
 	/// <summary>
 	/// 演出待機・統計確定・クライアント同期後、全クライアントを同期してリザルトシーンへ遷移させます。
 	/// </summary>
-	private IEnumerator TransitionToResultSceneCoroutine()
+	private IEnumerator TransitionToResultSceneCoroutine(float? transitionDelayOverride = null, string resultSceneNameOverride = null)
 	{
-		float delay = Mathf.Max(0.25f, m_FinishMatchTransitionDelay);
+		float delay = transitionDelayOverride.HasValue
+			? Mathf.Max(0.1f, transitionDelayOverride.Value)
+			: Mathf.Max(0.25f, m_FinishMatchTransitionDelay);
 		yield return new WaitForSeconds(delay);
 
 		EnsureStatsTracker();
@@ -990,7 +1278,9 @@ public class MatchManager : NetworkBehaviour
 			spawner.DespawnAllPlayers();
 		}
 
-		string targetScene = !string.IsNullOrEmpty(m_ResultSceneName) ? m_ResultSceneName : "ResultScene";
+		string targetScene = !string.IsNullOrEmpty(resultSceneNameOverride)
+			? resultSceneNameOverride
+			: (!string.IsNullOrEmpty(m_ResultSceneName) ? m_ResultSceneName : "ResultScene");
 
 		if (NetworkManager != null && NetworkManager.SceneManager != null)
 		{
@@ -1090,12 +1380,18 @@ public class MatchManager : NetworkBehaviour
 
 		if (previousValue == EMatchState.GoalReplay && newValue != EMatchState.GoalReplay)
 		{
-			m_ReplayPlayer?.Stop();
+			m_ReplayPlayer?.Stop(true);
+		}
+
+		if (previousValue == EMatchState.OpeningCutscene && newValue != EMatchState.OpeningCutscene)
+		{
+			m_OpeningCutscenePlayer?.Stop(true);
 		}
 
 		if (newValue == EMatchState.Waiting)
 		{
 			m_ReplayPlayer?.Stop();
+			m_OpeningCutscenePlayer?.Stop();
 			m_ReplayRecorder?.ResetForNewMatch();
 		}
 

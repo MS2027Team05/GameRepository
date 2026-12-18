@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Net;
@@ -24,6 +24,9 @@ public class LobbyManager : NetworkBehaviour
 	[SerializeField] private string m_TitleSceneName;
 	[SerializeField] private string m_TutorialSceneName;
 
+	[Header("外見設定")]
+	[SerializeField] private PlayerAppearanceCatalog m_AppearanceCatalog;
+
 	[Header("人数設定")]
 	[FormerlySerializedAs("defaultRequiredPlayers")]
 	[SerializeField] private int m_DefaultRequiredPlayers;
@@ -44,8 +47,9 @@ public class LobbyManager : NetworkBehaviour
 	// ロビーデータや開始条件が変化した際に発火するイベント
 	public event Action OnLobbyDataChanged;
 
-	// ゲームシーンの非同期ロードが開始された際に発火するイベント
+	// ゲームシーンへの遷移準備を開始・取り消した際に発火するイベント
 	public event Action OnGameSceneLoadStarted;
+	public event Action OnGameSceneLoadCancelled;
 
 	// ホストとの接続が切断された際に発火するイベント
 	public event Action OnDisconnectedFromHost;
@@ -54,6 +58,8 @@ public class LobbyManager : NetworkBehaviour
 	// 現在選択されている遷移先がレベルデザインシーンかどうか
 	private bool m_UseLevelDesignScene;
 	private bool m_IsGameStarting;
+	private bool m_IsLoadingPanelRequested;
+	private bool m_HasGameSceneLoadStarted;
 	private bool m_SkipTutorial;
 
 	public bool SkipTutorial
@@ -241,6 +247,7 @@ public class LobbyManager : NetworkBehaviour
 			initialData = new LobbyPlayerData(clientId, defaultName);
 		}
 
+		initialData.HighlightColor = ResolveTeamHighlightColor(initialData.Team);
 		m_LobbyPlayers.Add(initialData);
 	}
 
@@ -263,7 +270,7 @@ public class LobbyManager : NetworkBehaviour
 
 	private void HandleServerDisconnect(ulong clientId)
 	{
-		if (m_IsHandlingDisconnect || m_IsGameStarting)
+		if (m_IsHandlingDisconnect || m_HasGameSceneLoadStarted)
 		{
 			return;
 		}
@@ -272,6 +279,7 @@ public class LobbyManager : NetworkBehaviour
 			NetworkManager.Singleton != null &&
 			(clientId == NetworkManager.Singleton.LocalClientId || clientId == NetworkManager.ServerClientId))
 		{
+			MenuButtonSound.CancelRemoteTransition();
 			m_IsHandlingDisconnect = true;
 
 			if (OnDisconnectedFromHost != null)
@@ -323,10 +331,10 @@ public class LobbyManager : NetworkBehaviour
 
 		ulong localClientId = NetworkManager.Singleton.LocalClientId;
 		ECharacterType charType = LocalPlayerProfilePreferences.GetCharacterType();
-		EHighlightColor highlightColor = LocalPlayerProfilePreferences.GetHighlightColor();
 		ETeamType assignedTeam = NetworkConnectManager.IsSpectatorClient
 			? ETeamType.Spectator
 			: LocalPlayerProfilePreferences.GetAssignedTeam();
+		EHighlightColor highlightColor = ResolveTeamHighlightColor(assignedTeam);
 
 		RequestUpdateCachedAppearanceServerRpc(localClientId, charType, highlightColor, assignedTeam);
 	}
@@ -342,8 +350,11 @@ public class LobbyManager : NetworkBehaviour
 		if (sceneEvent.SceneEventType == SceneEventType.Load)
 		{
 			string sceneName = sceneEvent.SceneName;
-			if (sceneName == m_GameSceneName || sceneName == m_LevelDesignSceneName)
+			if (sceneName == m_GameSceneName || sceneName == m_LevelDesignSceneName ||
+				(!string.IsNullOrEmpty(m_TutorialSceneName) && sceneName == m_TutorialSceneName))
 			{
+				m_HasGameSceneLoadStarted = true;
+				MenuButtonSound.NotifySceneExit();
 				NotifyGameSceneLoadStarted();
 			}
 		}
@@ -352,13 +363,25 @@ public class LobbyManager : NetworkBehaviour
 	private void NotifyGameSceneLoadStarted()
 	{
 		m_IsGameStarting = true;
+		if (m_IsLoadingPanelRequested)
+		{
+			return;
+		}
+		m_IsLoadingPanelRequested = true;
 		OnGameSceneLoadStarted?.Invoke();
 	}
 
 	[Rpc(SendTo.Everyone)]
-	private void NotifyGameSceneLoadStartedRpc()
+	private void NotifyGameSceneLoadStartedRpc(bool loading)
 	{
-		NotifyGameSceneLoadStarted();
+		if (loading)
+		{
+			NotifyGameSceneLoadStarted();
+		}
+		else
+		{
+			CancelGameAudioTransition();
+		}
 	}
 
 	/// <summary>
@@ -435,7 +458,7 @@ public class LobbyManager : NetworkBehaviour
 	}
 
 	/// <summary>
-	/// 指定したカラーをローカルプレイヤーに設定します。
+	/// 指定したカラーをローカルプレイヤーに設定します(チーム固定カラー仕様時は所属チームの色を適用します)。
 	/// </summary>
 	public void SetHighlightColor(EHighlightColor highlightColor)
 	{
@@ -444,8 +467,9 @@ public class LobbyManager : NetworkBehaviour
 			return;
 		}
 
-		LocalPlayerProfilePreferences.SetHighlightColor(highlightColor);
-		RequestUpdateHighlightColorServerRpc(NetworkManager.Singleton.LocalClientId, highlightColor);
+		EHighlightColor fixedColor = ResolveTeamHighlightColor(localPlayer.Team);
+		LocalPlayerProfilePreferences.SetHighlightColor(fixedColor);
+		RequestUpdateHighlightColorServerRpc(NetworkManager.Singleton.LocalClientId, fixedColor);
 	}
 
 	public void ToggleReady()
@@ -503,25 +527,35 @@ public class LobbyManager : NetworkBehaviour
 		NotifyDataChanged();
 	}
 
-	public void ForceStartGameDebug()
-	{
-		if (!IsServer)
-		{
-			return;
-		}
+	public void ForceStartGameDebug() => StartGameFromButton(transform, true);
 
-		AutoAssignUnseatedPlayers();
-		StartGameTransition();
+	public void StartGame() => StartGameFromButton(transform, false);
+
+	internal void StartGameFromButton(Transform origin, bool force)
+	{
+		if (!IsServer || !IsSpawned || m_IsGameStarting) return;
+		MenuButtonSound.RunSharedClick(this, origin, () =>
+		{
+			if (!IsServer || !IsSpawned)
+			{
+				CancelGameAudioTransition();
+				return;
+			}
+			m_IsGameStarting = true;
+			if (force) AutoAssignUnseatedPlayers();
+			StartGameTransition();
+		});
 	}
 
-	public void StartGame()
+	private void CancelGameAudioTransition()
 	{
-		if (!IsServer)
+		m_IsGameStarting = false;
+		m_HasGameSceneLoadStarted = false;
+		if (m_IsLoadingPanelRequested)
 		{
-			return;
+			m_IsLoadingPanelRequested = false;
+			OnGameSceneLoadCancelled?.Invoke();
 		}
-
-		StartGameTransition();
 	}
 
 	public void LeaveLobby()
@@ -672,6 +706,7 @@ public class LobbyManager : NetworkBehaviour
 			{
 				var data = m_LobbyPlayers[i];
 				data.Team = targetTeam;
+				data.HighlightColor = ResolveTeamHighlightColor(targetTeam);
 				// 観戦者の場合は最初からReady状態として扱う
 				data.IsReady = (targetTeam == ETeamType.Spectator);
 				if (SessionPlayerDataStore.Instance != null)
@@ -679,6 +714,7 @@ public class LobbyManager : NetworkBehaviour
 					data = SessionPlayerDataStore.Instance.NormalizeDefaultPlayerName(data);
 				}
 				m_LobbyPlayers[i] = data;
+				SessionPlayerDataStore.Instance?.SavePlayerData(data);
 				break;
 			}
 		}
@@ -718,8 +754,8 @@ public class LobbyManager : NetworkBehaviour
 				if (assignedTeam == ETeamType.Spectator)
 				{
 					data.CharacterType = charType;
-					data.HighlightColor = highlightColor;
 					data.Team = ETeamType.Spectator;
+					data.HighlightColor = ResolveTeamHighlightColor(ETeamType.Spectator);
 					data.IsReady = true;
 					if (SessionPlayerDataStore.Instance != null)
 					{
@@ -735,18 +771,20 @@ public class LobbyManager : NetworkBehaviour
 				}
 
 				data.CharacterType = charType;
-				data.HighlightColor = highlightColor;
 
 				if (data.Team == ETeamType.None && assignedTeam != ETeamType.None && !IsTeamFull(assignedTeam))
 				{
 					data.Team = assignedTeam;
 				}
 
+				data.HighlightColor = ResolveTeamHighlightColor(data.Team);
+
 				if (SessionPlayerDataStore.Instance != null)
 				{
 					data = SessionPlayerDataStore.Instance.NormalizeDefaultPlayerName(data);
 				}
 				m_LobbyPlayers[i] = data;
+				SessionPlayerDataStore.Instance?.SavePlayerData(data);
 				break;
 			}
 		}
@@ -813,7 +851,7 @@ public class LobbyManager : NetworkBehaviour
 					return;
 				}
 
-				data.HighlightColor = highlightColor;
+				data.HighlightColor = ResolveTeamHighlightColor(data.Team);
 				m_LobbyPlayers[i] = data;
 				SessionPlayerDataStore.Instance?.SavePlayerData(data);
 				break;
@@ -929,12 +967,6 @@ public class LobbyManager : NetworkBehaviour
 
 	private void StartGameTransition()
 	{
-		if (m_IsGameStarting)
-		{
-			return;
-		}
-		m_IsGameStarting = true;
-
 		if (SessionPlayerDataStore.Instance != null)
 		{
 			for (int i = 0; i < m_LobbyPlayers.Count; i++)
@@ -962,15 +994,43 @@ public class LobbyManager : NetworkBehaviour
 			}
 			ExhibitionStatsStore.RecordLobbySelections(m_SelectionStatsBuffer);
 
-			// 全端末(ホストおよび全クライアント)へ即座にロード中UIの表示を通知
-			NotifyGameSceneLoadStartedRpc();
-			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, LoadSceneMode.Single);
+			// 既存のロード画面を音声終了処理とシーンロードより先に表示します。
+			NotifyGameSceneLoadStartedRpc(true);
+			StartCoroutine(LoadGameSceneAfterLoadingPanel(targetScene));
 		}
 		else
 		{
-			m_IsGameStarting = false;
+			CancelGameAudioTransition();
 			Debug.LogWarning("[LobbyManager] 遷移先シーン名が設定されていません。");
 		}
+	}
+
+	private IEnumerator LoadGameSceneAfterLoadingPanel(string targetScene)
+	{
+		// 音声の待機時間が0秒でも、ホストのロード画面を描画する機会を設けます。
+		yield return null;
+		if (!IsSpawned || !IsServer || NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening)
+		{
+			CancelGameAudioTransition();
+			yield break;
+		}
+
+		NetworkSceneTimeoutController.LoadNetworkScene(targetScene, LoadSceneMode.Single, status =>
+		{
+			if (this == null || status == SceneEventProgressStatus.Started)
+			{
+				return;
+			}
+			if (IsSpawned && IsServer && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+			{
+				NotifyGameSceneLoadStartedRpc(false);
+			}
+			else
+			{
+				CancelGameAudioTransition();
+			}
+			Debug.LogWarning($"[LobbyManager] シーン遷移に失敗しました: {status}");
+		});
 	}
 
 	private void ReturnToTitleScene()
@@ -978,7 +1038,23 @@ public class LobbyManager : NetworkBehaviour
 		if (!string.IsNullOrEmpty(m_TitleSceneName))
 		{
 			SceneManager.LoadScene(m_TitleSceneName);
+			MenuButtonSound.NotifySceneExit();
 		}
+	}
+
+	private EHighlightColor ResolveTeamHighlightColor(ETeamType team)
+	{
+		if (m_AppearanceCatalog != null)
+		{
+			return m_AppearanceCatalog.GetTeamBodyColor(team);
+		}
+
+		return team switch
+		{
+			ETeamType.Red => EHighlightColor.Red,
+			ETeamType.Blue => EHighlightColor.Blue,
+			_ => EHighlightColor.Black,
+		};
 	}
 
 	public static string GetLocalIPv4Address()

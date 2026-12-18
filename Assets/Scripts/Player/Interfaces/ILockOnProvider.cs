@@ -56,7 +56,7 @@ public interface ILockOnProvider
 	bool TryGetCurrentTargetWorldPosition(out Vector3 worldPosition);
 
 	/// <summary>
-	/// 検索モード(非所持: ボール優先+敵 / 所持: 味方+相手ゴール)を設定します。
+	/// 検索モード(非所持: 敵所持またはフリーのボール優先 + ボール所持中の敵 / 所持: 未所持の味方 + 相手ゴール)を設定します。
 	/// </summary>
 	/// <param name="mode">適用する検索モード</param>
 	void SetSearchMode(ELockOnSearchMode mode);

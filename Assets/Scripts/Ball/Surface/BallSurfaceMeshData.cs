@@ -358,6 +358,109 @@ public sealed class BallSurfaceMeshData
 		}
 	}
 
+	// 判定方向を固定し、サーバー上で同じ入力から同じ結果を得られるようにします。
+	private static readonly Vector3[] m_ContainmentRayDirections =
+	{
+		new Vector3(1.0f, 0.371f, 0.529f).normalized,
+		new Vector3(0.413f, 1.0f, -0.687f).normalized,
+		new Vector3(-0.731f, 0.257f, 1.0f).normalized,
+		new Vector3(-1.0f, -0.613f, 0.271f).normalized,
+		new Vector3(0.193f, -1.0f, -0.847f).normalized
+	};
+	private const float m_ContainmentBarycentricTolerance = 0.000001f;
+	private const float m_ContainmentParallelTolerance = 0.000001f;
+
+	/// <summary>
+	/// 閉じたMeshに対するLocal座標の内外を、Rayの交差回数から判定します。
+	/// 境界上または交差が曖昧な場合はfalseを返し、判定結果を確定しません。
+	/// </summary>
+	internal bool TryContainsLocalPoint(Vector3 origin, out bool isInside)
+	{
+		isInside = false;
+		if (!IsSupportedSurface || float.IsNaN(origin.sqrMagnitude) || float.IsInfinity(origin.sqrMagnitude))
+		{
+			return false;
+		}
+
+		// Edge・Vertexに交差したRayは破棄し、別方向から再判定します。
+		foreach (Vector3 direction in m_ContainmentRayDirections)
+		{
+			int crossingCount = 0;
+			bool ambiguous = false;
+			for (int triangleIndex = 0; triangleIndex < TriangleCount; triangleIndex++)
+			{
+				GetTriangleLocalVertices(triangleIndex, out Vector3 a, out Vector3 b, out Vector3 c);
+				Vector3 edgeAB = b - a;
+				Vector3 edgeAC = c - a;
+				Vector3 normal = Vector3.Cross(edgeAB, edgeAC);
+				float normalLength = normal.magnitude;
+				if (!(normalLength > 0.0f) || float.IsInfinity(normalLength))
+				{
+					return false;
+				}
+
+				// Moller-Trumbore法。表裏の両方を判定します。
+				Vector3 p = Vector3.Cross(direction, edgeAC);
+				float determinant = Vector3.Dot(edgeAB, p);
+				Vector3 fromA = origin - a;
+				bool nearParallel = Mathf.Abs(determinant) <= m_ContainmentParallelTolerance * normalLength;
+				if (nearParallel && Mathf.Abs(Vector3.Dot(fromA, normal)) <= m_VertexPositionTolerance * normalLength)
+				{
+					// 面とほぼ同一平面上を通るRayは交差回数を確定しません。
+					ambiguous = true;
+					break;
+				}
+
+				if (determinant == 0.0f)
+				{
+					continue;
+				}
+
+				float inverse = 1.0f / determinant;
+				float u = Vector3.Dot(fromA, p) * inverse;
+				Vector3 q = Vector3.Cross(fromA, edgeAB);
+				float v = Vector3.Dot(direction, q) * inverse;
+				float w = 1.0f - u - v;
+				float tolerance = m_ContainmentBarycentricTolerance;
+				if (!(u >= -tolerance && v >= -tolerance && w >= -tolerance))
+				{
+					continue;
+				}
+
+				float distance = Vector3.Dot(edgeAC, q) * inverse;
+				if (float.IsNaN(distance) || float.IsInfinity(distance))
+				{
+					ambiguous = true;
+					break;
+				}
+				if (distance < -m_VertexPositionTolerance)
+				{
+					continue;
+				}
+				if (Mathf.Abs(distance) <= m_VertexPositionTolerance)
+				{
+					// Rayの始点が表面付近にある場合は復帰させません。
+					return false;
+				}
+				if (nearParallel || u <= tolerance || v <= tolerance || w <= tolerance)
+				{
+					ambiguous = true;
+					break;
+				}
+
+				crossingCount++;
+			}
+
+			if (!ambiguous)
+			{
+				isInside = (crossingCount & 1) != 0;
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	/// <summary>
 	/// MeshからSurface Physics用の構造情報を生成します。
 	/// </summary>

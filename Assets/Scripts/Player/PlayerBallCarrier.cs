@@ -1,4 +1,4 @@
-using Unity.Netcode;
+﻿using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -14,7 +14,7 @@ using UnityEngine.Serialization;
 /// 5. ボール所持状態の変化をPlayerControllerへ通知します。
 /// </remarks>
 [RequireComponent(typeof(NetworkObject))]
-public class PlayerBallCarrier :
+public partial class PlayerBallCarrier :
 	NetworkBehaviour,
 	IBallCarrier
 {
@@ -37,6 +37,7 @@ public class PlayerBallCarrier :
 	private PlayerAppearance m_PlayerAppearance;
 	private PlayerNetworkProfile m_PlayerNetworkProfile;
 	private bool m_HasBall;
+	private BallController m_HeldBall;
 	private bool m_IsPassCharging;
 	private float m_PassChargeRatio;
 	private float m_NextPickupRetryTime;
@@ -129,7 +130,10 @@ public class PlayerBallCarrier :
 	/// </summary>
 	public void ResetCarrierState()
 	{
+		m_ServerPullBall = null;
 		m_HasBall = false;
+		m_LastAcceptedThrowVersion = null;
+		m_HeldBall = null;
 		ResetActionState();
 	}
 
@@ -138,6 +142,10 @@ public class PlayerBallCarrier :
 	/// </summary>
 	public void ResetActionState()
 	{
+		RejectPendingThrowServer();
+		m_AwaitingThrowResult = false;
+		m_ThrowDirection = default;
+		CancelAcquisition();
 		m_IsPassCharging = false;
 		m_PassChargeRatio = 0.0f;
 		m_NextPickupRetryTime = 0.0f;
@@ -154,6 +162,7 @@ public class PlayerBallCarrier :
 		m_PlayerResourceController = GetComponent<PlayerResourceController>();
 		m_PlayerAppearance = GetComponent<PlayerAppearance>();
 		m_PlayerNetworkProfile = GetComponent<PlayerNetworkProfile>();
+		InitializeAcquisitionCarrier();
 	}
 
 	/// <summary>
@@ -201,6 +210,7 @@ public class PlayerBallCarrier :
 	{
 		if (!IsOwner ||
 			m_HasBall ||
+			(m_AcquisitionAnimation != null && m_AcquisitionAnimation.IsAcquisitionBusy) ||
 			Time.time < m_LocalPickupSuppressUntil)
 		{
 			return;
@@ -253,6 +263,7 @@ public class PlayerBallCarrier :
 	private void RequestPickupServerRpc(
 		ulong ballNetworkObjectId)
 	{
+		if (!CanPickUpBallServer()) return;
 		if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(
 			ballNetworkObjectId,
 			out NetworkObject ballNetworkObject))
@@ -323,14 +334,8 @@ public class PlayerBallCarrier :
 			return;
 		}
 
-		m_LocalPickupSuppressUntil =
-			Time.time +
-			m_LocalPickupSuppressDuration;
-
-		RequestShootServerRpc(
-			direction.normalized,
-			false,
-			Vector3.zero);
+		SuppressPickupAfterThrow();
+		RequestShootServerRpc(direction.normalized, false, Vector3.zero, -1d, 0, 0);
 	}
 
 	/// <summary>
@@ -338,45 +343,54 @@ public class PlayerBallCarrier :
 	/// </summary>
 	public void ShootAt(Vector3 targetPoint, Vector3 fallbackDirection)
 	{
-		if (!IsOwner || !m_HasBall || fallbackDirection.sqrMagnitude <= 0.000001f ||
-			float.IsNaN(fallbackDirection.sqrMagnitude) || float.IsInfinity(fallbackDirection.sqrMagnitude) ||
-			float.IsNaN(targetPoint.sqrMagnitude) || float.IsInfinity(targetPoint.sqrMagnitude))
+		if (!IsOwner || !m_HasBall || !IsValidThrowAim(fallbackDirection, true, targetPoint))
 		{
 			return;
 		}
 
-		m_LocalPickupSuppressUntil =
-			Time.time +
-			m_LocalPickupSuppressDuration;
-
-		RequestShootServerRpc(fallbackDirection.normalized, true, targetPoint);
+		SuppressPickupAfterThrow();
+		RequestShootServerRpc(fallbackDirection.normalized, true, targetPoint, -1d, 0, 0);
 	}
 
 	/// <summary>
 	/// Hostで所持権を確認し、通常シュートの方向または照準座標を処理します。
 	/// </summary>
 	[ServerRpc]
-	private void RequestShootServerRpc(Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint)
+	private void RequestShootServerRpc(Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint,
+		double startedAt, uint version, uint generation)
 	{
-		float directionSquared = shootDirection.sqrMagnitude;
-		if (directionSquared <= 0.000001f || float.IsNaN(directionSquared) || float.IsInfinity(directionSquared) ||
-			(useTargetPoint && (float.IsNaN(targetPoint.sqrMagnitude) || float.IsInfinity(targetPoint.sqrMagnitude))))
+		// 手離れ通知からの即時射出だけが -1 を使います。予約の成否はOwnerへ一度だけ返します。
+		bool scheduled = startedAt != -1d;
+		// 射出後に届いた重複要求を「所持していない」と判定して、成功を拒否で上書きしないようにします。
+		if (scheduled && m_LastAcceptedThrowVersion.HasValue &&
+			!IsNewerThrow(version, m_LastAcceptedThrowVersion.Value)) return;
+
+		if (!double.IsFinite(startedAt) || (scheduled && startedAt < 0d) ||
+			!IsValidThrowAim(shootDirection, useTargetPoint, targetPoint))
 		{
+			if (scheduled) NotifyThrowResultRpc(version, generation, false);
+			return;
+		}
+
+		if (!TryGetOwnedBallServer(out BallController ballController))
+		{
+			if (scheduled) NotifyThrowResultRpc(version, generation, false);
+			else Debug.LogWarning("[PlayerBallCarrier] シュート対象のボールが見つかりません。");
 			return;
 		}
 
 		shootDirection.Normalize();
-
-		if (!TryGetOwnedBallServer(
-			out BallController ballController))
+		if (scheduled)
 		{
-			Debug.LogWarning(
-				"[PlayerBallCarrier] " +
-				"シュート対象のボールが見つかりません。");
-
+			ScheduleThrowServer(ballController, shootDirection, useTargetPoint, targetPoint, startedAt, version, generation);
 			return;
 		}
 
+		ShootServer(ballController, shootDirection, useTargetPoint, targetPoint);
+	}
+
+	private static bool ShootServer(BallController ballController, Vector3 shootDirection, bool useTargetPoint, Vector3 targetPoint)
+	{
 		bool succeeded = useTargetPoint
 			? ballController.TryShootAt(targetPoint, shootDirection)
 			: ballController.TryShoot(shootDirection);
@@ -386,6 +400,7 @@ public class PlayerBallCarrier :
 				"[PlayerBallCarrier] " +
 				"ボールのシュート処理に失敗しました。");
 		}
+		return succeeded;
 	}
 
 	/// <summary>
@@ -507,18 +522,25 @@ public class PlayerBallCarrier :
 	/// 所持していない場合はfalseです。
 	/// </param>
 	public void SetBallState(
-		bool hasBall)
+		bool hasBall, BallController heldBall = null)
 	{
+		m_HeldBall = hasBall ? heldBall : null;
 		if (m_HasBall == hasBall)
 		{
 			return;
 		}
 
 		m_HasBall = hasBall;
-
 		if (!hasBall)
 		{
+			// 正常射出では予約を先に取り出しているため、ここに残るのは未実行の予約だけです。
+			RejectPendingThrowServer();
+			m_ThrowDirection = default;
 			CancelPassCharge();
+			if (IsOwner && m_AcquisitionAnimation != null &&
+				(m_AcquisitionAnimation.AcquisitionPhase == EBallAcquisitionPhase.LiftUp ||
+				 m_AcquisitionAnimation.AcquisitionPhase == EBallAcquisitionPhase.Catch))
+				m_AcquisitionAnimation.CancelAcquisitionAnimation();
 		}
 
 		// 移動速度などプレイヤー固有の変更は、
@@ -535,6 +557,17 @@ public class PlayerBallCarrier :
 
 		m_PlayerController.NotifyBallStateChanged(
 			hasBall);
+	}
+
+	/// <summary>
+	/// 表示中の所持ジョイントを基準に、接地判定用の球を取得します。
+	/// </summary>
+	internal bool TryGetHeldBallSphere(out Vector3 center, out float radius)
+	{
+		center = Vector3.zero;
+		radius = 0f;
+		return m_HasBall && m_HeldBall != null &&
+			m_HeldBall.TryGetHeldSphere(BallHoldPoint, out center, out radius);
 	}
 
 	// =========================================================================

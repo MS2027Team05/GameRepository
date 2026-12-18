@@ -23,9 +23,11 @@ public class SpectatorCameraDirector : MonoBehaviour
 	[Header("定点カメラアンカー群(未設定時はステージ全体の既定座標から自動生成)")]
 	[SerializeField] private Transform[] m_OverviewAnchors;
 
-	[Header("ゴール前カメラアンカー(Red / Blue)")]
-	[SerializeField] private Transform m_RedGoalAnchor;
-	[SerializeField] private Transform m_BlueGoalAnchor;
+	[Header("ゴール前カメラアンカー候補(Red / Blue)")]
+	[Tooltip("Redチーム得点時のゴールカメラ候補アンカー群(観戦・リプレイで共通使用)。")]
+	[SerializeField] private Transform[] m_RedGoalAnchorCandidates;
+	[Tooltip("Blueチーム得点時のゴールカメラ候補アンカー群(観戦・リプレイで共通使用)。")]
+	[SerializeField] private Transform[] m_BlueGoalAnchorCandidates;
 
 	[Header("スイッチング設定")]
 	[Tooltip("通常のカメラ切り替え時の最低維持秒数")]
@@ -65,6 +67,18 @@ public class SpectatorCameraDirector : MonoBehaviour
 	[Tooltip("プレイヤー追従カメラ時、注視点がこの角度(度)以内に収まっている間はカメラ回転を行わない不感帯角度(0以下で既定値6度)")]
 	[SerializeField] private float m_FollowRotationDeadZoneAngle;
 
+	[Header("ゴールカメラ・スイッチング安定化(酔い・ちらつき防止)")]
+	[Tooltip("ゴールカメラから通常カメラへ戻るためのボールとゴールの離脱距離(m、進入距離以下で自動マージン加算)")]
+	[SerializeField] private float m_GoalExitDistance;
+	[Tooltip("ボールがゴール進入距離に入ってからゴールカメラへ切り替えるまでの連続滞在待機秒数(秒、0以下で既定値0.45秒)")]
+	[SerializeField] private float m_GoalEnterDelay;
+	[Tooltip("距離条件でゴールカメラへ切り替わった後、最低限維持する秒数(秒、0以下で既定値2.5秒)")]
+	[SerializeField] private float m_GoalMinHoldDuration;
+	[Tooltip("距離条件でゴールカメラから離脱した後、再び距離でゴールカメラへ入るまでの待機秒数(秒、0以下で既定値3.0秒)")]
+	[SerializeField] private float m_GoalReentryCooldown;
+	[Tooltip("距離条件によるゴールカメラへの進入・離脱時の滑らかな補間遷移時間(秒、0以下で既定値0.85秒)")]
+	[SerializeField] private float m_GoalTransitionDuration;
+
 	// 現在のショット状態
 	public ECameraShotType CurrentShotType { get; private set; } = ECameraShotType.StadiumOverview;
 	public string CurrentShotName => CurrentShotType switch
@@ -82,6 +96,11 @@ public class SpectatorCameraDirector : MonoBehaviour
 
 	private const float m_DefaultPostCutRotationLockDuration = 0.6f;
 	private const float m_DefaultFollowRotationDeadZoneAngle = 6.0f;
+	private const float m_DefaultGoalExitMargin = 8.0f;
+	private const float m_DefaultGoalEnterDelay = 0.45f;
+	private const float m_DefaultGoalMinHoldDuration = 2.5f;
+	private const float m_DefaultGoalReentryCooldown = 3.0f;
+	private const float m_DefaultGoalTransitionDuration = 0.85f;
 
 	private float m_CurrentShotTimer;
 	private float m_PostCutRotationLockTimer;
@@ -93,14 +112,31 @@ public class SpectatorCameraDirector : MonoBehaviour
 	private Transform m_ActiveOverviewAnchor;
 	private Transform m_ActiveGoalAnchor;
 
+	// ゴールカメラ安定化・滑らか補間制御
+	private float m_GoalEnterStayTimer;
+	private Transform m_PendingGoalAnchor;
+	private float m_GoalReentryCooldownTimer;
+	private bool m_IsTransitioning;
+	private float m_TransitionElapsed;
+	private float m_TransitionDuration;
+	private Vector3 m_TransitionStartPos;
+	private Vector3 m_TransitionStartLookAt;
+	private float m_TransitionStartFov;
+
 	// リプレイ上書き制御
 	private bool m_IsReplayOverrideActive;
 	private ETeamType m_ReplayScoringTeam;
 	private Transform m_ReplayBallTarget;
+	private Transform m_ReplayAnchorOverride;
+	private bool m_IsGoalLookLocked;
+	private Vector3 m_InitialGoalLookDirection;
+	private bool m_HasInitialGoalLookDirection;
 
 	// キャッシュ参照
 	private BallController m_CachedBall;
 	private GoalController[] m_CachedGoals;
+	private Transform m_AutoRedGoalAnchor;
+	private Transform m_AutoBlueGoalAnchor;
 	private readonly List<Transform> m_FallbackOverviewPoints = new List<Transform>();
 	private readonly List<PlayerNetworkProfile> m_CachedPlayers = new List<PlayerNetworkProfile>();
 
@@ -132,7 +168,8 @@ public class SpectatorCameraDirector : MonoBehaviour
 	private void EnsureAnchors()
 	{
 		// ゴールアンカーが未指定の場合はシーン内のGoalControllerから自動取得
-		if (m_RedGoalAnchor == null || m_BlueGoalAnchor == null)
+		if (GetPrimaryAnchorOrFallback(ETeamType.Red) == null ||
+			GetPrimaryAnchorOrFallback(ETeamType.Blue) == null)
 		{
 			m_CachedGoals = FindObjectsByType<GoalController>(FindObjectsSortMode.None);
 			for (int i = 0; i < m_CachedGoals.Length; i++)
@@ -146,14 +183,16 @@ public class SpectatorCameraDirector : MonoBehaviour
 				autoObj.transform.position = anchorPos;
 				autoObj.transform.LookAt(goal.transform.position);
 
-				if (goal.name.Contains("Red") || (m_RedGoalAnchor == null))
+				bool isRed = goal.ScoringTeam == ETeamType.Red ||
+					(goal.ScoringTeam == ETeamType.None && goal.name.Contains("Red"));
+				if (isRed || GetPrimaryAnchorOrFallback(ETeamType.Red) == null)
 				{
-					if (m_RedGoalAnchor == null) m_RedGoalAnchor = autoObj.transform;
-					else if (m_BlueGoalAnchor == null) m_BlueGoalAnchor = autoObj.transform;
+					if (GetPrimaryAnchorOrFallback(ETeamType.Red) == null) m_AutoRedGoalAnchor = autoObj.transform;
+					else if (GetPrimaryAnchorOrFallback(ETeamType.Blue) == null) m_AutoBlueGoalAnchor = autoObj.transform;
 				}
-				else if (m_BlueGoalAnchor == null)
+				else if (GetPrimaryAnchorOrFallback(ETeamType.Blue) == null)
 				{
-					m_BlueGoalAnchor = autoObj.transform;
+					m_AutoBlueGoalAnchor = autoObj.transform;
 				}
 			}
 		}
@@ -178,15 +217,20 @@ public class SpectatorCameraDirector : MonoBehaviour
 
 	private void LateUpdate()
 	{
-		// 観戦カメラが非アクティブな端末では何もしない
-		if (m_ManagedCamera == null || !m_ManagedCamera.gameObject.activeInHierarchy)
+		// 観戦カメラが非アクティブな端末、またはオープニングカットシーン中は自動制御しない
+		if (m_ManagedCamera == null ||
+			!m_ManagedCamera.gameObject.activeInHierarchy ||
+			OpeningCutscenePlayer.IsCutsceneActive)
 		{
 			return;
 		}
 
 		if (m_IsReplayOverrideActive)
 		{
-			Transform replayAnchor = GetGoalAnchor(m_ReplayScoringTeam);
+			CancelTransitionAndGoalTimers();
+			Transform replayAnchor = m_ReplayAnchorOverride != null
+				? m_ReplayAnchorOverride
+				: GetGoalAnchor(m_ReplayScoringTeam);
 			if (CurrentShotType != ECameraShotType.GoalArea || m_ActiveGoalAnchor != replayAnchor)
 			{
 				m_ActiveGoalAnchor = replayAnchor;
@@ -215,24 +259,51 @@ public class SpectatorCameraDirector : MonoBehaviour
 		{
 			m_PostCutRotationLockTimer = Mathf.Max(0f, m_PostCutRotationLockTimer - Time.deltaTime);
 		}
+		if (m_GoalReentryCooldownTimer > 0f)
+		{
+			m_GoalReentryCooldownTimer = Mathf.Max(0f, m_GoalReentryCooldownTimer - Time.deltaTime);
+		}
 		m_PlayerScanTimer -= Time.deltaTime;
 
-		// 1. 緊急割り込み判定(ゴール接近またはGoalCelebration)
-		if (CheckGoalUrgentCondition(out Transform targetGoalAnchor))
+		// 1. 得点演出中(GoalCelebration)は最優先で即時割り込み
+		if (TryGetCelebrationGoalAnchor(out Transform celebrationAnchor))
 		{
-			if (CurrentShotType != ECameraShotType.GoalArea || m_ActiveGoalAnchor != targetGoalAnchor)
+			CancelTransitionAndGoalTimers();
+			if (CurrentShotType != ECameraShotType.GoalArea || m_ActiveGoalAnchor != celebrationAnchor)
 			{
-				m_ActiveGoalAnchor = targetGoalAnchor;
+				m_ActiveGoalAnchor = celebrationAnchor;
 				SwitchShot(ECameraShotType.GoalArea, true);
-				SnapGoalCameraToAnchor(targetGoalAnchor);
+				SnapGoalCameraToAnchor(celebrationAnchor);
 			}
-			UpdateGoalShot(targetGoalAnchor);
+			UpdateGoalShot(celebrationAnchor);
 			return;
 		}
 
-		// 開始直後・リスタート待機中で誰にも持たれていないボールは、遠景ではなくボール側カメラを維持
+		// 2. 滑らか補間トランジション進行中
+		if (m_IsTransitioning)
+		{
+			UpdateSmoothTransition();
+			return;
+		}
+
+		// 3. ゴールカメラ滞在中(距離判定での維持・離脱)
+		if (CurrentShotType == ECameraShotType.GoalArea)
+		{
+			if (ShouldExitGoalCameraByDistance())
+			{
+				StartTransitionOutOfGoalArea();
+				return;
+			}
+
+			Transform activeAnchor = m_ActiveGoalAnchor != null ? m_ActiveGoalAnchor : GetAnyGoalAnchor();
+			UpdateGoalShot(activeAnchor);
+			return;
+		}
+
+		// 4. 開始直後・リスタート待機中で誰にも持たれていないボールは、遠景ではなくボール側カメラを維持
 		if (m_CachedBall != null && !m_CachedBall.HasHolder && IsPreKickoffOrResetState())
 		{
+			ResetGoalEnterPending();
 			if (CurrentShotType != ECameraShotType.PlayerFollow || CurrentFollowTarget != m_CachedBall.transform)
 			{
 				CurrentFollowTarget = m_CachedBall.transform;
@@ -242,13 +313,19 @@ public class SpectatorCameraDirector : MonoBehaviour
 			return;
 		}
 
-		// 2. 通常時の切り替えタイマー評価
+		// 5. 距離によるゴールカメラ進入判定(連続滞在ディレイ + 再突入クールダウン)
+		if (TryBeginGoalShotByDistance())
+		{
+			return;
+		}
+
+		// 6. 通常時の切り替えタイマー評価
 		if (m_CurrentShotTimer >= m_MinHoldDuration)
 		{
 			EvaluateNextShot();
 		}
 
-		// 3. 現在のショットに応じたカメラ位置・視線更新
+		// 7. 現在のショットに応じたカメラ位置・視線更新
 		switch (CurrentShotType)
 		{
 			case ECameraShotType.StadiumOverview:
@@ -256,9 +333,6 @@ public class SpectatorCameraDirector : MonoBehaviour
 				break;
 			case ECameraShotType.PlayerFollow:
 				UpdateFollowShot();
-				break;
-			case ECameraShotType.GoalArea:
-				UpdateGoalShot(targetGoalAnchor != null ? targetGoalAnchor : m_RedGoalAnchor);
 				break;
 		}
 	}
@@ -271,37 +345,307 @@ public class SpectatorCameraDirector : MonoBehaviour
 		}
 	}
 
-	private bool CheckGoalUrgentCondition(out Transform goalAnchor)
+	private float GetEffectiveGoalExitDistance()
+	{
+		float triggerDist = Mathf.Max(0f, m_GoalTriggerDistance);
+		return m_GoalExitDistance > triggerDist + 0.01f
+			? m_GoalExitDistance
+			: triggerDist + m_DefaultGoalExitMargin;
+	}
+
+	private float GetEffectiveGoalEnterDelay()
+	{
+		return m_GoalEnterDelay > 0.001f ? m_GoalEnterDelay : m_DefaultGoalEnterDelay;
+	}
+
+	private float GetEffectiveGoalMinHoldDuration()
+	{
+		return m_GoalMinHoldDuration > 0.001f ? m_GoalMinHoldDuration : m_DefaultGoalMinHoldDuration;
+	}
+
+	private float GetEffectiveGoalReentryCooldown()
+	{
+		return m_GoalReentryCooldown > 0.001f ? m_GoalReentryCooldown : m_DefaultGoalReentryCooldown;
+	}
+
+	private float GetEffectiveGoalTransitionDuration()
+	{
+		return m_GoalTransitionDuration > 0.001f ? m_GoalTransitionDuration : m_DefaultGoalTransitionDuration;
+	}
+
+	private void ResetGoalEnterPending()
+	{
+		m_GoalEnterStayTimer = 0f;
+		m_PendingGoalAnchor = null;
+	}
+
+	private void CancelTransitionAndGoalTimers()
+	{
+		m_IsTransitioning = false;
+		m_TransitionElapsed = 0f;
+		m_IsGoalLookLocked = false;
+		m_HasInitialGoalLookDirection = false;
+		ResetGoalEnterPending();
+	}
+
+	private bool TryGetCelebrationGoalAnchor(out Transform goalAnchor)
 	{
 		goalAnchor = null;
-
-		// 得点演出中(GoalCelebration)は最優先
-		if (MatchManager.Instance != null && MatchManager.Instance.MatchState == MatchManager.EMatchState.GoalCelebration)
+		if (MatchManager.Instance == null || MatchManager.Instance.MatchState != MatchManager.EMatchState.GoalCelebration)
 		{
-			ETeamType scoringTeam = MatchManager.Instance.GoalScoringTeam;
-			goalAnchor = (scoringTeam == ETeamType.Red) ? m_RedGoalAnchor : m_BlueGoalAnchor;
-			if (goalAnchor == null) goalAnchor = m_RedGoalAnchor != null ? m_RedGoalAnchor : m_BlueGoalAnchor;
-			return goalAnchor != null;
+			return false;
 		}
 
-		if (m_CachedBall == null) return false;
+		ETeamType scoringTeam = MatchManager.Instance.GoalScoringTeam;
+		goalAnchor = GetGoalAnchor(scoringTeam);
+		return goalAnchor != null;
+	}
 
-		float triggerDistSqr = m_GoalTriggerDistance * m_GoalTriggerDistance;
+	private Transform FindClosestGoalAnchorInRange(float maxDistance)
+	{
+		if (m_CachedBall == null || maxDistance <= 0f)
+		{
+			return null;
+		}
+
 		Vector3 ballPos = m_CachedBall.transform.position;
+		float bestDistSqr = maxDistance * maxDistance;
+		Transform closestAnchor = null;
 
-		if (m_RedGoalAnchor != null && (m_RedGoalAnchor.position - ballPos).sqrMagnitude <= triggerDistSqr)
+		UpdateClosestGoalAnchor(m_RedGoalAnchorCandidates, ballPos, ref closestAnchor, ref bestDistSqr);
+		UpdateClosestGoalAnchor(m_BlueGoalAnchorCandidates, ballPos, ref closestAnchor, ref bestDistSqr);
+		UpdateClosestGoalAnchor(m_AutoRedGoalAnchor, ballPos, ref closestAnchor, ref bestDistSqr);
+		UpdateClosestGoalAnchor(m_AutoBlueGoalAnchor, ballPos, ref closestAnchor, ref bestDistSqr);
+
+		return closestAnchor;
+	}
+
+	private static void UpdateClosestGoalAnchor(Transform[] candidates, Vector3 ballPos, ref Transform closestAnchor, ref float bestDistSqr)
+	{
+		if (candidates == null)
 		{
-			goalAnchor = m_RedGoalAnchor;
+			return;
+		}
+
+		for (int i = 0; i < candidates.Length; i++)
+		{
+			UpdateClosestGoalAnchor(candidates[i], ballPos, ref closestAnchor, ref bestDistSqr);
+		}
+	}
+
+	private static void UpdateClosestGoalAnchor(Transform candidate, Vector3 ballPos, ref Transform closestAnchor, ref float bestDistSqr)
+	{
+		if (candidate == null)
+		{
+			return;
+		}
+
+		float distSqr = (candidate.position - ballPos).sqrMagnitude;
+		if (distSqr <= bestDistSqr)
+		{
+			bestDistSqr = distSqr;
+			closestAnchor = candidate;
+		}
+	}
+
+	private bool TryBeginGoalShotByDistance()
+	{
+		if (m_GoalReentryCooldownTimer > 0f || m_CachedBall == null)
+		{
+			ResetGoalEnterPending();
+			return false;
+		}
+
+		Transform candidateAnchor = FindClosestGoalAnchorInRange(m_GoalTriggerDistance);
+		if (candidateAnchor == null)
+		{
+			ResetGoalEnterPending();
+			return false;
+		}
+
+		if (m_PendingGoalAnchor != candidateAnchor)
+		{
+			m_PendingGoalAnchor = candidateAnchor;
+			m_GoalEnterStayTimer = 0f;
+		}
+
+		m_GoalEnterStayTimer += Time.deltaTime;
+		if (m_GoalEnterStayTimer < GetEffectiveGoalEnterDelay())
+		{
+			return false;
+		}
+
+		m_ActiveGoalAnchor = candidateAnchor;
+		ResetGoalEnterPending();
+		StartSmoothTransition(ECameraShotType.GoalArea, CurrentFollowTarget);
+		return true;
+	}
+
+	private bool ShouldExitGoalCameraByDistance()
+	{
+		if (m_CurrentShotTimer < GetEffectiveGoalMinHoldDuration())
+		{
+			return false;
+		}
+
+		if (m_CachedBall == null)
+		{
 			return true;
 		}
 
-		if (m_BlueGoalAnchor != null && (m_BlueGoalAnchor.position - ballPos).sqrMagnitude <= triggerDistSqr)
+		Transform activeAnchor = m_ActiveGoalAnchor != null
+			? m_ActiveGoalAnchor
+			: GetAnyGoalAnchor();
+		if (activeAnchor == null)
 		{
-			goalAnchor = m_BlueGoalAnchor;
 			return true;
 		}
 
-		return false;
+		float exitDist = GetEffectiveGoalExitDistance();
+		float distSqr = (activeAnchor.position - m_CachedBall.transform.position).sqrMagnitude;
+		return distSqr > exitDist * exitDist;
+	}
+
+	private void StartTransitionOutOfGoalArea()
+	{
+		m_GoalReentryCooldownTimer = GetEffectiveGoalReentryCooldown();
+		ResetGoalEnterPending();
+
+		Transform followTarget = null;
+		ECameraShotType nextShot = ECameraShotType.StadiumOverview;
+
+		if (m_CachedBall != null)
+		{
+			if (m_CachedBall.HasHolder)
+			{
+				Transform holder = FindBallHolderTransform(m_CachedBall.CurrentHolderId);
+				followTarget = holder != null ? holder : m_CachedBall.transform;
+			}
+			else
+			{
+				followTarget = m_CachedBall.transform;
+			}
+			nextShot = ECameraShotType.PlayerFollow;
+		}
+
+		StartSmoothTransition(nextShot, followTarget);
+	}
+
+	private void StartSmoothTransition(ECameraShotType nextType, Transform followTarget)
+	{
+		if (m_ManagedCamera == null)
+		{
+			SwitchShot(nextType, true);
+			return;
+		}
+
+		m_TransitionStartPos = m_ManagedCamera.transform.position;
+		float lookRefDist = Mathf.Max(5.0f, Vector3.Distance(m_TransitionStartPos, m_SmoothedLookAtPoint));
+		m_TransitionStartLookAt = m_TransitionStartPos + (m_ManagedCamera.transform.forward * lookRefDist);
+		m_TransitionStartFov = m_ManagedCamera.fieldOfView;
+
+		CurrentShotType = nextType;
+		CurrentFollowTarget = followTarget;
+		m_CurrentShotTimer = 0f;
+		m_PostCutRotationLockTimer = 0f;
+		m_CurrentFollowVelocity = Vector3.zero;
+		m_CurrentLookAtVelocity = Vector3.zero;
+
+		if (nextType == ECameraShotType.StadiumOverview)
+		{
+			SelectBestOverviewAnchor(snapCamera: false);
+		}
+
+		m_IsTransitioning = true;
+		m_TransitionElapsed = 0f;
+		m_TransitionDuration = GetEffectiveGoalTransitionDuration();
+
+		OnCameraShotChanged?.Invoke(CurrentShotType, CurrentShotName);
+	}
+
+	private void UpdateSmoothTransition()
+	{
+		if (m_ManagedCamera == null)
+		{
+			m_IsTransitioning = false;
+			return;
+		}
+
+		m_TransitionElapsed += Time.deltaTime;
+		float rawT = m_TransitionDuration > 0.001f ? Mathf.Clamp01(m_TransitionElapsed / m_TransitionDuration) : 1.0f;
+		float easedT = rawT * rawT * (3.0f - 2.0f * rawT);
+
+		ComputeTargetPoseForShot(CurrentShotType, out Vector3 targetPos, out Vector3 targetLookAt, out float targetFov);
+
+		Vector3 blendedPos = Vector3.Lerp(m_TransitionStartPos, targetPos, easedT);
+		Vector3 blendedLookAt = Vector3.Lerp(m_TransitionStartLookAt, targetLookAt, easedT);
+		blendedPos = ResolveSafeCameraPosition(blendedLookAt, blendedPos);
+
+		m_ManagedCamera.transform.position = blendedPos;
+		m_ManagedCamera.fieldOfView = Mathf.Lerp(m_TransitionStartFov, targetFov, easedT);
+		m_SmoothedLookAtPoint = blendedLookAt;
+		ApplyLookAtRotation(blendedLookAt);
+
+		if (rawT >= 1.0f)
+		{
+			m_IsTransitioning = false;
+			m_CurrentFollowVelocity = Vector3.zero;
+			m_CurrentLookAtVelocity = Vector3.zero;
+		}
+	}
+
+	private void ComputeTargetPoseForShot(ECameraShotType shotType, out Vector3 desiredPos, out Vector3 desiredLookAt, out float desiredFov)
+	{
+		switch (shotType)
+		{
+			case ECameraShotType.GoalArea:
+				{
+					Transform anchor = m_ActiveGoalAnchor != null
+						? m_ActiveGoalAnchor
+						: GetAnyGoalAnchor();
+					desiredPos = anchor != null ? anchor.position : m_ManagedCamera.transform.position;
+					desiredLookAt = m_CachedBall != null
+						? m_CachedBall.transform.position
+						: (anchor != null ? anchor.position + anchor.forward * 10f : Vector3.zero);
+					desiredFov = m_GoalFov;
+					break;
+				}
+			case ECameraShotType.PlayerFollow:
+				{
+					Transform target = CurrentFollowTarget != null
+						? CurrentFollowTarget
+						: (m_CachedBall != null ? m_CachedBall.transform : null);
+					if (target == null)
+					{
+						ComputeOverviewPose(out desiredPos, out desiredLookAt);
+						desiredFov = m_OverviewFov;
+						break;
+					}
+
+					Vector3 targetPos = target.position;
+					Vector3 ballPos = m_CachedBall != null ? m_CachedBall.transform.position : targetPos;
+					desiredLookAt = (targetPos + ballPos) * 0.5f;
+					desiredPos = ResolveSafeCameraPosition(desiredLookAt, targetPos + m_FollowOffset);
+					desiredFov = m_FollowFov;
+					break;
+				}
+			case ECameraShotType.StadiumOverview:
+			default:
+				{
+					ComputeOverviewPose(out desiredPos, out desiredLookAt);
+					desiredFov = m_OverviewFov;
+					break;
+				}
+		}
+	}
+
+	private void ComputeOverviewPose(out Vector3 desiredPos, out Vector3 desiredLookAt)
+	{
+		desiredLookAt = m_CachedBall != null ? m_CachedBall.transform.position : Vector3.zero;
+		Vector3 anchorPos = m_ActiveOverviewAnchor != null
+			? m_ActiveOverviewAnchor.position
+			: (m_ManagedCamera != null ? m_ManagedCamera.transform.position : Vector3.zero);
+		desiredPos = ComputeOverviewTargetPosition(anchorPos, desiredLookAt);
 	}
 
 	private void EvaluateNextShot()
@@ -419,6 +763,7 @@ public class SpectatorCameraDirector : MonoBehaviour
 			return;
 		}
 
+		m_IsGoalLookLocked = false;
 		m_CurrentFollowVelocity = Vector3.zero;
 		m_CurrentLookAtVelocity = Vector3.zero;
 		m_ManagedCamera.transform.position = anchor.position;
@@ -426,6 +771,9 @@ public class SpectatorCameraDirector : MonoBehaviour
 		Vector3 targetLookAt = overrideBall != null
 			? overrideBall.position
 			: (m_CachedBall != null ? m_CachedBall.transform.position : anchor.position + anchor.forward * 10f);
+		Vector3 lookDir = targetLookAt - anchor.position;
+		m_HasInitialGoalLookDirection = lookDir.sqrMagnitude > 0.001f;
+		m_InitialGoalLookDirection = m_HasInitialGoalLookDirection ? lookDir.normalized : anchor.forward;
 		m_SmoothedLookAtPoint = targetLookAt;
 		ApplyLookAtRotation(m_SmoothedLookAtPoint);
 	}
@@ -449,7 +797,7 @@ public class SpectatorCameraDirector : MonoBehaviour
 		ApplyLookAtRotation(m_SmoothedLookAtPoint);
 	}
 
-	private void SelectBestOverviewAnchor()
+	private void SelectBestOverviewAnchor(bool snapCamera = true)
 	{
 		if (m_OverviewAnchors == null || m_OverviewAnchors.Length == 0) return;
 
@@ -472,7 +820,7 @@ public class SpectatorCameraDirector : MonoBehaviour
 
 		m_ActiveOverviewAnchor = bestAnchor;
 
-		if (m_ManagedCamera != null && bestAnchor != null)
+		if (snapCamera && m_ManagedCamera != null && bestAnchor != null)
 		{
 			m_CurrentFollowVelocity = Vector3.zero;
 			m_CurrentLookAtVelocity = Vector3.zero;
@@ -653,32 +1001,101 @@ public class SpectatorCameraDirector : MonoBehaviour
 	public Transform GetGoalAnchor(ETeamType scoringTeam)
 	{
 		EnsureAnchors();
-		Transform anchor = (scoringTeam == ETeamType.Red) ? m_RedGoalAnchor : m_BlueGoalAnchor;
+		Transform anchor = GetPrimaryAnchorOrFallback(scoringTeam);
 		if (anchor == null)
 		{
-			anchor = m_RedGoalAnchor != null ? m_RedGoalAnchor : m_BlueGoalAnchor;
+			anchor = GetAnyGoalAnchor();
 		}
 		return anchor;
+	}
+
+	private Transform GetPrimaryAnchorOrFallback(ETeamType scoringTeam)
+	{
+		Transform[] candidates = scoringTeam == ETeamType.Red ? m_RedGoalAnchorCandidates : m_BlueGoalAnchorCandidates;
+		if (candidates != null)
+		{
+			for (int i = 0; i < candidates.Length; i++)
+			{
+				if (candidates[i] != null)
+				{
+					return candidates[i];
+				}
+			}
+		}
+
+		return scoringTeam == ETeamType.Red ? m_AutoRedGoalAnchor : m_AutoBlueGoalAnchor;
+	}
+
+	private Transform GetAnyGoalAnchor()
+	{
+		Transform red = GetPrimaryAnchorOrFallback(ETeamType.Red);
+		return red != null ? red : GetPrimaryAnchorOrFallback(ETeamType.Blue);
+	}
+
+	/// <summary>
+	/// 得点先チームに対応するゴールカメラ候補アンカーを重複なく収集します。
+	/// </summary>
+	public void CollectGoalAnchorCandidates(ETeamType scoringTeam, List<Transform> results)
+	{
+		if (results == null)
+		{
+			return;
+		}
+
+		EnsureAnchors();
+		Transform[] candidates = (scoringTeam == ETeamType.Red) ? m_RedGoalAnchorCandidates : m_BlueGoalAnchorCandidates;
+		bool addedFromCandidates = false;
+		if (candidates != null)
+		{
+			for (int i = 0; i < candidates.Length; i++)
+			{
+				if (candidates[i] != null && !results.Contains(candidates[i]))
+				{
+					results.Add(candidates[i]);
+					addedFromCandidates = true;
+				}
+			}
+		}
+
+		if (!addedFromCandidates)
+		{
+			Transform fallback = GetGoalAnchor(scoringTeam);
+			if (fallback != null && !results.Contains(fallback))
+			{
+				results.Add(fallback);
+			}
+		}
 	}
 
 	/// <summary>
 	/// リプレイ再生中のゴールカメラ上書き追従を開始・解除します。
 	/// </summary>
-	public void SetReplayOverride(bool active, ETeamType scoringTeam, Transform replayBallTransform)
+	public void SetReplayOverride(bool active, ETeamType scoringTeam, Transform replayBallTransform, Transform anchorOverride = null)
 	{
 		m_IsReplayOverrideActive = active;
 		m_ReplayScoringTeam = scoringTeam;
 		m_ReplayBallTarget = replayBallTransform;
+		m_ReplayAnchorOverride = anchorOverride;
+		CancelTransitionAndGoalTimers();
 
 		if (!active)
 		{
+			m_ReplayAnchorOverride = null;
 			return;
 		}
 
-		Transform anchor = GetGoalAnchor(scoringTeam);
+		Transform anchor = m_ReplayAnchorOverride != null ? m_ReplayAnchorOverride : GetGoalAnchor(scoringTeam);
 		m_ActiveGoalAnchor = anchor;
 		SwitchShot(ECameraShotType.GoalArea, true);
 		SnapGoalCameraToAnchor(anchor, replayBallTransform);
+	}
+
+	/// <summary>
+	/// リプレイ中のゴールカメラ追従回転の固定状態を切り替えます。
+	/// </summary>
+	public void SetReplayGoalLookLocked(bool locked)
+	{
+		m_IsGoalLookLocked = locked;
 	}
 
 	private void UpdateGoalShot(Transform anchor, Transform overrideBall = null)
@@ -691,9 +1108,37 @@ public class SpectatorCameraDirector : MonoBehaviour
 			m_ManagedCamera.transform.position = anchor.position;
 		}
 
+		if (m_IsGoalLookLocked)
+		{
+			return;
+		}
+
 		Vector3 targetLookAt = overrideBall != null
 			? overrideBall.position
 			: (m_CachedBall != null ? m_CachedBall.transform.position : Vector3.zero);
+
+		// ライブ観戦中のゴール演出でボールがカメラ付近・真上・背面へ抜ける際は回転を固定して酔いを防ぎます。
+		if (!m_IsReplayOverrideActive &&
+			MatchManager.Instance != null &&
+			MatchManager.Instance.MatchState == MatchManager.EMatchState.GoalCelebration)
+		{
+			Vector3 toBall = targetLookAt - m_ManagedCamera.transform.position;
+			float distSqr = toBall.sqrMagnitude;
+			if (distSqr < 12.25f)
+			{
+				m_IsGoalLookLocked = true;
+				return;
+			}
+
+			Vector3 dir = toBall / Mathf.Sqrt(distSqr);
+			if (Mathf.Abs(dir.y) > 0.92f ||
+				(m_HasInitialGoalLookDirection && Vector3.Dot(m_InitialGoalLookDirection, dir) <= 0.1f))
+			{
+				m_IsGoalLookLocked = true;
+				return;
+			}
+		}
+
 		m_SmoothedLookAtPoint = Vector3.SmoothDamp(m_SmoothedLookAtPoint, targetLookAt, ref m_CurrentLookAtVelocity, 0.15f);
 
 		ApplyLookAtRotation(m_SmoothedLookAtPoint);

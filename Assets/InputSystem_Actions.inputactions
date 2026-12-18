@@ -611,7 +611,7 @@
                 {
                     "name": "",
                     "id": "de91ff12-2358-4266-8448-25dc1cb31305",
-                    "path": "<Mouse>/rightButton",
+                    "path": "<Mouse>/leftButton",
                     "interactions": "",
                     "processors": "",
                     "groups": ";Keyboard&Mouse",
@@ -622,7 +622,7 @@
                 {
                     "name": "",
                     "id": "10193570-599c-4e73-8aed-bc4b31f40ddd",
-                    "path": "<Gamepad>/rightTrigger",
+                    "path": "<Gamepad>/leftTrigger",
                     "interactions": "",
                     "processors": "",
                     "groups": ";Gamepad",
@@ -633,7 +633,7 @@
                 {
                     "name": "",
                     "id": "127d012b-3e15-448f-bc24-2803cf8cc592",
-                    "path": "<Mouse>/leftButton",
+                    "path": "<Mouse>/rightButton",
                     "interactions": "",
                     "processors": "",
                     "groups": ";Keyboard&Mouse",
@@ -644,7 +644,7 @@
                 {
                     "name": "",
                     "id": "f216964e-6362-40f5-85fb-757651212fb4",
-                    "path": "<Gamepad>/leftTrigger",
+                    "path": "<Gamepad>/rightTrigger",
                     "interactions": "",
                     "processors": "",
                     "groups": ";Gamepad",

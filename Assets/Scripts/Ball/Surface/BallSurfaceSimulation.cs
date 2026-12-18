@@ -156,6 +156,8 @@ public sealed partial class BallSurfaceSimulation
 	}
 
 	private Vector3 m_SurfacePoint;
+	// 初期化の衝突とは別に、移動中の実際の接触を通知します。
+	internal event System.Action<Vector3, float> ImpactOccurred;
 	private Vector3 m_SurfaceVelocity;
 
 	private float m_Height;
@@ -386,6 +388,55 @@ public sealed partial class BallSurfaceSimulation
 				ballRadius);
 	}
 
+	/// <summary>
+	/// Surface走行中のボール半径変化を追従します(Edge回り込み・Concave空中遷移中は次フレーム以降へ保留)。
+	/// </summary>
+	public bool UpdateBallRadius(
+		float ballRadius)
+	{
+		if (!m_IsInitialized)
+		{
+			return false;
+		}
+
+		float clampedRadius =
+			Mathf.Max(
+				0.0f,
+				ballRadius);
+
+		if (Mathf.Approximately(
+			m_BallRadius,
+			clampedRadius))
+		{
+			return true;
+		}
+
+		if (m_IsConvexEdgeTransition ||
+			m_IsConvexVertexSpherePatch ||
+			m_IsConcaveAirborneTransfer)
+		{
+			return false;
+		}
+
+		if (!TryGetTriangleWorldData(
+			m_CurrentTriangleIndex,
+			out _,
+			out _,
+			out _,
+			out Vector3 currentNormal))
+		{
+			return false;
+		}
+
+		m_BallRadius =
+			clampedRadius;
+
+		return TrySetWorldStateFromFacePoint(
+			m_CurrentTriangleIndex,
+			m_SurfacePoint,
+			currentNormal);
+	}
+
 
 	// 直近の内部失敗を記録し、Advanceが失敗した場合だけ出力します。
 	private string m_LastGeometryFailure;
@@ -614,6 +665,12 @@ public sealed partial class BallSurfaceSimulation
 				0.0f;
 
 
+			if (ImpactOccurred != null)
+			{
+				Vector3 soundPosition = TryGetCurrentSurfaceNormal(out Vector3 normal)
+					? m_SurfacePoint + normal * m_BallRadius : m_WorldCenter;
+				ImpactOccurred.Invoke(soundPosition, impactSpeed);
+			}
 			bool bounced =
 				HandleSurfaceImpact(
 					impactSpeed);

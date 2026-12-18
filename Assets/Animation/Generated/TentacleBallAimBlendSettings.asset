@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 50cd5df796524f9e9794fbcba62eeb91, type: 3}
+  m_Name: TentacleBallAimBlendSettings
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerAimBlendSettings
+  m_Forward: {fileID: 7400000, guid: e37449e4b2cbcee4987c9d5f05e6677b, type: 2}
+  m_Backward: {fileID: 7400000, guid: a5c81069a4438534eb39ec953844fba0, type: 2}
+  m_Left: {fileID: 7400000, guid: 203d33b45f3fedd49bc94b65ac2cd099, type: 2}
+  m_Right: {fileID: 7400000, guid: 195e447cc32ac404f9069fc7f670478f, type: 2}
+  m_InputBlendDuration: 0.1

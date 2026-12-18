@@ -1,6 +1,5 @@
-// ElectricAction.cs
+﻿// ElectricAction.cs
 
-using System.Collections;
 using System;
 using Unity.Netcode;
 using UnityEngine;
@@ -9,7 +8,7 @@ using UnityEngine;
 /// 電撃アクションのチャージ・発射・命中処理を管理します。
 /// </summary>
 [RequireComponent(typeof(NetworkObject))]
-public class ElectricAction : NetworkBehaviour, IElectricAction
+public partial class ElectricAction : NetworkBehaviour, IElectricAction
 {
 	[Header("チャージ設定")]
 	[SerializeField] private float m_ChargeDuration = 1.5f;
@@ -23,6 +22,8 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 
 	private ILockOnProvider m_LockOnProvider;
 	private IPlayerResource m_PlayerResource;
+	private PlayerBallCarrier m_LastHolder;
+	private PlayerNetworkProfile m_HolderProfile;
 
 	private float m_ChargeTimer;
 	private bool m_IsCharging;
@@ -50,10 +51,39 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 
 	public float RequiredCost => m_RequiredCost;
 
+	public bool CanAcquireLockedBall(ETeamType team)
+	{
+		if (!m_IsCharging || ChargeRatio < 1f || m_PlayerResource == null || !m_PlayerResource.CanAfford(RequiredCost) ||
+			m_LockOnProvider == null || !m_LockOnProvider.HasValidTarget) return false;
+
+		var ball = MatchManager.Instance != null ? MatchManager.Instance.MatchBall : null;
+		var target = m_LockOnProvider.CurrentTargetObject;
+		if (ball == null || !ball.IsSpawned || ball.IsStealing || target == null ||
+			!IsInHitRange(target.transform.position)) return false;
+
+		bool targetsBall = m_LockOnProvider.CurrentTargetType == ELockOnTargetType.Ball && target == ball.gameObject;
+		if (!ball.HasHolder) return targetsBall;
+
+		var holder = ball.CurrentHolder;
+		if (holder == null || holder.OwnerClientId == OwnerClientId) return false;
+		if (holder != m_LastHolder)
+		{
+			m_LastHolder = holder;
+			m_HolderProfile = holder.GetComponent<PlayerNetworkProfile>();
+		}
+		return m_HolderProfile != null && m_HolderProfile.Team != ETeamType.None && m_HolderProfile.Team != team &&
+			(targetsBall || (m_LockOnProvider.CurrentTargetType == ELockOnTargetType.EnemyPlayer &&
+			team != ETeamType.None && target == holder.gameObject));
+	}
+
+	private bool IsInHitRange(Vector3 position) => m_MaxHitDistance >= 0f &&
+		(position - transform.position).sqrMagnitude <= m_MaxHitDistance * m_MaxHitDistance;
+
 	private void Awake()
 	{
 		m_LockOnProvider = GetComponent<ILockOnProvider>();
 		m_PlayerResource = GetComponent<IPlayerResource>();
+		InitializeAcquisitionAction();
 	}
 
 	/// <summary>
@@ -68,6 +98,8 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 			return;
 		}
 
+		if (m_AcquisitionAnimation == null || !m_AcquisitionAnimation.BeginUltraSet()) return;
+		m_ElectricRequestVersion++;
 		// 進捗はリセットせず、前回の続きから開始
 		m_IsCharging = true;
 
@@ -100,6 +132,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 			return;
 		}
 
+		m_AcquisitionAnimation?.SetUltraChargeFull(ChargeRatio >= 1f);
 		// 有効な対象が存在するか確認
 		if (m_LockOnProvider == null ||
 			!m_LockOnProvider.HasValidTarget)
@@ -124,6 +157,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 			Mathf.Max(0.0f, m_ChargeDuration));
 
 		float currentRatio = ChargeRatio;
+		m_AcquisitionAnimation?.SetUltraChargeFull(currentRatio >= 1f);
 
 		// チャージ満タン
 		if (currentRatio >= 1.0f)
@@ -164,6 +198,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 		}
 
 		m_IsCharging = false;
+		m_AcquisitionAnimation?.CancelAcquisitionCharge();
 
 		m_NextChargeLogTime = 0.0f;
 		m_LoggedChargeFull = false;
@@ -174,6 +209,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 	/// </summary>
 	public void ResetCharge()
 	{
+		CancelPendingElectricAction();
 		CancelCharge();
 		m_ChargeTimer = 0.0f;
 	}
@@ -277,14 +313,19 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 		ulong targetId =
 			targetNetworkObject.NetworkObjectId;
 
+		// 発射条件を満たした場合だけShotを開始し、完了後の電撃を予約します。
+		if (!QueueElectricAfterShot(targetId, targetType))
+		{
+			CancelCharge();
+			return false;
+		}
+
 		// 発射成功時はチャージ進捗をリセット
 		m_IsCharging = false;
 		m_ChargeTimer = 0.0f;
 
 		Debug.Log(
-			$"[Electric Debug] 発射成功。ServerRpc送信 TargetId={targetId}");
-
-		RequestElectricHitServerRpc(targetId, targetType);
+			$"[Electric Debug] Shot開始。完了後の発射を予約 TargetId={targetId}");
 
 		return true;
 	}
@@ -323,8 +364,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 	/// <summary>
 	/// Host側で電撃命中処理を実行します。
 	/// </summary>
-	[Rpc(SendTo.Server)]
-	private void RequestElectricHitServerRpc(
+	private void ApplyElectricHitServer(
 		ulong targetNetworkObjectId,
 		ELockOnTargetType targetType)
 	{
@@ -338,15 +378,8 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 			return;
 		}
 
-		// 攻撃者の位置を取得
-		Vector3 attackerPosition = transform.position;
-
 		// 対象までの距離をサーバー側でも確認
-		float distance = Vector3.Distance(
-			attackerPosition,
-			targetNetworkObject.transform.position);
-
-		if (distance > m_MaxHitDistance)
+		if (!IsInHitRange(targetNetworkObject.transform.position))
 			return;
 
 		PlayerBallCarrier attackerCarrier =
@@ -510,8 +543,7 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 	}
 
 	/// <summary>
-	/// ボール奪取を開始し、実際に奪取が完了した場合だけ
-	/// 元の所持者にスタンを適用します。
+	/// 奪取によって元の所持者からボールが離れた直後にスタンを適用します。
 	/// </summary>
 	private void TryStealAndStun(
 		BallController ball,
@@ -520,7 +552,9 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 		if (!IsServer ||
 			ball == null ||
 			previousHolder == null ||
+			!previousHolder.IsSpawned ||
 			!ball.HasHolder ||
+			ball.CurrentHolderId != previousHolder.OwnerClientId ||
 			ball.IsStealing)
 		{
 			return;
@@ -538,54 +572,21 @@ public class ElectricAction : NetworkBehaviour, IElectricAction
 			return;
 		}
 
-		// 実際の奪取完了を待ってからスタンさせます。
-		StartCoroutine(
-			WaitForStealAndApplyStun(ball, previousHolder));
-	}
-
-	/// <summary>
-	/// ボールの所持者切り替えが完了するまで待機します。
-	/// </summary>
-	private IEnumerator WaitForStealAndApplyStun(
-		BallController ball,
-		PlayerController previousHolder)
-	{
-		// 電撃による引き寄せ・所持者切り替えの完了を待つ
-		while (ball != null &&
-			   ball.IsSpawned &&
-			   ball.IsStealing)
-		{
-			yield return null;
-		}
-
-		// ボールが消滅した場合は終了
-		if (ball == null || !ball.IsSpawned)
-			yield break;
-
-		// 実際に攻撃者が所持者になったか確認
-		if (!ball.HasHolder ||
-			ball.CurrentHolderId != OwnerClientId)
-		{
-			Debug.Log(
-				"[Electric Debug] ボール奪取が完了しませんでした。スタンしません。");
-			yield break;
-		}
-
-		// 元の所持者がまだ有効か確認
+		// TryStealHolderの成功時点で、元の所持者からの切り離しと所持解除は完了しています。
+		// 攻撃者の手元への到着は待たず、通常の投球・パスの解放処理とは分離します。
 		if (previousHolder == null ||
 			!previousHolder.IsSpawned)
 		{
-			yield break;
+			return;
 		}
 
-		// 奪取成功後にだけスタンを適用
-		previousHolder.ApplyStunOwnerRpc(m_StunDuration);
+		previousHolder.ApplyTimedStunOwnerRpc(m_StunDuration, NetworkManager.ServerTime.Time);
 
 		OnServerEnemyStunned?.Invoke(
 			OwnerClientId,
 			previousHolder.OwnerClientId);
 
 		Debug.Log(
-			$"[Electric Debug] ボール奪取成功。敵をスタンさせました。Duration={m_StunDuration}");
+			$"[Electric Debug] 奪取によるボール切り離し成功。敵にスタンを要求しました。Duration={m_StunDuration}");
 	}
 }

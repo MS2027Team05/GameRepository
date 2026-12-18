@@ -54,6 +54,20 @@ public partial class BallPhysicsController
 			GetIncomingVelocity(
 				collision);
 
+		float audioImpactSpeed = Mathf.Max(0f, -Vector3.Dot(incomingVelocity, contact.normal));
+		if (audioImpactSpeed > 0f)
+		{
+			// 接触位置から球中心を推定し、反射前の飛翔距離を確定します。
+			Vector3 impactBallPosition = contact.point + contact.normal * GetBallWorldRadius() - transform.TransformVector(m_BallCollider.center);
+			m_BallController.EndFlightAudioAtImpact(impactBallPosition);
+		}
+
+		int layer = collision.gameObject.layer;
+		if (layer == LayerMask.NameToLayer("Ground") || layer == LayerMask.NameToLayer("BallSurface"))
+		{
+			m_BallController.NotifyBallImpact(contact.point + contact.normal * GetBallWorldRadius(), audioImpactSpeed);
+		}
+
 		if (m_MotionState ==
 			EBallMotionState.Homing)
 		{

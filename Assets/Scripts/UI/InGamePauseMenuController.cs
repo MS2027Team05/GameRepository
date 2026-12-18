@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Text;
 using TMPro;
 using Unity.Netcode;
@@ -173,7 +173,14 @@ public class InGamePauseMenuController : MonoBehaviour
 
 		if (m_LeaveGameButton != null)
 		{
-			m_LeaveGameButton.onClick.AddListener(LeaveGame);
+			m_LeaveGameButton.onClick.AddListener(() =>
+			{
+				var network = NetworkManager.Singleton;
+				if (network != null && network.IsServer && GameSessionResetCoordinator.Instance != null)
+					MenuButtonSound.RunSharedClick(this, m_LeaveGameButton.transform, LeaveGame);
+				else
+					MenuButtonSound.RunAfterClick(this, m_LeaveGameButton, LeaveGame);
+			});
 		}
 	}
 
@@ -323,13 +330,6 @@ public class InGamePauseMenuController : MonoBehaviour
 		}
 
 		m_SettingsPanel.Open();
-
-		// ゲームパッド操作用に設定パネル内の最初の操作可能UI要素を選択
-		Selectable firstSelectable = m_SettingsPanel.GetComponentInChildren<Selectable>();
-		if (firstSelectable != null)
-		{
-			SetSelectedUIObject(firstSelectable.gameObject);
-		}
 	}
 
 	/// <summary>
@@ -461,6 +461,7 @@ public class InGamePauseMenuController : MonoBehaviour
 		MatchManager.ResetDebugModeFlags();
 		string targetScene = !string.IsNullOrEmpty(m_TitleSceneName) ? m_TitleSceneName : "TitleScene";
 		SceneManager.LoadScene(targetScene);
+		MenuButtonSound.NotifySceneExit();
 	}
 
 	private void UpdateIpAddressDisplay()

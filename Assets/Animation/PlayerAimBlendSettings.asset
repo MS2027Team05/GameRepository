@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 50cd5df796524f9e9794fbcba62eeb91, type: 3}
+  m_Name: PlayerAimBlendSettings
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerAimBlendSettings
+  m_Forward: {fileID: 1827226128182048838, guid: b4450059585fc984ba6f1f73beb86fe3, type: 3}
+  m_Backward: {fileID: 7400000, guid: e528585a0e9fdcd4fb78bb868698af69, type: 2}
+  m_Left: {fileID: 1827226128182048838, guid: 05e8255c78d74764eb17e9f4b92cb51c, type: 3}
+  m_Right: {fileID: 1827226128182048838, guid: 8fdafec1a8b96bb41aa1ca57143c0b7c, type: 3}
+  m_InputBlendDuration: 0.1

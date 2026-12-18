@@ -1,5 +1,4 @@
-using System.Collections.Generic;
-using System.Text;
+﻿using System.Collections.Generic;
 using TMPro;
 using Unity.Netcode;
 using UnityEngine;
@@ -10,24 +9,25 @@ using UnityEngine.UI;
 /// <summary>
 /// 試合終了後のリザルト画面を制御するUIコントローラー。
 /// チーム得点・勝敗結果の表示、各参加プレイヤーのモデル・カラー・名前の表示、
-/// およびタイトル画面への復帰を担当します。
+/// ローカルプレイヤーの個人表彰表示、およびタイトル画面・ロビーへの復帰を担当します。
 /// </summary>
 public class ResultUIController : MonoBehaviour
 {
 	[Header("スコア・勝敗UI")]
 	[SerializeField] private TextMeshProUGUI m_RedScoreText;
 	[SerializeField] private TextMeshProUGUI m_BlueScoreText;
-	[SerializeField] private TextMeshProUGUI m_WinnerResultText;
+
+	[Header("勝敗画像")]
+	[SerializeField] private Image m_WinnerResultImage;
+	[SerializeField] private Sprite m_RedVictorySprite;
+	[SerializeField] private Sprite m_BlueVictorySprite;
+	[SerializeField] private Sprite m_DrawSprite;
 
 	[Header("参加プレイヤー表示(3Dキャラクター台座)")]
-	[Tooltip("リザルトシーン上に配置されたLobbyPlayerDisplayの配列(任意)")]
+	[Tooltip("リザルトシーン上に配置されたLobbyPlayerDisplayの配列(前半分Red・後半分Blue)")]
 	[SerializeField] private LobbyPlayerDisplay[] m_PlayerDisplays;
-	[Tooltip("プレイヤー外見カタログ参照(未設定時はResourcesやインスタンスから取得を試みます)")]
+	[Tooltip("プレイヤー外見カタログ参照(チームカラー適用用・任意)")]
 	[SerializeField] private PlayerAppearanceCatalog m_AppearanceCatalog;
-
-	[Header("参加プレイヤー表示(UIテキストリスト)")]
-	[Tooltip("各プレイヤーの所属チーム・名前を表示するUIテキスト(任意)")]
-	[SerializeField] private TextMeshProUGUI m_PlayerListText;
 
 	[Header("ローカル個人表彰UI(任意)")]
 	[Tooltip("ローカルプレイヤーの個人表彰全体を覆うパネル(背景を含む親オブジェクト)")]
@@ -43,14 +43,21 @@ public class ResultUIController : MonoBehaviour
 	[Tooltip("LobbySceneへの同期復帰を待つクライアント向け案内テキスト(任意)")]
 	[SerializeField] private TextMeshProUGUI m_ClientWaitNoticeText;
 
-	private readonly StringBuilder m_Builder = new StringBuilder();
 	private bool m_IsTransitioning;
 
 	private void Awake()
 	{
 		if (m_ReturnToTitleButton != null)
 		{
-			m_ReturnToTitleButton.onClick.AddListener(OnReturnToTitleClicked);
+			m_ReturnToTitleButton.onClick.AddListener(() =>
+			{
+				var network = NetworkManager.Singleton;
+				if (network != null && network.IsListening && network.IsServer &&
+					ShouldPreserveConnectionForReturn(GetTargetReturnSceneName()))
+					MenuButtonSound.RunSharedClick(this, m_ReturnToTitleButton.transform, OnReturnToTitleClicked);
+				else
+					MenuButtonSound.RunAfterClick(this, m_ReturnToTitleButton, OnReturnToTitleClicked);
+			});
 		}
 	}
 
@@ -98,57 +105,64 @@ public class ResultUIController : MonoBehaviour
 			m_BlueScoreText.text = blueScore.ToString();
 		}
 
-		// 勝敗判定表示
-		if (m_WinnerResultText != null)
+		// 勝敗画像の表示
+		if (m_WinnerResultImage != null)
 		{
-			switch (winnerTeam)
+			Sprite resultSprite = winnerTeam switch
 			{
-				case ETeamType.Red:
-					m_WinnerResultText.text = "RED TEAM VICTORY!";
-					m_WinnerResultText.color = new Color(1.0f, 0.3f, 0.3f);
-					break;
-				case ETeamType.Blue:
-					m_WinnerResultText.text = "BLUE TEAM VICTORY!";
-					m_WinnerResultText.color = new Color(0.3f, 0.6f, 1.0f);
-					break;
-				default:
-					m_WinnerResultText.text = "DRAW MATCH";
-					m_WinnerResultText.color = Color.white;
-					break;
+				ETeamType.Red => m_RedVictorySprite,
+				ETeamType.Blue => m_BlueVictorySprite,
+				_ => m_DrawSprite,
+			};
+
+			if (resultSprite != null)
+			{
+				m_WinnerResultImage.sprite = resultSprite;
+				m_WinnerResultImage.enabled = true;
+			}
+			else
+			{
+				m_WinnerResultImage.enabled = false;
 			}
 		}
 
-		// 参加プレイヤーの表示
-		DisplayPlayers();
+		SessionPlayerDataStore store = SessionPlayerDataStore.Instance;
+
+		// 参加プレイヤーの3Dモデル・名前表示
+		DisplayPlayerModels(store);
+
+		// ローカルプレイヤーの個人表彰表示
+		DisplayLocalPlayerAwards(store);
 	}
 
-	/// <summary>
-	/// 参加全プレイヤーのモデル・カラー・名前およびローカルプレイヤーの個人表彰をUIに反映します。
-	/// </summary>
-	private void DisplayPlayers()
+	private void DisplayPlayerModels(SessionPlayerDataStore store)
 	{
-		SessionPlayerDataStore store = SessionPlayerDataStore.Instance;
-		IReadOnlyDictionary<ulong, LobbyPlayerData> allPlayers = store != null
-			? store.GetAllPlayerData()
-			: null;
-
-		if (allPlayers == null || allPlayers.Count == 0)
+		if (m_PlayerDisplays == null || m_PlayerDisplays.Length == 0)
 		{
-			if (m_PlayerListText != null)
-			{
-				m_PlayerListText.text = "プレイヤー情報なし(オフライン検証)";
-			}
-
-			DisplayLocalPlayerAwards(store);
 			return;
 		}
 
-		// 参加プレイヤーをRed/Blueチーム別に振り分け(赤: 左側スロット、青: 右側スロット)
+		for (int i = 0; i < m_PlayerDisplays.Length; i++)
+		{
+			if (m_PlayerDisplays[i] != null)
+			{
+				m_PlayerDisplays[i].gameObject.SetActive(false);
+			}
+		}
+
+		IReadOnlyDictionary<ulong, LobbyPlayerData> allPlayers = store != null
+			? store.GetAllPlayerData()
+			: null;
+		if (allPlayers == null || allPlayers.Count == 0)
+		{
+			return;
+		}
+
 		var redPlayers = new List<LobbyPlayerData>();
 		var bluePlayers = new List<LobbyPlayerData>();
-		foreach (var kvp in allPlayers)
+		foreach (KeyValuePair<ulong, LobbyPlayerData> kvp in allPlayers)
 		{
-			var playerData = kvp.Value;
+			LobbyPlayerData playerData = kvp.Value;
 			if (playerData.Team == ETeamType.Red)
 			{
 				redPlayers.Add(playerData);
@@ -159,34 +173,9 @@ public class ResultUIController : MonoBehaviour
 			}
 		}
 
-		// 3D台座への反映(前半スロット=Red左側、後半スロット=Blue右側)
-		if (m_PlayerDisplays != null && m_PlayerDisplays.Length > 0)
-		{
-			for (int i = 0; i < m_PlayerDisplays.Length; i++)
-			{
-				if (m_PlayerDisplays[i] != null)
-				{
-					m_PlayerDisplays[i].gameObject.SetActive(false);
-				}
-			}
-
-			int halfSlots = Mathf.Max(1, m_PlayerDisplays.Length / 2);
-			AssignTeamDisplays(redPlayers, 0, halfSlots);
-			AssignTeamDisplays(bluePlayers, halfSlots, m_PlayerDisplays.Length - halfSlots);
-		}
-
-		DisplayLocalPlayerAwards(store);
-
-		// UIテキスト一覧への反映(Red -> Blue順、観戦者・未所属は除外)
-		if (m_PlayerListText != null)
-		{
-			m_Builder.Clear();
-			m_Builder.AppendLine("=== 参加プレイヤー ===");
-			AppendPlayerListLines(redPlayers, "[RED]");
-			AppendPlayerListLines(bluePlayers, "[BLUE]");
-
-			m_PlayerListText.text = m_Builder.ToString();
-		}
+		int halfSlots = Mathf.Max(1, m_PlayerDisplays.Length / 2);
+		AssignTeamDisplays(redPlayers, 0, halfSlots);
+		AssignTeamDisplays(bluePlayers, halfSlots, m_PlayerDisplays.Length - halfSlots);
 	}
 
 	private void AssignTeamDisplays(IReadOnlyList<LobbyPlayerData> teamPlayers, int startSlot, int maxSlots)
@@ -205,22 +194,30 @@ public class ResultUIController : MonoBehaviour
 				break;
 			}
 
-			var display = m_PlayerDisplays[slotIndex];
+			LobbyPlayerDisplay display = m_PlayerDisplays[slotIndex];
 			if (display != null)
 			{
 				LobbyPlayerData playerData = teamPlayers[i];
 				display.gameObject.SetActive(true);
 				display.ApplyPlayerData(playerData, GetTeamColor(playerData.Team));
+				display.ResetAnimationState();
 			}
 		}
 	}
 
-	private void AppendPlayerListLines(IReadOnlyList<LobbyPlayerData> teamPlayers, string teamTag)
+	private Color GetTeamColor(ETeamType team)
 	{
-		for (int i = 0; i < teamPlayers.Count; i++)
+		if (m_AppearanceCatalog != null)
 		{
-			m_Builder.Append(teamTag).Append(' ').Append(teamPlayers[i].PlayerName).Append('\n');
+			return m_AppearanceCatalog.GetTeamDisplayColor(team);
 		}
+
+		return team switch
+		{
+			ETeamType.Red => new Color(1.0f, 0.4f, 0.4f),
+			ETeamType.Blue => new Color(0.4f, 0.6f, 1.0f),
+			_ => Color.white,
+		};
 	}
 
 	private void DisplayLocalPlayerAwards(SessionPlayerDataStore store)
@@ -308,21 +305,6 @@ public class ResultUIController : MonoBehaviour
 		}
 	}
 
-	private Color GetTeamColor(ETeamType team)
-	{
-		if (m_AppearanceCatalog != null)
-		{
-			return m_AppearanceCatalog.GetTeamDisplayColor(team);
-		}
-
-		return team switch
-		{
-			ETeamType.Red => new Color(1.0f, 0.4f, 0.4f),
-			ETeamType.Blue => new Color(0.4f, 0.6f, 1.0f),
-			_ => Color.white,
-		};
-	}
-
 	private void ConfigureReturnControlForRole()
 	{
 		bool waitForHost = IsWaitingForHostLobbyTransition();
@@ -407,7 +389,10 @@ public class ResultUIController : MonoBehaviour
 			SessionPlayerDataStore.Instance?.ResetAllReadyStates();
 			PlayerInputReceiver.SetAllPaused(false);
 			PlayerInputReceiver.SetCursorLocked(false);
-			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, LoadSceneMode.Single);
+			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, LoadSceneMode.Single, status =>
+			{
+				if (this != null && status != SceneEventProgressStatus.Started) m_IsTransitioning = false;
+			});
 			return;
 		}
 
@@ -419,5 +404,6 @@ public class ResultUIController : MonoBehaviour
 		}
 
 		SceneManager.LoadScene(targetScene);
+		MenuButtonSound.NotifySceneExit();
 	}
 }

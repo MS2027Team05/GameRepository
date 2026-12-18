@@ -1,4 +1,4 @@
-// BallController.cs
+﻿// BallController.cs
 using System;
 using System.Collections;
 using Unity.Netcode;
@@ -25,7 +25,7 @@ using UnityEngine;
 [RequireComponent(typeof(NetworkObject))]
 [RequireComponent(typeof(Rigidbody))]
 [RequireComponent(typeof(NetworkTransform))]
-public class BallController : NetworkBehaviour
+public partial class BallController : NetworkBehaviour
 {
 	[Header("ボールの当たり判定")]
 	[Tooltip("ボールの物理衝突とキャッチ判定に使用するColliderです。")]
@@ -66,6 +66,15 @@ public class BallController : NetworkBehaviour
 	private readonly NetworkVariable<bool> m_IsShotInFlight =
 		new NetworkVariable<bool>();
 
+	// 最後にボールを投げたプレイヤーのClientId
+	private readonly NetworkVariable<ulong> m_LastThrowerClientId =
+		new NetworkVariable<ulong>();
+
+	/// <summary>
+	/// 最後にボールを投げたプレイヤーのClientIdを取得します。
+	/// </summary>
+	public ulong LastThrowerClientId => m_LastThrowerClientId.Value;
+
 	private Rigidbody m_Rigidbody;
 	private NetworkTransform m_NetworkTransform;
 	private BallPhysicsController m_BallPhysics;
@@ -73,12 +82,17 @@ public class BallController : NetworkBehaviour
 	private PlayerBallCarrier m_AppliedHolder;
 	private Vector3 m_InitialPosition;
 	private Quaternion m_InitialRotation;
+	private float m_BasePhysicsRadius;
+	private float m_BaseSensorRadius;
+	private bool m_HasCachedBaseColliderRadii;
 	public bool IsMatchPaused { get; private set; }
 
 	private const float m_RepickupClearDistance = 2.2f;
 	private const float m_MaxRepickupLockDuration = 1.0f;
+	private const float m_DefaultGoalPassThroughSpeed = 20.0f;
 
 	private bool m_HasRepickupLock;
+	private bool m_IsGoalPassThrough;
 	private ulong m_LastHolderClientId;
 	private Transform m_LastHolderTransform;
 	private float m_RepickupUnlockTime;
@@ -91,6 +105,8 @@ public class BallController : NetworkBehaviour
 	/// 電撃によるボール奪取処理が進行中か取得します。
 	/// </summary>
 	public bool IsStealing => m_IsStealing;
+	internal PlayerBallCarrier CurrentHolder => HasHolder && m_AppliedHolder != null &&
+		m_AppliedHolder.OwnerClientId == CurrentHolderId ? m_AppliedHolder : null;
 
 	// Host側で、最後の正常なシュートが味方パスとして受取可能か記録します。
 	private bool m_IsPassInFlight;
@@ -127,6 +143,74 @@ public class BallController : NetworkBehaviour
 	/// Host側で相手保持者からボールを直接奪取したときに通知します(奪取者ClientId, 奪取者チーム, 奪取座標)。
 	/// </summary>
 	public event Action<ulong, ETeamType, Vector3> BallStolenFromEnemy;
+
+	/// <summary>
+	/// Host側で電撃により相手保持者からボールが引き剥がされた瞬間に通知します(奪取者ClientId, 被奪取者ClientId, 奪取者チーム, 被奪取者チーム, 引き剥がし座標)。
+	/// </summary>
+	public event Action<ulong, ulong, ETeamType, ETeamType, Vector3> BallStealStartedFromEnemy;
+
+	/// <summary>
+	/// 全クライアント向けに、電撃により保持者からボールが引き剥がされた瞬間に通知します(被奪取者ClientId, 被奪取者チーム, 奪取者チーム)。
+	/// </summary>
+	public static event Action<ulong, ETeamType, ETeamType> BallStolenAlertClient;
+
+	/// <summary>
+	/// ボールの所持状態が変化したときに通知します(現在所持されている場合はtrue)。
+	/// </summary>
+	public event Action<bool> HolderStateChangedClient;
+
+	/// <summary>
+	/// ボールがリスポーン/リセットされたときに各端末へ通知します。
+	/// </summary>
+	public event Action BallRespawnedClient;
+
+	internal BallHoldAttachment HoldAttachment => m_HoldAttachment;
+	internal PlayerBallCarrier AppliedHolder => m_AppliedHolder;
+
+	/// <summary>
+	/// 見た目のスケール倍率に合わせて、物理用・センサー用のSphereCollider半径を更新します。
+	/// </summary>
+	internal void SetColliderScaleMultiplier(float scaleMultiplier)
+	{
+		EnsureBaseColliderRadii();
+		float clampedScale = Mathf.Max(0.01f, scaleMultiplier);
+
+		UpdateSphereColliderRadius(m_PhysicsCollider, m_BasePhysicsRadius, clampedScale);
+		UpdateSphereColliderRadius(m_SensorCollider, m_BaseSensorRadius, clampedScale);
+	}
+
+	private void EnsureBaseColliderRadii()
+	{
+		if (m_HasCachedBaseColliderRadii)
+		{
+			return;
+		}
+
+		m_HasCachedBaseColliderRadii = true;
+		if (m_PhysicsCollider is SphereCollider physicsSphere)
+		{
+			m_BasePhysicsRadius = physicsSphere.radius;
+		}
+
+		if (m_SensorCollider is SphereCollider sensorSphere)
+		{
+			m_BaseSensorRadius = sensorSphere.radius;
+		}
+	}
+
+	private static void UpdateSphereColliderRadius(Collider targetCollider, float baseRadius, float scaleMultiplier)
+	{
+		if (!(targetCollider is SphereCollider sphere) || baseRadius <= 0.0f)
+		{
+			return;
+		}
+
+		float targetRadius = baseRadius * scaleMultiplier;
+		if (!Mathf.Approximately(sphere.radius, targetRadius))
+		{
+			sphere.radius = targetRadius;
+		}
+	}
 
 	/// <summary>
 	/// Host側でボールを投げたときに通知します(投球者ClientId, 味方へのロックオンパスの場合はtrue)。
@@ -168,7 +252,7 @@ public class BallController : NetworkBehaviour
 	/// <summary>
 	/// サーバー側で最後にシュート・パス・解放が行われた座標を取得します。
 	/// </summary>
-	public Vector3 LastReleaseOrigin => m_HasHolder.Value ? VisualTransform.position : m_LastReleaseOrigin;
+	public Vector3 LastReleaseOrigin => m_HasHolder.Value ? HeldBallPosition : m_LastReleaseOrigin;
 
 	/// <summary>
 	/// 描画基準となるTransformを取得します(未設定時は本体Transform)。
@@ -221,6 +305,7 @@ public class BallController : NetworkBehaviour
 		m_NetworkTransform = GetComponent<NetworkTransform>();
 		m_BallPhysics = GetComponent<BallPhysicsController>();
 		m_HoldAttachment = new BallHoldAttachment(transform, m_VisualRoot);
+		EnsureBaseColliderRadii();
 	}
 
 	/// <summary>
@@ -247,11 +332,13 @@ public class BallController : NetworkBehaviour
 			m_InitialRotation = transform.rotation;
 			m_LastReleaseOrigin = m_InitialPosition;
 			m_WasFriendlyPassAssisted = false;
+			m_LastThrowerClientId.Value = 0;
 			SetMatchPaused(MatchManager.Instance != null && MatchManager.Instance.MatchState != MatchManager.EMatchState.Playing);
 		}
 		m_HasHolder.OnValueChanged +=
 			HandleHolderStateChanged;
 		m_CurrentHolderNetworkObjectId.OnValueChanged += HandleHolderObjectChanged;
+		m_PullVisualState.OnValueChanged += HandlePullVisualChanged;
 
 		if (m_HasHolder.Value)
 		{
@@ -264,6 +351,13 @@ public class BallController : NetworkBehaviour
 	/// </summary>
 	private void LateUpdate()
 	{
+		UpdateBallVisual();
+		UpdateThrowFlightVisual();
+	}
+
+	private void UpdateBallVisual()
+	{
+		if (IsSpawned && UpdatePullVisual()) return;
 		if (!IsSpawned || !HasHolder)
 		{
 			return;
@@ -280,10 +374,11 @@ public class BallController : NetworkBehaviour
 			return;
 		}
 
-		m_HoldAttachment.Attach(m_AppliedHolder.BallHoldPoint);
+		UpdateHeldBallVisual(m_AppliedHolder);
 		if (IsServer)
 		{
 			UpdateHeldPose();
+			ApplyReleaseVisualPose();
 		}
 	}
 
@@ -297,6 +392,7 @@ public class BallController : NetworkBehaviour
 		UpdateRepickupLock();
 		UpdatePassBonusEligibility();
 		UpdateShotInFlight();
+		UpdateFlightAudio();
 	}
 
 	/// <summary>
@@ -304,7 +400,7 @@ public class BallController : NetworkBehaviour
 	/// </summary>
 	private void UpdateShotInFlight()
 	{
-		if (!m_IsShotInFlight.Value)
+		if (!m_IsShotInFlight.Value || m_IsGoalPassThrough)
 		{
 			return;
 		}
@@ -344,6 +440,10 @@ public class BallController : NetworkBehaviour
 	/// </summary>
 	public override void OnNetworkDespawn()
 	{
+		EndThrowFlightVisual();
+		CancelPullPresentation();
+		m_PullVisualState.OnValueChanged -= HandlePullVisualChanged;
+		m_FlightAudioPending = false;
 		if (m_ElectricStealCoroutine != null)
 		{
 			StopCoroutine(m_ElectricStealCoroutine);
@@ -435,8 +535,13 @@ public class BallController : NetworkBehaviour
 		{
 			return false;
 		}
+		if (!holder.CanPickUpBallServer()) return false;
 
 		// キャッチ直前の速度を確認します。AttachToHolder後は速度が0になるため先に判定。
+		float stationarySpeed = holder.AcquisitionSettings != null ? holder.AcquisitionSettings.StationarySpeedThreshold : 0f;
+		bool flyingCatch = m_IsPassInFlight || m_IsShotInFlight.Value ||
+			m_BallPhysics != null && m_BallPhysics.IsMoving ||
+			m_Rigidbody.linearVelocity.sqrMagnitude > stationarySpeed * stationarySpeed;
 		UpdatePassBonusEligibility();
 
 		if (!AttachToHolder(
@@ -454,6 +559,7 @@ public class BallController : NetworkBehaviour
 
 		m_HasHolder.Value =
 			true;
+		holder.NotifyContactAcquiredServer(flyingCatch);
 		ClearRepickupLock();
 		m_IsShotInFlight.Value = false;
 
@@ -464,6 +570,16 @@ public class BallController : NetworkBehaviour
 		bool wasGoalHoming = m_IsGoalHomingInFlight;
 
 		PlayerNetworkProfile receiverProfile = holderNetworkObject.GetComponent<PlayerNetworkProfile>();
+
+		m_FlightAudioPending = false;
+		// ボールの取得が確定した位置でキャッチ音を再生します。
+		PlayBallSoundRpc(
+			EGameSound.BallCatch,
+			holder.BallHoldPoint.position,
+			holderClientId,
+			receiverProfile != null ? receiverProfile.Team : ETeamType.None,
+			GameSoundBank.Audience(EGameSound.BallCatch));
+
 		bool isFriendlyPass = wasPassInFlight &&
 			holderClientId != previousPasserClientId &&
 			previousPasserTeam != ETeamType.None &&
@@ -532,13 +648,15 @@ public class BallController : NetworkBehaviour
 
 		if (newHolder == null ||
 			newHolder.BallHoldPoint == null ||
-			newHolder.HasBall)
+			!newHolder.CanBeginPullServer())
 		{
 			return false;
 		}
 
 		bool stolenFromEnemy = false;
 		ETeamType newHolderTeam = ETeamType.None;
+		ETeamType oldHolderTeam = ETeamType.None;
+		ulong oldHolderClientId = 0;
 
 		// 現在の所持者がいる場合だけ、所持状態を解除
 		if (m_HasHolder.Value)
@@ -565,6 +683,8 @@ public class BallController : NetworkBehaviour
 			{
 				stolenFromEnemy = true;
 				newHolderTeam = newProfile.Team;
+				oldHolderTeam = oldProfile.Team;
+				oldHolderClientId = oldHolderNetworkObject.OwnerClientId;
 			}
 
 			if (!DetachFromHolder())
@@ -575,8 +695,20 @@ public class BallController : NetworkBehaviour
 			m_CurrentHolderId.Value = 0;
 			m_CurrentHolderNetworkObjectId.Value = 0;
 			oldHolder.SetBallState(false);
+
+			if (stolenFromEnemy)
+			{
+				BallStealStartedFromEnemy?.Invoke(
+					newHolderNetworkObject.OwnerClientId,
+					oldHolderClientId,
+					newHolderTeam,
+					oldHolderTeam,
+					transform.position);
+				NotifyBallStolenRpc(oldHolderClientId, oldHolderTeam, newHolderTeam);
+			}
 		}
 
+		m_FlightAudioPending = false;
 		m_IsPassInFlight = false;
 		m_IsShotInFlight.Value = false;
 		m_LastPasserTeam = ETeamType.None;
@@ -611,112 +743,6 @@ public class BallController : NetworkBehaviour
 				newHolderTeam));
 
 		return true;
-	}
-
-	/// <summary>
-	/// 電撃で奪ったボールを攻撃側プレイヤーまで引き寄せます。
-	/// </summary>
-	private IEnumerator ElectricStealPullCoroutine(
-		NetworkObject newHolderNetworkObject,
-		PlayerBallCarrier newHolder,
-		ulong newHolderClientId,
-		ulong newHolderNetworkObjectId,
-		bool stolenFromEnemy,
-		ETeamType newHolderTeam)
-	{
-		Debug.Log("[BallController] 電撃による引き寄せ開始");
-		Vector3 startPosition = transform.position;
-		float elapsedTime = 0f;
-
-		float duration = Mathf.Max(
-			0.01f,
-			m_ElectricStealPullDuration);
-
-		while (elapsedTime < duration)
-		{
-			// 試合終了やプレイヤー消失時は引き寄せを中止
-			if (!CanPlayMatch() ||
-				newHolderNetworkObject == null ||
-				!newHolderNetworkObject.IsSpawned ||
-				newHolder == null ||
-				newHolder.BallHoldPoint == null)
-			{
-				break;
-			}
-
-			elapsedTime += Time.deltaTime;
-
-			float t = Mathf.Clamp01(elapsedTime / duration);
-
-			// 最初と最後がゆっくりになる補間
-			float smoothT = Mathf.SmoothStep(0f, 1f, t);
-
-			// プレイヤーの移動にも追従するよう、目的地を毎フレーム取得
-			Vector3 targetPosition =
-				newHolder.BallHoldPoint.position;
-
-			transform.position = Vector3.Lerp(
-				startPosition,
-				targetPosition,
-				smoothT);
-
-			yield return null;
-		}
-
-		// 移動先が有効なら、最後に所持位置へ装着
-		if (CanPlayMatch() &&
-			newHolderNetworkObject != null &&
-			newHolderNetworkObject.IsSpawned &&
-			newHolder != null &&
-			newHolder.BallHoldPoint != null)
-		{
-			if (AttachToHolder(
-				newHolderNetworkObject,
-				newHolder))
-			{
-				// 所持者情報を更新
-				m_CurrentHolderId.Value =
-					newHolderClientId;
-
-				m_CurrentHolderNetworkObjectId.Value =
-					newHolderNetworkObjectId;
-
-				// 新しい所持者の状態を設定
-				m_HasHolder.Value = true;
-				m_IsShotInFlight.Value = false;
-
-				// 所持者の描画・PlayerBallCarrier状態はRefreshHolderAttachmentで更新します。
-				m_WasFriendlyPassAssisted = false;
-				m_LastAssistClientId = 0;
-				m_CurrentPassChainCount = 0;
-				m_IsGoalHomingInFlight = false;
-
-				if (stolenFromEnemy)
-				{
-					BallStolenFromEnemy?.Invoke(newHolderClientId, newHolderTeam, newHolderNetworkObject.transform.position);
-				}
-
-				Debug.Log("[BallController] 引き寄せ完了");
-
-				m_IsStealing = false;
-				m_ElectricStealCoroutine = null;
-				yield break;
-			}
-		}
-
-		// 装着できなかった場合は、ボールを自由状態に戻す
-		m_CurrentHolderId.Value = 0;
-		m_CurrentHolderNetworkObjectId.Value = 0;
-
-		m_Rigidbody.isKinematic = IsMatchPaused;
-
-		if (m_PhysicsCollider != null)
-		{
-			m_PhysicsCollider.enabled = true;
-		}
-
-		m_IsStealing = false;
-		m_ElectricStealCoroutine = null;
 	}
 
 	/// <summary>
@@ -807,7 +833,7 @@ public class BallController : NetworkBehaviour
 			previousHolderClientId,
 			previousHolderTransform);
 
-		if (!DetachFromHolder())
+		if (!DetachForHomingPass())
 		{
 			ClearRepickupLock();
 			return false;
@@ -820,6 +846,7 @@ public class BallController : NetworkBehaviour
 
 		m_LastPasserTeam = passerTeam;
 		m_LastPasserClientId = previousHolderClientId;
+		m_LastThrowerClientId.Value = previousHolderClientId;
 		m_IsPassInFlight = true;
 		m_IsShotInFlight.Value = true;
 		m_IsGoalHomingInFlight = !useTransform;
@@ -836,6 +863,8 @@ public class BallController : NetworkBehaviour
 		}
 
 		// 味方へのロックオンパス(useTransform=true)とそれ以外のシュート/投げを区別して通知します。
+		PlayBallSoundRpc(EGameSound.BallThrow, m_LastReleaseOrigin, previousHolderClientId, passerTeam, GameSoundBank.Audience(EGameSound.BallThrow));
+		BeginFlightAudio(previousHolderClientId, passerTeam);
 		BallThrownServer?.Invoke(previousHolderClientId, useTransform);
 
 		Debug.Log(
@@ -892,14 +921,7 @@ public class BallController : NetworkBehaviour
 			Vector3 shotCenter = m_PhysicsCollider is SphereCollider sphere
 				? sphere.transform.TransformPoint(sphere.center)
 				: transform.position;
-			Vector3 toTarget = targetPoint - shotCenter;
-			float targetDistanceSquared = toTarget.sqrMagnitude;
-			// 近すぎる照準や射出位置より後ろの照準で逆方向へ投げないようにします。
-			if (!float.IsNaN(targetDistanceSquared) && !float.IsInfinity(targetDistanceSquared) &&
-				targetDistanceSquared > 0.000001f && Vector3.Dot(toTarget, shootDirection) > 0.0f)
-			{
-				shootDirection = toTarget.normalized;
-			}
+			shootDirection = ResolveThrowDirection(shotCenter, shootDirection, targetPoint);
 		}
 
 		ulong previousHolderClientId =
@@ -914,7 +936,7 @@ public class BallController : NetworkBehaviour
 			previousHolderClientId,
 			previousHolderTransform);
 
-		if (!DetachFromHolder())
+		if (!DetachFromHolder(true))
 		{
 			ClearRepickupLock();
 
@@ -938,6 +960,7 @@ public class BallController : NetworkBehaviour
 
 		m_LastPasserTeam = passerTeam;
 		m_LastPasserClientId = previousHolderClientId;
+		m_LastThrowerClientId.Value = previousHolderClientId;
 		m_IsPassInFlight = true;
 		m_IsShotInFlight.Value = true;
 		m_IsGoalHomingInFlight = false;
@@ -946,6 +969,8 @@ public class BallController : NetworkBehaviour
 		// BallPhysicsControllerへ、
 		// シュート開始を通知します。
 		OnShot?.Invoke();
+		PlayBallSoundRpc(EGameSound.BallThrow, m_LastReleaseOrigin, previousHolderClientId, passerTeam, GameSoundBank.Audience(EGameSound.BallThrow));
+		BeginFlightAudio(previousHolderClientId, passerTeam);
 		BallThrownServer?.Invoke(previousHolderClientId, false);
 
 		return true;
@@ -996,6 +1021,7 @@ public class BallController : NetworkBehaviour
 		ClearHolderAttachment();
 
 		// 強制解放されたボールは、味方パスボーナスの対象外です。
+		m_FlightAudioPending = false;
 		m_IsPassInFlight = false;
 		m_IsShotInFlight.Value = false;
 		m_LastPasserTeam = ETeamType.None;
@@ -1132,6 +1158,8 @@ public class BallController : NetworkBehaviour
 		IsMatchPaused = paused;
 		if (paused)
 		{
+			m_IsGoalPassThrough = false;
+			CancelPullPresentation();
 			m_IsShotInFlight.Value = false;
 		}
 		if (!m_Rigidbody.isKinematic)
@@ -1140,6 +1168,123 @@ public class BallController : NetworkBehaviour
 			m_Rigidbody.angularVelocity = Vector3.zero;
 		}
 		m_Rigidbody.isKinematic = paused || HasHolder;
+	}
+
+	/// <summary>
+	/// ゴール確定時に再取得・減速・衝突判定を無効化しつつ、進入時の勢いでゴール奥へ突き抜けさせます。
+	/// </summary>
+	public void PauseForGoalPassThrough(Vector3 goalPosition)
+	{
+		if (!IsServer || !IsSpawned)
+		{
+			return;
+		}
+
+		Vector3 entryVelocity = m_Rigidbody != null ? m_Rigidbody.linearVelocity : Vector3.zero;
+		Transform fallbackDirectionSource = transform;
+
+		if (m_HasHolder.Value)
+		{
+			TryGetCurrentHolderInfo(out Transform holderTransform, out _);
+			if (holderTransform != null)
+			{
+				fallbackDirectionSource = holderTransform;
+				if (holderTransform.TryGetComponent(out Rigidbody holderRigidbody) &&
+					holderRigidbody.linearVelocity.sqrMagnitude > entryVelocity.sqrMagnitude)
+				{
+					entryVelocity = holderRigidbody.linearVelocity;
+				}
+			}
+
+			PlayerBallCarrier oldHolder = null;
+			if (NetworkManager != null &&
+				NetworkManager.SpawnManager != null &&
+				NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(
+					m_CurrentHolderNetworkObjectId.Value,
+					out NetworkObject oldHolderNetworkObject))
+			{
+				oldHolder = oldHolderNetworkObject.GetComponent<PlayerBallCarrier>();
+			}
+
+			if (oldHolder == null)
+			{
+				oldHolder = m_AppliedHolder;
+			}
+
+			if (DetachFromHolder())
+			{
+				m_HasHolder.Value = false;
+				m_CurrentHolderId.Value = 0;
+				m_CurrentHolderNetworkObjectId.Value = 0;
+				ClearHolderAttachment();
+				oldHolder?.SetBallState(false);
+			}
+		}
+
+		CancelPullPresentation();
+		if (m_ElectricStealCoroutine != null)
+		{
+			StopCoroutine(m_ElectricStealCoroutine);
+			m_ElectricStealCoroutine = null;
+		}
+
+		m_IsStealing = false;
+		m_IsPassInFlight = false;
+		m_IsGoalHomingInFlight = false;
+		IsMatchPaused = true;
+		m_IsGoalPassThrough = true;
+		ClearRepickupLock();
+		m_BallPhysics?.ResetMotionState();
+
+		if (m_PhysicsCollider != null)
+		{
+			m_PhysicsCollider.enabled = false;
+		}
+
+		float minSpeed = m_ShootPower > 0.1f ? m_ShootPower : m_DefaultGoalPassThroughSpeed;
+		Vector3 passThroughVelocity = ResolveGoalPassThroughVelocity(
+			entryVelocity,
+			goalPosition,
+			fallbackDirectionSource,
+			minSpeed);
+
+		if (m_Rigidbody != null)
+		{
+			m_Rigidbody.useGravity = false;
+			m_Rigidbody.isKinematic = false;
+			m_Rigidbody.angularVelocity = Vector3.zero;
+			m_Rigidbody.linearVelocity = passThroughVelocity;
+		}
+
+		// ゴールを突き抜ける間の軌跡表示を維持します。
+		m_IsShotInFlight.Value = true;
+	}
+
+	private Vector3 ResolveGoalPassThroughVelocity(
+		Vector3 entryVelocity,
+		Vector3 goalPosition,
+		Transform fallbackDirectionSource,
+		float minSpeed)
+	{
+		float speedSqr = entryVelocity.sqrMagnitude;
+		if (speedSqr >= minSpeed * minSpeed)
+		{
+			return entryVelocity;
+		}
+
+		if (speedSqr > 0.01f)
+		{
+			return entryVelocity.normalized * minSpeed;
+		}
+
+		Vector3 toGoal = goalPosition - transform.position;
+		if (toGoal.sqrMagnitude > 0.001f)
+		{
+			return toGoal.normalized * minSpeed;
+		}
+
+		Vector3 forward = fallbackDirectionSource != null ? fallbackDirectionSource.forward : Vector3.forward;
+		return forward.sqrMagnitude > 0.001f ? forward.normalized * minSpeed : Vector3.forward * minSpeed;
 	}
 
 	/// <summary>
@@ -1178,6 +1323,23 @@ public class BallController : NetworkBehaviour
 	/// 場外復帰時の初期候補位置です。
 	/// </summary>
 	internal Vector3 InitialRespawnPosition => m_InitialPosition;
+
+	/// <summary>
+	/// 物理本体の更新順序に依存せず、所持ジョイント上の球中心と半径を計算します。
+	/// 描画の装着時と同様に、ジョイントのScaleでは球の大きさを変更しません。
+	/// </summary>
+	internal bool TryGetHeldSphere(Transform holdPoint, out Vector3 center, out float radius)
+	{
+		center = Vector3.zero;
+		radius = 0f;
+		if (holdPoint == null || !(m_PhysicsCollider is SphereCollider sphere)) return false;
+		Vector3 scale = sphere.transform.lossyScale;
+		radius = sphere.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+		Vector3 offset = Quaternion.Inverse(transform.rotation) * (sphere.transform.TransformPoint(sphere.center) - transform.position);
+		center = holdPoint.position + holdPoint.rotation * offset;
+		return radius > 0f && !float.IsNaN(radius) && !float.IsInfinity(radius) &&
+			!float.IsNaN(center.sqrMagnitude) && !float.IsInfinity(center.sqrMagnitude);
+	}
 
 	/// <summary>
 	/// 初期回転で復帰する際の球中心OffsetとWorld半径を取得します。
@@ -1224,17 +1386,20 @@ public class BallController : NetworkBehaviour
 			return false;
 		}
 
+		CancelPullPresentation();
 		if (m_ElectricStealCoroutine != null)
 		{
 			StopCoroutine(m_ElectricStealCoroutine);
 			m_ElectricStealCoroutine = null;
 		}
 		m_IsStealing = false;
+		m_IsGoalPassThrough = false;
 		if (m_PhysicsCollider != null)
 		{
 			m_PhysicsCollider.enabled = true;
 		}
 
+		m_FlightAudioPending = false;
 		m_IsShotInFlight.Value = false;
 		ReleaseBall();
 		if (HasHolder || (transform.parent != null && !NetworkObject.TryRemoveParent(true)))
@@ -1265,6 +1430,7 @@ public class BallController : NetworkBehaviour
 			m_InitialRotation,
 			transform.localScale);
 		SetMatchPaused(IsMatchPaused);
+		NotifyBallRespawnedRpc();
 		return true;
 	}
 
@@ -1298,7 +1464,7 @@ public class BallController : NetworkBehaviour
 	{
 		ApplyHolderState(
 			newValue);
-
+		HolderStateChangedClient?.Invoke(newValue);
 	}
 
 	/// <summary>
@@ -1403,7 +1569,7 @@ public class BallController : NetworkBehaviour
 	/// Host上でボールと所持者の親子関係を解除し、
 	/// Rigidbodyによる物理挙動へ戻します。
 	/// </summary>
-	private bool DetachFromHolder()
+	private bool DetachFromHolder(bool synchronizeReleasePose = false)
 	{
 		if (!IsServer)
 		{
@@ -1412,6 +1578,7 @@ public class BallController : NetworkBehaviour
 
 		// 射出要求を処理した時点のジョイント位置から解放します。
 		UpdateHeldPose();
+		bool wasParented = transform.parent != null;
 
 		if (transform.parent != null)
 		{
@@ -1425,6 +1592,15 @@ public class BallController : NetworkBehaviour
 			}
 		}
 
+		// 投球・追尾パスだけ、親子解除後の正式な射出座標で補間を初期化します。
+		// 非所持中はワールド座標とローカル座標が一致します。
+		if (synchronizeReleasePose && wasParented && transform.parent == null &&
+			m_NetworkTransform != null && m_NetworkTransform.CanCommitToTransform)
+		{
+			m_NetworkTransform.Teleport(transform.position, transform.rotation, transform.localScale);
+		}
+
+		ResetReleaseVisual();
 		m_HoldAttachment.Restore();
 		ClearHolderAttachment();
 
@@ -1455,7 +1631,10 @@ public class BallController : NetworkBehaviour
 		if (m_AppliedHolder != holder)
 		{
 			ClearHolderAttachment();
+			if (holder != null) EndThrowFlightVisual();
 			m_AppliedHolder = holder;
+			// 再取得時に前の投球のフォロースルーを新しい手離れとして扱いません。
+			m_ThrowVersionAtPickup = holder != null && holder.ThrowAnimation != null ? holder.ThrowAnimation.ThrowVersion : 0;
 		}
 
 		if (holder == null)
@@ -1463,8 +1642,8 @@ public class BallController : NetworkBehaviour
 			return;
 		}
 
-		holder.SetBallState(true);
-		m_HoldAttachment.Attach(holder.BallHoldPoint);
+		holder.SetBallState(true, this);
+		UpdateHeldBallVisual(holder);
 	}
 
 	/// <summary>
@@ -1474,11 +1653,24 @@ public class BallController : NetworkBehaviour
 	{
 		if (m_AppliedHolder != null)
 		{
+			// 所持者IDが先に更新される場合も、照準を消す前に手離れ位置を引き継ぎます。
+			BeginDetachedThrowVisual(m_AppliedHolder);
 			m_AppliedHolder.SetBallState(false);
 		}
 
 		m_AppliedHolder = null;
+		ResetReleaseVisual();
 		m_HoldAttachment?.Restore();
+	}
+
+	/// <summary>
+	/// Clientでは本体の親子関係を先に確認し、所持情報の受信順序に関係なく描画を切り替えます。
+	/// </summary>
+	private void UpdateHeldBallVisual(PlayerBallCarrier holder)
+	{
+		if (UpdateReleaseVisual(holder)) return;
+
+		m_HoldAttachment.Attach(holder.BallHoldPoint);
 	}
 
 	/// <summary>
@@ -1493,6 +1685,18 @@ public class BallController : NetworkBehaviour
 
 		Transform holdPoint = m_AppliedHolder.BallHoldPoint;
 		transform.SetPositionAndRotation(holdPoint.position, holdPoint.rotation);
+	}
+
+	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+	private void NotifyBallStolenRpc(ulong victimClientId, ETeamType victimTeam, ETeamType stealerTeam)
+	{
+		BallStolenAlertClient?.Invoke(victimClientId, victimTeam, stealerTeam);
+	}
+
+	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+	private void NotifyBallRespawnedRpc()
+	{
+		BallRespawnedClient?.Invoke();
 	}
 
 }

@@ -1,4 +1,4 @@
-using Unity.Cinemachine;
+﻿using Unity.Cinemachine;
 using Unity.Netcode;
 using UnityEngine;
 using DG.Tweening;
@@ -32,20 +32,40 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 	[Header("FOV変更時間")]
 	[SerializeField] private float m_FOVChangeDuration;
 
+#pragma warning disable 0414, 0649
 	[Header("視点操作感度・角度制限")]
 	[SerializeField] private float m_MouseSensitivity;
 	[SerializeField] private float m_MinPitchAngle;
 	[SerializeField] private float m_MaxPitchAngle;
+#pragma warning restore 0414, 0649
 
 	[Header("着地時のカメラ法線追従設定")]
-	// 想定設定値: true (true: 着地後に移動入力が入るまで法線追従を待機 / false: 着地直後から法線追従を開始)
+	// 想定設定値: true (true: 着地後に移動または視点入力が入るまで法線追従を待機 / false: 着地直後から法線追従を開始)
 	[SerializeField] private bool m_AlignOnlyWhenMoving;
+	[Tooltip("垂直着地時に視線維持から法線追従へ逃がし始める実効Pitch角(度)です。0以下ではコード側の代替値(45度)を使用します。")]
+	[SerializeField] private float m_LandingSafePitchAngle;
 
 	[Header("接地面法線への姿勢追従速度")]
 	[SerializeField] private float m_NormalAlignSpeed;
 
 	[Header("カメラ法線追従の最大角速度(度/秒: 初速スパイク防止)")]
 	[SerializeField] private float m_MaxNormalDegreesPerSecond;
+
+	[Header("構え中の移動基底再同期設定")]
+	[Tooltip("構え中にスティック入力方向がこの角度(度)以上変化したとき、移動基準を再同期します。0以下ではコード側の代替値(45度)を使用します。")]
+	[SerializeField] private float m_MoveBasisRelockAngle;
+
+	[Header("追い越し後のロール正立設定")]
+	[Tooltip("頭上・足元追い越し後の地上移動時に適用するロール正立の基本角速度(度/秒)です。0以下ではコード側の代替値(75度/秒)を使用します。")]
+	[SerializeField] private float m_RollAlignBaseSpeed;
+	[Tooltip("追い越し後のロール正立速度へ加算する視点入力角速度の倍率です。0以下ではコード側の代替値(1.0)を使用します。")]
+	[SerializeField] private float m_RollAlignLookSpeedMultiplier;
+	[Tooltip("追い越し後のロール正立における最大角速度(度/秒)です。0以下ではコード側の代替値(240度/秒)を使用します。")]
+	[SerializeField] private float m_RollAlignMaxSpeed;
+	[Tooltip("追い越し後にロール正立を開始する真上・真下からの最小離れ角(度)です。0以下ではコード側の代替値(25度)を使用します。")]
+	[SerializeField] private float m_RollAlignStartClearanceAngle;
+	[Tooltip("追い越し後のロール正立が最大強度に達する真上・真下からの離れ角(度)です。0以下ではコード側の代替値(55度)を使用します。")]
+	[SerializeField] private float m_RollAlignFullClearanceAngle;
 
 	[Header("カメラピボット位置スムース時間(衝撃緩和SmoothDamp)")]
 	[SerializeField] private float m_PositionSmoothTime;
@@ -79,14 +99,18 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 	private NetworkObject m_NetworkObject;
 	private PlayerController m_PlayerController;
 	private Vector3 m_InitialCameraLocalPosition;
-	private Quaternion m_InitialCameraLocalRotation;
+	private Quaternion m_InitialCameraLocalRotation = Quaternion.identity;
 	private Vector3 m_PositionVelocity;
 	private Vector3 m_CurrentUp = Vector3.up;
-	private Vector3 m_PlanarForward = Vector3.forward;
+	private Quaternion m_CameraRotation = Quaternion.identity;
+	private Vector3 m_MoveBasisUp = Vector3.up;
+	private Vector3 m_MoveBasisForward = Vector3.forward;
+	private Vector3 m_MoveBasisRight = Vector3.right;
+	private Vector2 m_LockedMoveInputDir;
 	private Vector3 m_LandedSurfaceNormal = Vector3.up;
-	private float m_Pitch = 12.0f;
-	private float m_CameraLocalPitchOffset;
 	private bool m_IsInitialized;
+	private bool m_IsMoveBasisDecoupled;
+	private bool m_HasLockedMoveInputDir;
 
 	// 着地後の視線維持法線補正フェーズ中かどうか
 	private bool m_IsLandingAlignPending;
@@ -96,6 +120,9 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 
 	// 直前まで落下(飛行)移動中だったかどうか
 	private bool m_WasFalling;
+
+	// 直前まで構え(トリガー/クリック長押し)中だったかどうか
+	private bool m_WasAimHolding;
 
 	// 視点リセット中かどうか
 	private bool m_IsResettingView;
@@ -136,7 +163,6 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		{
 			m_InitialCameraLocalPosition = m_CinemachineCamera.transform.localPosition;
 			m_InitialCameraLocalRotation = m_CinemachineCamera.transform.localRotation;
-			m_CameraLocalPitchOffset = Mathf.DeltaAngle(0.0f, m_CinemachineCamera.transform.localEulerAngles.x);
 			if (m_CameraPivot == null)
 			{
 				m_CameraPivot = m_CinemachineCamera.transform.parent;
@@ -167,18 +193,19 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 
 			m_CurrentUp = GetCurrentGroundOrTransformUp();
 
-			m_PlanarForward = Vector3.ProjectOnPlane(transform.forward, m_CurrentUp);
-			if (m_PlanarForward.sqrMagnitude < 0.001f)
+			Vector3 initialForward = Vector3.ProjectOnPlane(transform.forward, m_CurrentUp);
+			if (initialForward.sqrMagnitude < 0.001f)
 			{
-				m_PlanarForward = Vector3.ProjectOnPlane(Vector3.forward, m_CurrentUp);
-				if (m_PlanarForward.sqrMagnitude < 0.001f)
+				initialForward = Vector3.ProjectOnPlane(Vector3.forward, m_CurrentUp);
+				if (initialForward.sqrMagnitude < 0.001f)
 				{
-					m_PlanarForward = Vector3.Cross(m_CurrentUp, Vector3.right);
+					initialForward = Vector3.Cross(m_CurrentUp, Vector3.right);
 				}
 			}
-			m_PlanarForward.Normalize();
+			initialForward.Normalize();
 
-			m_Pitch = ClampPitchWithOffset(12.0f);
+			m_CameraRotation = (Quaternion.LookRotation(initialForward, m_CurrentUp) * Quaternion.Euler(12.0f, 0.0f, 0.0f)).normalized;
+			SyncMoveBasisToCamera();
 
 			// カメラの通常位置を保存する。
 			if (m_CinemachineCamera != null)
@@ -369,20 +396,17 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 			{
 				UpdateNormalAlignmentForMovement();
 			}
+			else
+			{
+				m_WasAimHolding = false;
+			}
 
-			// マウス・スティック操作によるYaw(水平旋回)・Pitch(垂直仰角)の更新
+			// マウス・スティック操作による自由視点回転の更新
 			UpdateLookRotation(isMatchActionEnabled);
 		}
 
-		// 水平基底姿勢の決定
-		Quaternion baseRotation =
-			Quaternion.LookRotation(
-				m_PlanarForward,
-				m_CurrentUp);
-
-		// Pitch角を合成してカメラを回転
-		m_CameraPivot.rotation =
-			baseRotation * Quaternion.Euler(m_Pitch, 0.0f, 0.0f);
+		// クォータニオン姿勢をピボットへ反映
+		m_CameraPivot.rotation = m_CameraRotation;
 
 		// カメラとプレイヤーの間に障害物がある場合はカメラを近づける。
 		UpdateCameraCollision();
@@ -390,7 +414,13 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 
 	private bool CanControlLookDuringWait()
 	{
-		if (ReplayPlayer.IsReplayActive)
+		if (ReplayPlayer.IsReplayActive || OpeningCutscenePlayer.IsCutsceneActive)
+		{
+			return false;
+		}
+
+		if (MatchLoadingOverlayController.Instance != null &&
+			MatchLoadingOverlayController.Instance.IsBlockingOverlayActive)
 		{
 			return false;
 		}
@@ -410,25 +440,63 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 	{
 		bool isFalling = m_GravityMover != null && m_GravityMover.IsFalling;
 		bool isGrounded = m_GroundDetector == null || m_GroundDetector.IsGrounded;
+		bool isAimHolding = m_PlayerController != null && m_PlayerController.IsAimHolding;
 
 		if (isFalling)
 		{
 			// 飛行移動中はカメラの法線追従を行わず視界を安定化
 			m_WasFalling = true;
+			m_WasAimHolding = false;
 			m_IsLandingAlignPending = false;
 			m_IsLandingAlignStarted = false;
+			SyncMoveBasisToCamera();
 			return;
 		}
 
+		if (isAimHolding)
+		{
+			// 構え(長押し)中はカメラを法線へ自動追従させず、移動基準基底のみを管理する
+			m_WasAimHolding = true;
+			m_IsLandingAlignPending = false;
+			m_IsLandingAlignStarted = false;
+			if (!m_IsMoveBasisDecoupled)
+			{
+				SyncMoveBasisToCamera();
+				m_IsMoveBasisDecoupled = true;
+			}
+
+			if (isGrounded)
+			{
+				UpdateMoveBasisDuringAim(GetCurrentGroundOrTransformUp());
+			}
+			else
+			{
+				m_HasLockedMoveInputDir = false;
+			}
+			return;
+		}
+
+		m_HasLockedMoveInputDir = false;
+
 		if (isGrounded)
 		{
-			// 空中ブレーキ後などOnLandedを経由せず接地した場合のフォールバック検知
-			if (m_WasFalling)
+			// 空中ブレーキ後などOnLandedを経由せず接地した場合、および構え解除直後は着地補正と同じ流れで追従を開始
+			if (m_WasFalling || m_WasAimHolding)
 			{
+				m_WasAimHolding = false;
 				BeginLandingAlign(GetCurrentGroundOrTransformUp());
 			}
 
 			UpdateCameraNormalAlignment();
+
+			if (m_IsMoveBasisDecoupled)
+			{
+				UpdateDecoupledMoveBasisAfterAim();
+			}
+		}
+		else
+		{
+			m_WasAimHolding = false;
 		}
 	}
 
@@ -443,12 +511,13 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		float slowdownMultiplier = 1.0f;
 		float assistYawDelta = 0.0f;
 		float assistPitchDelta = 0.0f;
+		Vector3 yawAxis = GetActiveYawAxis();
 
 		if (useAimAssist)
 		{
 			m_AimAssist?.EvaluateAimAssist(
 				m_CinemachineCamera != null ? m_CinemachineCamera.transform : null,
-				m_CurrentUp,
+				yawAxis,
 				look,
 				m_InputReceiver.MoveInput,
 				m_InputReceiver.IsUsingGamepad,
@@ -458,14 +527,32 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 				out assistPitchDelta);
 		}
 
-		// 水平旋回: 現在のUp(法線)を軸として接平面上の前方ベクトルを回転
+		// 水平旋回: 地上正立時は接地面法線、自由回転(空中・構え・傾き)時は実カメラ上軸回りに回転
 		float yawAngle = look.x * m_MouseSensitivity * slowdownMultiplier + assistYawDelta;
-		m_PlanarForward = (Quaternion.AngleAxis(yawAngle, m_CurrentUp) * m_PlanarForward).normalized;
+		Quaternion yawRotation = Quaternion.AngleAxis(yawAngle, yawAxis);
 
-		// 垂直仰角: 子カメラのローカルオフセット角を加味して実効仰角を設定範囲内へクランプ
-		m_Pitch -= look.y * m_MouseSensitivity * slowdownMultiplier;
-		m_Pitch += assistPitchDelta;
-		m_Pitch = ClampPitchWithOffset(m_Pitch);
+		// 垂直回転: 上下角度のクランプを行わず、カメラローカル右軸回りに頭上・足元を越えて自由回転させる
+		float pitchDelta = -look.y * m_MouseSensitivity * slowdownMultiplier + assistPitchDelta;
+		Quaternion pitchRotation = Quaternion.AngleAxis(pitchDelta, Vector3.right);
+
+		m_CameraRotation = (yawRotation * m_CameraRotation * pitchRotation).normalized;
+
+		// 構え中にカメラと概ね同一平面上で歩いている場合のみ、移動基底の向きも水平旋回へ連動させる
+		if (m_IsMoveBasisDecoupled &&
+			m_InputReceiver.MoveInput.sqrMagnitude > 0.001f &&
+			Vector3.Dot(m_MoveBasisUp, yawAxis) > 0.7f)
+		{
+			Vector3 rotatedForward = Vector3.ProjectOnPlane(yawRotation * m_MoveBasisForward, m_MoveBasisUp);
+			if (rotatedForward.sqrMagnitude > 0.0001f)
+			{
+				m_MoveBasisForward = rotatedForward.normalized;
+				Vector3 rotatedRight = Vector3.ProjectOnPlane(yawRotation * m_MoveBasisRight, m_MoveBasisUp);
+				rotatedRight = Vector3.ProjectOnPlane(rotatedRight, m_MoveBasisForward);
+				m_MoveBasisRight = rotatedRight.sqrMagnitude > 0.0001f
+					? rotatedRight.normalized
+					: Vector3.Cross(m_MoveBasisUp, m_MoveBasisForward).normalized;
+			}
+		}
 	}
 
 	/// <summary>
@@ -559,50 +646,35 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 
 		Vector3 normal = groundNormal.normalized;
 
-		if (!m_IsLandingAlignPending)
+		if (m_IsMoveBasisDecoupled)
 		{
-			// 通常地上・エッジ歩行フェーズ: Pitchを含まない水平前方ベクトル(m_PlanarForward)を現在の接地法線へ回転投影
-			Quaternion upRotation = CreateNormalAlignmentRotation(m_CurrentUp, normal);
-			forwardOnPlane = Vector3.ProjectOnPlane(upRotation * m_PlanarForward, normal);
+			// 構え中および構え解除後のカメラ追従中は、移動基底を現在の接地面へ回転写像して直交基底を返す
+			Quaternion basisRotation = CreateNormalAlignmentRotation(m_MoveBasisUp, normal, m_MoveBasisForward);
+			forwardOnPlane = Vector3.ProjectOnPlane(basisRotation * m_MoveBasisForward, normal);
 			if (forwardOnPlane.sqrMagnitude < 0.0001f)
 			{
 				return false;
 			}
 
 			forwardOnPlane.Normalize();
-			rightOnPlane = Vector3.Cross(normal, forwardOnPlane).normalized;
+
+			Vector3 mappedRight = Vector3.ProjectOnPlane(basisRotation * m_MoveBasisRight, normal);
+			mappedRight = Vector3.ProjectOnPlane(mappedRight, forwardOnPlane);
+			rightOnPlane = mappedRight.sqrMagnitude > 0.0001f
+				? mappedRight.normalized
+				: Vector3.Cross(normal, forwardOnPlane).normalized;
 			return true;
 		}
 
-		// 着地後の視線維持補正フェーズ: 実カメラの視線方向をベースにしつつ、垂直着地等の特異点ではカメラ上下軸へ連続ブレンド
-		Quaternion currentBaseRotation = Quaternion.LookRotation(m_PlanarForward, m_CurrentUp);
-		Quaternion currentEffectiveRotation = currentBaseRotation * Quaternion.Euler(m_Pitch + m_CameraLocalPitchOffset, 0.0f, 0.0f);
-		Vector3 camForward = currentEffectiveRotation * Vector3.forward;
-		Vector3 camUp = currentEffectiveRotation * Vector3.up;
-		Vector3 camRight = currentEffectiveRotation * Vector3.right;
-
-		forwardOnPlane = ComputeBlendedForwardOnPlane(camForward, camUp, normal);
-		if (forwardOnPlane.sqrMagnitude < 0.0001f)
+		Quaternion effectiveRotation = GetEffectiveCameraRotation();
+		if (!m_IsLandingAlignPending && IsCameraAlignedToUp(effectiveRotation, m_CurrentUp))
 		{
-			return false;
+			// 通常地上・エッジ歩行フェーズ: 現在のカメラ姿勢を現在法線から接地法線へ回転投影して直交基底を算出
+			Quaternion upRotation = CreateNormalAlignmentRotation(m_CurrentUp, normal, effectiveRotation * Vector3.forward);
+			effectiveRotation = upRotation * effectiveRotation;
 		}
 
-		forwardOnPlane.Normalize();
-
-		rightOnPlane = Vector3.ProjectOnPlane(camRight, normal);
-		if (rightOnPlane.sqrMagnitude < 0.01f)
-		{
-			float upSign = Vector3.Dot(camUp, normal) < 0.0f ? -1.0f : 1.0f;
-			rightOnPlane = Vector3.Cross(normal, forwardOnPlane) * upSign;
-		}
-
-		if (rightOnPlane.sqrMagnitude < 0.0001f)
-		{
-			return false;
-		}
-
-		rightOnPlane.Normalize();
-		return true;
+		return TryBuildCameraProjectedBasis(effectiveRotation, normal, out forwardOnPlane, out rightOnPlane);
 	}
 
 	private void HandleLanded()
@@ -624,11 +696,14 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		m_WasFalling = false;
 		m_LandedSurfaceNormal = landedNormal;
 
-		// すでに現在のカメラUpと着地面法線がほぼ一致している場合は着地補正を行わず通常エッジ追従へ移行
-		if (Vector3.Angle(m_CurrentUp, landedNormal) <= 0.5f)
+		Quaternion effectiveRot = GetEffectiveCameraRotation();
+		bool isAligned = IsCameraAlignedToUp(effectiveRot, landedNormal);
+
+		// すでにカメラUpと着地面法線が一致し、ロールのズレもない場合は着地補正を行わず通常エッジ追従へ移行
+		if (Vector3.Angle(m_CurrentUp, landedNormal) <= 0.5f && isAligned)
 		{
-			Quaternion snapRotation = CreateNormalAlignmentRotation(m_CurrentUp, landedNormal);
-			m_PlanarForward = Vector3.ProjectOnPlane(snapRotation * m_PlanarForward, landedNormal).normalized;
+			Quaternion snapRotation = CreateNormalAlignmentRotation(m_CurrentUp, landedNormal, effectiveRot * Vector3.forward);
+			m_CameraRotation = (snapRotation * m_CameraRotation).normalized;
 			m_CurrentUp = landedNormal;
 			m_IsLandingAlignPending = false;
 			m_IsLandingAlignStarted = false;
@@ -640,7 +715,7 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 	}
 
 	/// <summary>
-	/// 着地後フェーズ(視線維持投影)および地上・エッジ歩行フェーズ(法線一体回転)に応じてカメラ姿勢を更新します。
+	/// 着地後フェーズ・自由回転後の正立フェーズ・通常エッジ歩行フェーズに応じてカメラ姿勢を更新します。
 	/// </summary>
 	private void UpdateCameraNormalAlignment()
 	{
@@ -648,10 +723,14 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 
 		if (m_IsLandingAlignPending)
 		{
-			// 移動入力待機オプションが有効な場合、移動入力が入るまで法線追従を待機
+			// 入力待機オプションが有効な場合、移動入力または視点操作が入るまで法線追従を待機
 			if (!m_IsLandingAlignStarted)
 			{
-				if (m_InputReceiver != null && m_InputReceiver.MoveInput.sqrMagnitude > 0.001f)
+				bool hasMoveInput = m_InputReceiver != null && m_InputReceiver.MoveInput.sqrMagnitude > 0.001f;
+				bool hasLookInput = m_InputReceiver != null &&
+					Cursor.lockState == CursorLockMode.Locked &&
+					m_InputReceiver.LookInput.sqrMagnitude > 0.0001f;
+				if (hasMoveInput || hasLookInput)
 				{
 					m_IsLandingAlignStarted = true;
 				}
@@ -661,7 +740,7 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 				}
 			}
 
-			// 着地補正の途中で歩いて角・エッジを跨ぎ、着地した面から大きく法線が変化した場合はエッジ追従へ即時移行
+			// 着地補正の途中で歩いて角・エッジを跨ぎ、着地した面から大きく法線が変化した場合はエッジ追従へ移行
 			if (Vector3.Angle(m_LandedSurfaceNormal, targetUp) > 30.0f)
 			{
 				m_IsLandingAlignPending = false;
@@ -675,71 +754,94 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		Vector3 slerpedUp = Vector3.Slerp(m_CurrentUp, targetUp, alignSpeed * Time.deltaTime);
 		Vector3 newUp = Vector3.RotateTowards(m_CurrentUp, slerpedUp, maxDegPerSec * Mathf.Deg2Rad * Time.deltaTime, 0f).normalized;
 
+		Quaternion effectiveRot = GetEffectiveCameraRotation();
+		Vector3 camForward = effectiveRot * Vector3.forward;
+
 		if (m_IsLandingAlignPending)
 		{
-			// 着地後の法線補正フェーズ: 実カメラのワールド視線ベクトルを維持したまま天頂軸(Up)のみを着地面法線へ合わせる
-			Quaternion currentBaseRotation = Quaternion.LookRotation(m_PlanarForward, m_CurrentUp);
-			Quaternion currentEffectiveRotation = currentBaseRotation * Quaternion.Euler(m_Pitch + m_CameraLocalPitchOffset, 0.0f, 0.0f);
-			Vector3 currentWorldLookDir = currentEffectiveRotation * Vector3.forward;
-			Vector3 currentWorldUpDir = currentEffectiveRotation * Vector3.up;
+			// 着地・構え解除後フェーズ: 浅い角度は視線を維持してロールを正立させ、急角度着地は法線一体回転を混ぜて見やすくする
+			float targetSinPitch = Mathf.Clamp(Vector3.Dot(camForward, targetUp), -1.0f, 1.0f);
+			float absTargetEffectivePitch = Mathf.Abs(-Mathf.Asin(targetSinPitch) * Mathf.Rad2Deg);
+			float safePitchAngle = m_LandingSafePitchAngle > 0f ? m_LandingSafePitchAngle : 45.0f;
+			float maxBlendAngle = Mathf.Max(safePitchAngle + 5.0f, 85.0f);
+			float followWeight = Mathf.InverseLerp(safePitchAngle, maxBlendAngle, absTargetEffectivePitch);
 
-			Vector3 blendedForward = ComputeBlendedForwardOnPlane(currentWorldLookDir, currentWorldUpDir, newUp);
-			if (blendedForward.sqrMagnitude > 0.0001f)
+			Quaternion deltaUpRot = CreateNormalAlignmentRotation(m_CurrentUp, newUp, camForward);
+			Quaternion followEffectiveRot = (deltaUpRot * effectiveRot).normalized;
+			Quaternion desiredEffectiveRot = followEffectiveRot;
+
+			float rollWeight = ComputeRollAlignmentWeight(camForward, newUp);
+			if (rollWeight > 0.001f)
 			{
-				m_PlanarForward = blendedForward.normalized;
-			}
-			else
-			{
-				Quaternion upRotation = CreateNormalAlignmentRotation(m_CurrentUp, newUp);
-				m_PlanarForward = Vector3.ProjectOnPlane(upRotation * m_PlanarForward, newUp).normalized;
+				Quaternion uprightEffectiveRot = Quaternion.LookRotation(camForward, newUp);
+				Quaternion blendedUpright = Quaternion.Slerp(effectiveRot, uprightEffectiveRot, rollWeight);
+				desiredEffectiveRot = Quaternion.Slerp(blendedUpright, followEffectiveRot, followWeight);
 			}
 
-			// 新しい接平面に対する実カメラ視線ベクトルの仰角(Pitch)を逆算し、オフセットを差し引いて引き継ぐ
-			float sinPitch = Mathf.Clamp(Vector3.Dot(currentWorldLookDir, newUp), -1.0f, 1.0f);
-			float newEffectivePitch = -Mathf.Asin(sinPitch) * Mathf.Rad2Deg;
-			m_Pitch = ClampPitchWithOffset(newEffectivePitch - m_CameraLocalPitchOffset);
-
+			float lookSpeed = GetLookAngularSpeedDegreesPerSecond();
+			float landingMaxDegPerSec = Mathf.Min(maxDegPerSec + lookSpeed, 240.0f);
+			float lerpRate = Mathf.Clamp01(alignSpeed * Time.deltaTime);
+			Quaternion smoothedTarget = Quaternion.Slerp(effectiveRot, desiredEffectiveRot, lerpRate);
+			Quaternion nextEffectiveRot = Quaternion.RotateTowards(effectiveRot, smoothedTarget, landingMaxDegPerSec * Time.deltaTime);
+			m_CameraRotation = (nextEffectiveRot * Quaternion.Inverse(m_InitialCameraLocalRotation)).normalized;
 			m_CurrentUp = newUp;
 
-			// 着地面法線への補正が完了したら地上・エッジ歩行フェーズへ移行
-			if (Vector3.Angle(m_CurrentUp, targetUp) <= 0.5f)
+			bool upMatched = Vector3.Angle(m_CurrentUp, targetUp) <= 0.5f;
+			bool rollMatched = rollWeight <= 0.05f || Quaternion.Angle(nextEffectiveRot, desiredEffectiveRot) <= 1.0f;
+			if (upMatched && rollMatched)
 			{
 				m_IsLandingAlignPending = false;
 				m_IsLandingAlignStarted = false;
 			}
+			return;
 		}
-		else
+
+		bool isAligned = IsCameraAlignedToUp(effectiveRot, m_CurrentUp);
+		if (!isAligned)
 		{
-			// 地上・エッジ歩行フェーズ: 法線の変化に合わせて水平視線ベクトル(m_PlanarForward)を一体として回転追従
-			Quaternion upRotation = CreateNormalAlignmentRotation(m_CurrentUp, newUp);
-			m_PlanarForward = Vector3.ProjectOnPlane(upRotation * m_PlanarForward, newUp).normalized;
+			// 頭上越え等でカメラが傾いている間、地上で移動入力が入った場合のみ視線を維持したままロールを正立させる
+			bool isMoving = m_InputReceiver != null && m_InputReceiver.MoveInput.sqrMagnitude > 0.001f;
+			if (!isMoving)
+			{
+				return;
+			}
+
+			float rollWeight = ComputePostFlipRollAlignmentWeight(camForward, newUp);
+			if (rollWeight > 0.001f)
+			{
+				Quaternion uprightEffectiveRot = Quaternion.LookRotation(camForward, newUp);
+				Quaternion targetEffectiveRot = Quaternion.Slerp(effectiveRot, uprightEffectiveRot, rollWeight);
+
+				float baseRollSpeed = m_RollAlignBaseSpeed > 0f ? m_RollAlignBaseSpeed : 75.0f;
+				float lookMultiplier = m_RollAlignLookSpeedMultiplier > 0f ? m_RollAlignLookSpeedMultiplier : 1.0f;
+				float maxRollSpeed = m_RollAlignMaxSpeed > 0f ? m_RollAlignMaxSpeed : 240.0f;
+				float rollAngularSpeed = Mathf.Min(
+					baseRollSpeed + GetLookAngularSpeedDegreesPerSecond() * lookMultiplier,
+					maxRollSpeed);
+
+				float lerpRate = Mathf.Clamp01(alignSpeed * Time.deltaTime);
+				Quaternion smoothedTarget = Quaternion.Slerp(effectiveRot, targetEffectiveRot, lerpRate);
+				Quaternion nextEffectiveRot = Quaternion.RotateTowards(effectiveRot, smoothedTarget, rollAngularSpeed * Time.deltaTime);
+				m_CameraRotation = (nextEffectiveRot * Quaternion.Inverse(m_InitialCameraLocalRotation)).normalized;
+			}
 			m_CurrentUp = newUp;
+			return;
 		}
-	}
 
-	/// <summary>
-	/// 子カメラのローカルPitchオフセットを加味し、実カメラの仰角が設定範囲に収まるようクランプします。
-	/// </summary>
-	private float ClampPitchWithOffset(float pitch)
-	{
-		bool hasConfiguredRange = Mathf.Abs(m_MinPitchAngle) > 0.001f || Mathf.Abs(m_MaxPitchAngle) > 0.001f;
-		float minEffectivePitch = hasConfiguredRange ? m_MinPitchAngle : -70.0f;
-		float maxEffectivePitch = hasConfiguredRange ? m_MaxPitchAngle : 70.0f;
-
-		return Mathf.Clamp(
-			pitch,
-			minEffectivePitch - m_CameraLocalPitchOffset,
-			maxEffectivePitch - m_CameraLocalPitchOffset);
+		// 通常地上・エッジ歩行フェーズ: 法線の変化に合わせてカメラ姿勢全体を一体追従
+		Quaternion upRotation = CreateNormalAlignmentRotation(m_CurrentUp, newUp, camForward);
+		m_CameraRotation = (upRotation * m_CameraRotation).normalized;
+		m_CurrentUp = newUp;
 	}
 
 	/// <summary>
 	/// 180度逆向きの特異点を回避しながら、2つの法線間の回転クォータニオンを生成します。
 	/// </summary>
-	private Quaternion CreateNormalAlignmentRotation(Vector3 fromUp, Vector3 toUp)
+	private Quaternion CreateNormalAlignmentRotation(Vector3 fromUp, Vector3 toUp, Vector3 referenceForward)
 	{
 		if (Vector3.Dot(fromUp, toUp) < -0.999f)
 		{
-			Vector3 rightAxis = Vector3.Cross(fromUp, m_PlanarForward);
+			Vector3 rightAxis = Vector3.Cross(fromUp, referenceForward);
 			if (rightAxis.sqrMagnitude < 0.0001f)
 			{
 				rightAxis = Vector3.Cross(fromUp, Vector3.right);
@@ -755,43 +857,270 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		return Quaternion.FromToRotation(fromUp, toUp);
 	}
 
-	/// <summary>
-	/// 視線ベクトルと法線が平行に近づく特異点領域において、カメラ上下軸の平面投影へ滑らかにブレンドした前方ベクトルを返します。
-	/// </summary>
-	private static Vector3 ComputeBlendedForwardOnPlane(Vector3 lookForward, Vector3 lookUp, Vector3 planeNormal)
+	private Quaternion GetEffectiveCameraRotation()
 	{
-		float normalDot = Vector3.Dot(lookForward, planeNormal);
-		float absDot = Mathf.Abs(normalDot);
+		return (m_CameraRotation * m_InitialCameraLocalRotation).normalized;
+	}
 
-		Vector3 forwardFromLook = Vector3.ProjectOnPlane(lookForward, planeNormal);
-		Vector3 upReference = normalDot <= 0.0f ? lookUp : -lookUp;
-		Vector3 forwardFromUp = Vector3.ProjectOnPlane(upReference, planeNormal);
+	private bool IsCameraAlignedToUp(Quaternion effectiveRotation, Vector3 upVector)
+	{
+		Vector3 camUp = effectiveRotation * Vector3.up;
+		Vector3 camRight = effectiveRotation * Vector3.right;
+		return Mathf.Abs(Vector3.Dot(camRight, upVector)) <= 0.05f &&
+			Vector3.Dot(camUp, upVector) >= -0.05f;
+	}
 
-		float blendWeight = Mathf.InverseLerp(m_SteepBlendStartDot, m_SteepBlendEndDot, absDot);
-		if (blendWeight <= 0.0f && forwardFromLook.sqrMagnitude > 0.0001f)
+	private Vector3 GetActiveYawAxis()
+	{
+		bool isFalling = m_GravityMover != null && m_GravityMover.IsFalling;
+		bool isGrounded = m_GroundDetector == null || m_GroundDetector.IsGrounded;
+		bool isAimHolding = m_PlayerController != null && m_PlayerController.IsAimHolding;
+		Quaternion effectiveRot = GetEffectiveCameraRotation();
+
+		if (!isFalling &&
+			isGrounded &&
+			!isAimHolding &&
+			!m_IsLandingAlignPending &&
+			IsCameraAlignedToUp(effectiveRot, m_CurrentUp))
 		{
-			return forwardFromLook.normalized;
+			return m_CurrentUp;
 		}
 
-		if (forwardFromUp.sqrMagnitude < 0.0001f)
+		return effectiveRot * Vector3.up;
+	}
+
+	private static float ComputeRollAlignmentWeight(Vector3 lookForward, Vector3 targetUp)
+	{
+		float absDot = Mathf.Abs(Vector3.Dot(lookForward, targetUp));
+		return 1.0f - Mathf.SmoothStep(0.0f, 1.0f, Mathf.InverseLerp(m_SteepBlendStartDot, m_SteepBlendEndDot, absDot));
+	}
+
+	private float ComputePostFlipRollAlignmentWeight(Vector3 lookForward, Vector3 targetUp)
+	{
+		float startClearance = m_RollAlignStartClearanceAngle > 0f ? m_RollAlignStartClearanceAngle : 25.0f;
+		float fullClearance = m_RollAlignFullClearanceAngle > 0f ? m_RollAlignFullClearanceAngle : 55.0f;
+		if (fullClearance <= startClearance + 1.0f)
 		{
-			return forwardFromLook.sqrMagnitude > 0.0001f ? forwardFromLook.normalized : Vector3.zero;
+			fullClearance = startClearance + 1.0f;
 		}
 
-		Vector3 normalizedUpProj = forwardFromUp.normalized;
-		if (blendWeight >= 1.0f || forwardFromLook.sqrMagnitude <= 0.0001f)
+		float absDot = Mathf.Clamp(Mathf.Abs(Vector3.Dot(lookForward, targetUp)), 0.0f, 1.0f);
+		float clearanceAngle = Mathf.Acos(absDot) * Mathf.Rad2Deg;
+		return Mathf.SmoothStep(0.0f, 1.0f, Mathf.InverseLerp(startClearance, fullClearance, clearanceAngle));
+	}
+
+	private float GetLookAngularSpeedDegreesPerSecond()
+	{
+		if (m_InputReceiver == null || Cursor.lockState != CursorLockMode.Locked || Time.deltaTime <= 0.0001f)
 		{
-			return normalizedUpProj;
+			return 0.0f;
 		}
 
-		Vector3 normalizedLookProj = forwardFromLook.normalized;
-		float signedAngle = Vector3.SignedAngle(normalizedLookProj, normalizedUpProj, planeNormal);
-		if (Mathf.Abs(signedAngle) > 179.0f)
+		float lookMagnitude = m_InputReceiver.LookInput.magnitude;
+		return (lookMagnitude * m_MouseSensitivity) / Time.deltaTime;
+	}
+
+	private void UpdateMoveBasisDuringAim(Vector3 targetUp)
+	{
+		Vector2 moveInput = m_InputReceiver != null ? m_InputReceiver.MoveInput : Vector2.zero;
+		if (moveInput.sqrMagnitude <= 0.001f)
 		{
-			signedAngle = 180.0f;
+			// 停止中は入力アンカーをリセットし、常に現在の画面見え方に合わせて移動基底を更新する
+			m_HasLockedMoveInputDir = false;
+			UpdateMoveBasisFromCurrentCamera(targetUp);
+			return;
 		}
 
-		return (Quaternion.AngleAxis(signedAngle * blendWeight, planeNormal) * normalizedLookProj).normalized;
+		Vector2 inputDir = moveInput.normalized;
+		float relockAngle = m_MoveBasisRelockAngle > 0f ? m_MoveBasisRelockAngle : 45.0f;
+		float angleDiff = m_HasLockedMoveInputDir ? Vector2.Angle(m_LockedMoveInputDir, inputDir) : 0.0f;
+
+		if (!m_HasLockedMoveInputDir || (angleDiff >= relockAngle && moveInput.sqrMagnitude >= 0.16f))
+		{
+			// 新規入力、または離し際の微小戻りを除いて一定角度以上スティック方向が変わった場合は画面基準へ再同期する
+			UpdateMoveBasisFromCurrentCamera(targetUp);
+			m_LockedMoveInputDir = inputDir;
+			m_HasLockedMoveInputDir = true;
+			return;
+		}
+
+		// 同一方向への入力継続中(または離し際の微小入力時)はエッジ跨ぎでの反転を防ぐため面沿いに平行追従させる
+		AdvanceMoveBasis(targetUp);
+	}
+
+	private static bool TryBuildCameraProjectedBasis(
+		Quaternion effectiveCameraRotation,
+		Vector3 groundNormal,
+		out Vector3 forwardOnPlane,
+		out Vector3 rightOnPlane)
+	{
+		forwardOnPlane = Vector3.zero;
+		rightOnPlane = Vector3.zero;
+
+		if (groundNormal.sqrMagnitude < 0.0001f)
+		{
+			return false;
+		}
+
+		Vector3 normal = groundNormal.normalized;
+		Vector3 camForward = effectiveCameraRotation * Vector3.forward;
+		Vector3 camRight = effectiveCameraRotation * Vector3.right;
+
+		float absRightDot = Mathf.Abs(Vector3.Dot(camRight, normal));
+		float absForwardDot = Mathf.Abs(Vector3.Dot(camForward, normal));
+
+		// 面とより平行な方のカメラ軸(投影長が0.707以上の軸)を基準に採用し、正の手系の外積でもう一方の軸を算出する
+		if (absRightDot <= absForwardDot)
+		{
+			Vector3 projectedRight = Vector3.ProjectOnPlane(camRight, normal);
+			if (projectedRight.sqrMagnitude > 0.0001f)
+			{
+				rightOnPlane = projectedRight.normalized;
+				forwardOnPlane = Vector3.Cross(rightOnPlane, normal).normalized;
+				return true;
+			}
+		}
+
+		Vector3 projectedForward = Vector3.ProjectOnPlane(camForward, normal);
+		if (projectedForward.sqrMagnitude > 0.0001f)
+		{
+			forwardOnPlane = projectedForward.normalized;
+			rightOnPlane = Vector3.Cross(normal, forwardOnPlane).normalized;
+			return true;
+		}
+
+		Vector3 camUp = effectiveCameraRotation * Vector3.up;
+		Vector3 projectedUpForward = Vector3.ProjectOnPlane(camUp, normal);
+		if (projectedUpForward.sqrMagnitude > 0.0001f)
+		{
+			forwardOnPlane = projectedUpForward.normalized;
+			rightOnPlane = Vector3.Cross(normal, forwardOnPlane).normalized;
+			return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// 地上移動用の基準基底を現在のカメラ姿勢に同期し、分離状態を解除します。
+	/// </summary>
+	private void SyncMoveBasisToCamera()
+	{
+		Vector3 targetUp = m_CurrentUp.sqrMagnitude > 0.0001f ? m_CurrentUp.normalized : GetCurrentGroundOrTransformUp();
+		UpdateMoveBasisFromCurrentCamera(targetUp);
+		m_IsMoveBasisDecoupled = false;
+		m_HasLockedMoveInputDir = false;
+	}
+
+	private void UpdateMoveBasisFromCurrentCamera(Vector3 targetUp)
+	{
+		Vector3 normal = targetUp.sqrMagnitude > 0.0001f ? targetUp.normalized : Vector3.up;
+		if (TryBuildCameraProjectedBasis(GetEffectiveCameraRotation(), normal, out Vector3 camForwardOnPlane, out Vector3 camRightOnPlane))
+		{
+			m_MoveBasisUp = normal;
+			m_MoveBasisForward = camForwardOnPlane;
+			m_MoveBasisRight = camRightOnPlane;
+			return;
+		}
+
+		Vector3 fallbackForward = Vector3.Cross(normal, Vector3.right);
+		if (fallbackForward.sqrMagnitude < 0.0001f)
+		{
+			fallbackForward = Vector3.Cross(normal, Vector3.forward);
+		}
+		m_MoveBasisUp = normal;
+		m_MoveBasisForward = fallbackForward.normalized;
+		m_MoveBasisRight = Vector3.Cross(normal, m_MoveBasisForward).normalized;
+	}
+
+	/// <summary>
+	/// カメラを回転させずに、地上移動用の基準基底だけを現在の接地面法線へ平行移動追従させます。
+	/// </summary>
+	private void AdvanceMoveBasis(Vector3 targetUp)
+	{
+		if (targetUp.sqrMagnitude < 0.0001f)
+		{
+			return;
+		}
+
+		Vector3 normalizedTargetUp = targetUp.normalized;
+		Quaternion upRotation = CreateNormalAlignmentRotation(m_MoveBasisUp, normalizedTargetUp, m_MoveBasisForward);
+
+		Vector3 rotatedForward = Vector3.ProjectOnPlane(upRotation * m_MoveBasisForward, normalizedTargetUp);
+		if (rotatedForward.sqrMagnitude < 0.0001f)
+		{
+			UpdateMoveBasisFromCurrentCamera(normalizedTargetUp);
+			return;
+		}
+		rotatedForward.Normalize();
+
+		Vector3 rotatedRight = Vector3.ProjectOnPlane(upRotation * m_MoveBasisRight, normalizedTargetUp);
+		rotatedRight = Vector3.ProjectOnPlane(rotatedRight, rotatedForward);
+		if (rotatedRight.sqrMagnitude < 0.0001f)
+		{
+			rotatedRight = Vector3.Cross(normalizedTargetUp, rotatedForward);
+		}
+
+		m_MoveBasisUp = normalizedTargetUp;
+		m_MoveBasisForward = rotatedForward;
+		m_MoveBasisRight = rotatedRight.normalized;
+	}
+
+	/// <summary>
+	/// 構え解除後、カメラの法線追従に合わせて分離されていた移動基底を滑らかにカメラ基準へ復帰させます。
+	/// </summary>
+	private void UpdateDecoupledMoveBasisAfterAim()
+	{
+		Vector3 targetUp = GetCurrentGroundOrTransformUp();
+		bool isMoving = m_InputReceiver != null && m_InputReceiver.MoveInput.sqrMagnitude > 0.001f;
+
+		// 立ち止まっている場合は現在の画面基準へ即座に合わせる
+		if (!isMoving)
+		{
+			if (m_IsLandingAlignPending)
+			{
+				UpdateMoveBasisFromCurrentCamera(targetUp);
+			}
+			else
+			{
+				SyncMoveBasisToCamera();
+			}
+			return;
+		}
+
+		if (m_IsLandingAlignPending)
+		{
+			AdvanceMoveBasis(targetUp);
+			return;
+		}
+
+		AdvanceMoveBasis(m_CurrentUp);
+		if (!TryBuildCameraProjectedBasis(GetEffectiveCameraRotation(), m_MoveBasisUp, out Vector3 targetForward, out Vector3 targetRight))
+		{
+			SyncMoveBasisToCamera();
+			return;
+		}
+
+		float angleDiff = Vector3.SignedAngle(m_MoveBasisForward, targetForward, m_MoveBasisUp);
+		if (Mathf.Abs(angleDiff) <= 1.0f)
+		{
+			SyncMoveBasisToCamera();
+			return;
+		}
+
+		float maxStepDeg = 360.0f * Time.deltaTime;
+		float stepDeg = Mathf.Clamp(angleDiff, -maxStepDeg, maxStepDeg);
+		Quaternion stepRot = Quaternion.AngleAxis(stepDeg, m_MoveBasisUp);
+		Vector3 nextForward = Vector3.ProjectOnPlane(stepRot * m_MoveBasisForward, m_MoveBasisUp);
+		if (nextForward.sqrMagnitude > 0.0001f)
+		{
+			m_MoveBasisForward = nextForward.normalized;
+			Vector3 nextRight = Vector3.ProjectOnPlane(stepRot * m_MoveBasisRight, m_MoveBasisUp);
+			nextRight = Vector3.ProjectOnPlane(nextRight, m_MoveBasisForward);
+			m_MoveBasisRight = nextRight.sqrMagnitude > 0.0001f
+				? nextRight.normalized
+				: targetRight;
+		}
 	}
 
 	private Vector3 GetCurrentGroundOrTransformUp()
@@ -873,18 +1202,20 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		SetPlayerTransparency(false);
 		m_PositionVelocity = Vector3.zero;
 		m_WasFalling = false;
+		m_WasAimHolding = false;
 		m_IsLandingAlignPending = false;
 		m_IsLandingAlignStarted = false;
 		m_IsResettingView = false;
 
-		if (!preserveOrientation || m_CurrentUp.sqrMagnitude < 0.001f || m_PlanarForward.sqrMagnitude < 0.001f)
+		if (!preserveOrientation || m_CurrentUp.sqrMagnitude < 0.001f)
 		{
-			m_CurrentUp = rotation * Vector3.up;
-			m_PlanarForward = rotation * Vector3.forward;
+			m_CurrentUp = (rotation * Vector3.up).normalized;
+			Vector3 forward = (rotation * Vector3.forward).normalized;
+			m_CameraRotation = (Quaternion.LookRotation(forward, m_CurrentUp) * Quaternion.Euler(12.0f, 0.0f, 0.0f)).normalized;
 			m_LandedSurfaceNormal = m_CurrentUp;
-			m_Pitch = ClampPitchWithOffset(12.0f);
 		}
 
+		SyncMoveBasisToCamera();
 		ApplyCameraPoseImmediate(position, false);
 		UpdateCameraCollision();
 	}
@@ -893,8 +1224,7 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 	{
 		if (m_CameraPivot != null)
 		{
-			Quaternion baseRotation = Quaternion.LookRotation(m_PlanarForward, m_CurrentUp);
-			m_CameraPivot.SetPositionAndRotation(position, baseRotation * Quaternion.Euler(m_Pitch, 0.0f, 0.0f));
+			m_CameraPivot.SetPositionAndRotation(position, m_CameraRotation);
 		}
 
 		if (m_CinemachineCamera != null)
@@ -1004,7 +1334,7 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		{
 			forwardDirection =
 				Vector3.ProjectOnPlane(
-					m_PlanarForward,
+					GetEffectiveCameraRotation() * Vector3.forward,
 					upDirection);
 		}
 
@@ -1022,15 +1352,17 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 			m_ViewResetTween.Kill();
 		}
 
-		// 視点リセット実行時は着地補正待機状態を解除
+		// 視点リセット実行時は着地補正待機状態および移動基底分離を解除
 		m_IsLandingAlignPending = false;
 		m_IsLandingAlignStarted = false;
+		m_IsMoveBasisDecoupled = false;
 
 		// リセット中は通常のカメラ制御を停止
 		m_IsResettingView = true;
 
 		float resetDuration = m_ViewResetDuration > 0f ? m_ViewResetDuration : 0.4f;
-		float targetResetPitch = ClampPitchWithOffset(12.0f);
+		Quaternion startRotation = m_CameraRotation;
+		Quaternion targetRotation = (Quaternion.LookRotation(forwardDirection, upDirection) * Quaternion.Euler(12.0f, 0.0f, 0.0f)).normalized;
 
 		// 現在の値から目標値まで滑らかに補間する
 		m_ViewResetTween = DOTween.Sequence();
@@ -1044,16 +1376,9 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 
 		m_ViewResetTween.Join(
 			DOTween.To(
-				() => m_PlanarForward,
-				value => m_PlanarForward = value,
-				forwardDirection,
-				resetDuration));
-
-		m_ViewResetTween.Join(
-			DOTween.To(
-				() => m_Pitch,
-				value => m_Pitch = value,
-				targetResetPitch,
+				() => 0.0f,
+				t => m_CameraRotation = Quaternion.Slerp(startRotation, targetRotation, t),
+				1.0f,
 				resetDuration));
 
 		// 終わりに向けてゆっくり減速する
@@ -1063,8 +1388,8 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		{
 			// 最終的な値を正確に設定
 			m_CurrentUp = upDirection;
-			m_PlanarForward = forwardDirection;
-			m_Pitch = targetResetPitch;
+			m_CameraRotation = targetRotation;
+			SyncMoveBasisToCamera();
 
 			// 通常のカメラ制御を再開
 			m_IsResettingView = false;

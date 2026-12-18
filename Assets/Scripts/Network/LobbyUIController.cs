@@ -15,6 +15,7 @@ public class LobbyUIController : MonoBehaviour
 	[SerializeField] private LobbyManager m_LobbyManager;
 	[SerializeField] private TitleOverlayController m_TitleOverlay;
 	[SerializeField] private LobbyAppearancePickerUI m_AppearancePickerUI;
+	[SerializeField] private LobbyPlayerNameOverlayUI m_PlayerNameOverlayUI;
 
 	[Header("タイトルボタン参照")]
 	[SerializeField] private Button m_TitleStartButton;
@@ -25,7 +26,7 @@ public class LobbyUIController : MonoBehaviour
 	[SerializeField] private GameObject m_HostControlPanel;
 	[SerializeField] private GameObject m_PlayerControlPanel;
 	[SerializeField] private GameObject m_DebugPanel;
-	[SerializeField] private GameObject m_LoadingPanel;
+	[SerializeField] private MatchLoadingOverlayController m_LoadingOverlay;
 	[SerializeField] private GameObject m_DisconnectNoticePanel;
 
 	[Header("キャラクリ用3D表示・台座オブジェクト参照")]
@@ -34,8 +35,6 @@ public class LobbyUIController : MonoBehaviour
 
 	[Header("プレイヤー操作UI参照")]
 	[SerializeField] private TMP_InputField m_PlayerNameInput;
-	[SerializeField] private Button m_ReadyButton;
-	[SerializeField] private TextMeshProUGUI m_ReadyButtonText;
 	[SerializeField] private TextMeshProUGUI m_TeamBadgeText;
 	[SerializeField] private Button m_BackToTitleButton;
 
@@ -56,6 +55,8 @@ public class LobbyUIController : MonoBehaviour
 	[SerializeField] private LobbyTeamSelectPanelController m_TeamSelectPanel;
 	[SerializeField] private Button m_ChangeTeamButton;
 
+	private bool m_ShouldShowPlayerNameInput;
+
 	private void Awake()
 	{
 		if (m_LobbyManager == null)
@@ -73,10 +74,24 @@ public class LobbyUIController : MonoBehaviour
 			m_AppearancePickerUI = GetComponentInChildren<LobbyAppearancePickerUI>(true);
 		}
 
+		if (m_PlayerNameOverlayUI == null)
+		{
+			m_PlayerNameOverlayUI = FindFirstObjectByType<LobbyPlayerNameOverlayUI>(FindObjectsInactive.Include);
+		}
+
 		if (m_TeamSelectPanel == null)
 		{
 			m_TeamSelectPanel = FindFirstObjectByType<LobbyTeamSelectPanelController>();
 		}
+
+		if (m_LoadingOverlay == null)
+		{
+			m_LoadingOverlay = MatchLoadingOverlayController.Instance != null
+				? MatchLoadingOverlayController.Instance
+				: FindFirstObjectByType<MatchLoadingOverlayController>(FindObjectsInactive.Include);
+		}
+
+		m_ShouldShowPlayerNameInput = m_PlayerNameInput != null && m_PlayerNameInput.gameObject.activeSelf;
 
 		if (m_AppearancePickerUI != null)
 		{
@@ -93,7 +108,8 @@ public class LobbyUIController : MonoBehaviour
 		if (m_LobbyManager != null)
 		{
 			m_LobbyManager.OnLobbyDataChanged += RefreshAllUI;
-			m_LobbyManager.OnGameSceneLoadStarted += ShowLoadingPanel;
+			m_LobbyManager.OnGameSceneLoadStarted += ShowLoadingOverlay;
+			m_LobbyManager.OnGameSceneLoadCancelled += RestoreLobbyAfterLoadCancelled;
 			m_LobbyManager.OnDisconnectedFromHost += ShowDisconnectNoticePanel;
 		}
 
@@ -106,6 +122,11 @@ public class LobbyUIController : MonoBehaviour
 		if (m_TeamSelectPanel != null)
 		{
 			m_TeamSelectPanel.OnPanelClosed += HandleTeamSelectPanelClosed;
+		}
+
+		if (m_PlayerNameOverlayUI != null)
+		{
+			m_PlayerNameOverlayUI.OnLocalReadyButtonClicked += HandleLocalReadyButtonClicked;
 		}
 
 		RefreshAllUI();
@@ -123,7 +144,8 @@ public class LobbyUIController : MonoBehaviour
 		if (m_LobbyManager != null)
 		{
 			m_LobbyManager.OnLobbyDataChanged -= RefreshAllUI;
-			m_LobbyManager.OnGameSceneLoadStarted -= ShowLoadingPanel;
+			m_LobbyManager.OnGameSceneLoadStarted -= ShowLoadingOverlay;
+			m_LobbyManager.OnGameSceneLoadCancelled -= RestoreLobbyAfterLoadCancelled;
 			m_LobbyManager.OnDisconnectedFromHost -= ShowDisconnectNoticePanel;
 		}
 
@@ -136,6 +158,11 @@ public class LobbyUIController : MonoBehaviour
 		if (m_TeamSelectPanel != null)
 		{
 			m_TeamSelectPanel.OnPanelClosed -= HandleTeamSelectPanelClosed;
+		}
+
+		if (m_PlayerNameOverlayUI != null)
+		{
+			m_PlayerNameOverlayUI.OnLocalReadyButtonClicked -= HandleLocalReadyButtonClicked;
 		}
 	}
 
@@ -154,8 +181,11 @@ public class LobbyUIController : MonoBehaviour
 			isServer && !isTitleActive,
 			m_StartGameButton);
 
-		// 2. ロード中パネル・切断通知パネル: 初期状態では非表示
-		SetPanelActive(m_LoadingPanel, false);
+		// 2. ロードオーバーレイ・切断通知パネル: 初期状態では非表示
+		if (m_LoadingOverlay != null && (m_LobbyManager == null || !m_LobbyManager.IsGameStarting))
+		{
+			m_LoadingOverlay.HideImmediate();
+		}
 		SetPanelActive(m_DisconnectNoticePanel, false);
 
 		// 3. プレイヤー操作・キャラクリ3D・デバッグの表示制御
@@ -166,11 +196,6 @@ public class LobbyUIController : MonoBehaviour
 			SetPanelActive(m_PlayerControlPanel, false);
 			SetDebugControlsActive(false);
 
-			if (m_AppearancePickerUI != null)
-			{
-				m_AppearancePickerUI.ClosePicker();
-			}
-
 			if (m_CharacterDisplayRoot != null)
 			{
 				m_CharacterDisplayRoot.SetActive(!isTitleActive);
@@ -180,25 +205,22 @@ public class LobbyUIController : MonoBehaviour
 		{
 			// クライアントおよび兼任ホスト: タイトル表示中はキャラクリUI、3D表示、デバッグパネルをすべて非表示
 			bool showControls = !isTitleActive;
+			SetDefaultLobbyButtonsVisible(showControls);
 			SetPanelActive(
 				m_PlayerControlPanel,
-				showControls,
-				m_ReadyButton);
+				showControls);
 
 			if (m_CharacterDisplayRoot != null)
 			{
 				m_CharacterDisplayRoot.SetActive(showControls);
 			}
 
-			if (!showControls && m_AppearancePickerUI != null)
-			{
-				m_AppearancePickerUI.ClosePicker();
-			}
-
 			// デバッグパネルは兼任ホストかつタイトル解除時のみ表示
 			bool showDebugControls = isServer && isPlayerHost && !isTitleActive;
 			SetDebugControlsActive(showDebugControls);
 		}
+
+		UpdateNameOverlayState(!isTitleActive);
 	}
 
 	private bool IsLocalPlayerSpectator()
@@ -218,6 +240,10 @@ public class LobbyUIController : MonoBehaviour
 
 	private void HandleTitleDismissed()
 	{
+		if (m_LobbyManager != null && m_LobbyManager.IsGameStarting)
+		{
+			return;
+		}
 		bool isServer = NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
 		bool isPlayerHost = NetworkConnectManager.IsPlayerHost;
 		bool isSpectator = IsLocalPlayerSpectator();
@@ -239,11 +265,12 @@ public class LobbyUIController : MonoBehaviour
 
 		if ((!isServer || isPlayerHost) && !isSpectator)
 		{
+			SetDefaultLobbyButtonsVisible(true);
+
 			// クライアントまたは兼任ホスト(非観戦者)ならキャラクリUIを表示
 			SetPanelActive(
 				m_PlayerControlPanel,
-				true,
-				m_ReadyButton);
+				true);
 
 			// 兼任ホストの場合はデバッグパネルも合わせて表示
 			if (isServer && isPlayerHost)
@@ -255,12 +282,9 @@ public class LobbyUIController : MonoBehaviour
 		{
 			SetPanelActive(m_PlayerControlPanel, false);
 			SetDebugControlsActive(false);
-			if (m_AppearancePickerUI != null)
-			{
-				m_AppearancePickerUI.ClosePicker();
-			}
 		}
 
+		UpdateNameOverlayState(true);
 		RefreshAllUI();
 
 		// ロビー画面の初期選択ボタンを設定
@@ -278,10 +302,7 @@ public class LobbyUIController : MonoBehaviour
 		bool isServer = NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
 		bool isPlayerHost = NetworkConnectManager.IsPlayerHost;
 
-		if (m_AppearancePickerUI != null)
-		{
-			m_AppearancePickerUI.ClosePicker();
-		}
+		UpdateNameOverlayState(false);
 
 		// タイトルが表示されている間はホスト用パネルを非表示
 		SetPanelActive(m_HostControlPanel, false);
@@ -319,12 +340,6 @@ public class LobbyUIController : MonoBehaviour
 		{
 			m_DebugModeToggle.gameObject.SetActive(active);
 		}
-
-		// デバッグパネル表示時も、兼任ホストの初期選択はREADYボタンにする
-		if (active)
-		{
-			SetInitialSelectedButton(m_ReadyButton);
-		}
 	}
 
 	/// <summary>
@@ -332,10 +347,7 @@ public class LobbyUIController : MonoBehaviour
 	/// </summary>
 	public void ReturnToTitleOverlay()
 	{
-		if (m_AppearancePickerUI != null)
-		{
-			m_AppearancePickerUI.ClosePicker();
-		}
+		UpdateNameOverlayState(false);
 
 		SetPanelActive(m_HostControlPanel, false);
 
@@ -355,14 +367,11 @@ public class LobbyUIController : MonoBehaviour
 		}
 	}
 
-	private void ShowLoadingPanel()
+	private void ShowLoadingOverlay()
 	{
 		m_TeamSelectPanel?.ClosePanel();
 
-		if (m_AppearancePickerUI != null)
-		{
-			m_AppearancePickerUI.ClosePicker();
-		}
+		UpdateNameOverlayState(false);
 
 		SetPanelActive(m_HostControlPanel, false);
 
@@ -375,17 +384,66 @@ public class LobbyUIController : MonoBehaviour
 			m_CharacterDisplayRoot.SetActive(false);
 		}
 
-		SetPanelActive(m_LoadingPanel, true);
+		MatchLoadingOverlayController overlay = ResolveLoadingOverlay();
+		bool wasLoading = overlay != null && overlay.IsBlockingOverlayActive;
+		if (overlay != null)
+		{
+			overlay.BeginSceneTransitionLoading();
+		}
+
+		if (!wasLoading)
+		{
+			StartCoroutine(PrepareLoadingAudio());
+		}
+	}
+
+	private System.Collections.IEnumerator PrepareLoadingAudio()
+	{
+		// 白いロード画面を表示してから未準備の音声を再確認します。
+		yield return null;
+		if (m_LobbyManager != null && m_LobbyManager.IsGameStarting)
+		{
+			AudioPreloader.PrepareAll();
+		}
+	}
+
+	private void RestoreLobbyAfterLoadCancelled()
+	{
+		if (m_DisconnectNoticePanel != null && m_DisconnectNoticePanel.activeSelf)
+		{
+			return;
+		}
+
+		ResolveLoadingOverlay()?.HideImmediate();
+		SetupPanelVisibility();
+		RefreshAllUI();
+		if (m_TitleOverlay != null && m_TitleOverlay.IsTitleActive)
+		{
+			SetInitialSelectedButton(m_TitleStartButton);
+		}
+		else
+		{
+			SetLobbyInitialSelectedButton();
+		}
+	}
+
+	private MatchLoadingOverlayController ResolveLoadingOverlay()
+	{
+		if (m_LoadingOverlay == null)
+		{
+			m_LoadingOverlay = MatchLoadingOverlayController.Instance != null
+				? MatchLoadingOverlayController.Instance
+				: FindFirstObjectByType<MatchLoadingOverlayController>(FindObjectsInactive.Include);
+		}
+
+		return m_LoadingOverlay;
 	}
 
 	private void ShowDisconnectNoticePanel()
 	{
 		m_TeamSelectPanel?.ClosePanel();
 
-		if (m_AppearancePickerUI != null)
-		{
-			m_AppearancePickerUI.ClosePicker();
-		}
+		UpdateNameOverlayState(false);
 
 		SetPanelActive(m_HostControlPanel, false);
 
@@ -393,7 +451,7 @@ public class LobbyUIController : MonoBehaviour
 
 		SetDebugControlsActive(false);
 
-		SetPanelActive(m_LoadingPanel, false);
+		MatchLoadingOverlayController.Instance?.HideImmediate();
 
 		if (m_CharacterDisplayRoot != null)
 		{
@@ -401,6 +459,34 @@ public class LobbyUIController : MonoBehaviour
 		}
 
 		SetPanelActive(m_DisconnectNoticePanel, true);
+	}
+
+	private void SetDefaultLobbyButtonsVisible(bool visible)
+	{
+		if (m_BackToTitleButton != null)
+		{
+			m_BackToTitleButton.gameObject.SetActive(visible);
+		}
+
+		if (m_ChangeTeamButton != null)
+		{
+			m_ChangeTeamButton.gameObject.SetActive(visible);
+		}
+
+		if (m_PlayerNameInput != null && m_ShouldShowPlayerNameInput)
+		{
+			m_PlayerNameInput.gameObject.SetActive(visible);
+		}
+	}
+
+	private void UpdateNameOverlayState(bool visible)
+	{
+		if (m_PlayerNameOverlayUI == null)
+		{
+			return;
+		}
+
+		m_PlayerNameOverlayUI.SetOverlayVisible(visible);
 	}
 
 	/// <summary>
@@ -419,8 +505,20 @@ public class LobbyUIController : MonoBehaviour
 		// クライアントおよびデバッグ兼任ホストの場合
 		else
 		{
-			SetInitialSelectedButton(m_ReadyButton);
+			SetInitialSelectedButton(ResolveLocalReadyButton());
 		}
+	}
+
+	private Button ResolveLocalReadyButton()
+	{
+		return m_PlayerNameOverlayUI != null
+			? m_PlayerNameOverlayUI.GetLocalReadyButton()
+			: null;
+	}
+
+	private void HandleLocalReadyButtonClicked()
+	{
+		m_LobbyManager?.ToggleReady();
 	}
 
 	/// <summary>
@@ -487,12 +585,12 @@ public class LobbyUIController : MonoBehaviour
 		// ホスト操作
 		if (m_StartGameButton != null)
 		{
-			m_StartGameButton.onClick.AddListener(() => m_LobbyManager?.StartGame());
+			m_StartGameButton.onClick.AddListener(() => m_LobbyManager?.StartGameFromButton(m_StartGameButton.transform, false));
 		}
 
 		if (m_LeaveLobbyButton != null)
 		{
-			m_LeaveLobbyButton.onClick.AddListener(() => m_LobbyManager?.LeaveLobby());
+			m_LeaveLobbyButton.onClick.AddListener(() => MenuButtonSound.RunAfterClick(this, m_LeaveLobbyButton, () => m_LobbyManager?.LeaveLobby()));
 		}
 
 		if (m_SkipTutorialToggle != null)
@@ -511,11 +609,6 @@ public class LobbyUIController : MonoBehaviour
 		{
 			m_PlayerNameInput.characterLimit = LobbyManager.MaxPlayerNameLength;
 			m_PlayerNameInput.onEndEdit.AddListener(playerName => m_LobbyManager?.SetPlayerName(playerName));
-		}
-
-		if (m_ReadyButton != null)
-		{
-			m_ReadyButton.onClick.AddListener(() => m_LobbyManager?.ToggleReady());
 		}
 
 		if (m_BackToTitleButton != null)
@@ -541,7 +634,7 @@ public class LobbyUIController : MonoBehaviour
 
 		if (m_DebugForceStartButton != null)
 		{
-			m_DebugForceStartButton.onClick.AddListener(() => m_LobbyManager?.ForceStartGameDebug());
+			m_DebugForceStartButton.onClick.AddListener(() => m_LobbyManager?.StartGameFromButton(m_DebugForceStartButton.transform, true));
 		}
 
 		if (m_DebugModeToggle != null)
@@ -557,7 +650,7 @@ public class LobbyUIController : MonoBehaviour
 
 	private void RefreshAllUI()
 	{
-		if (m_LobbyManager == null || NetworkManager.Singleton == null)
+		if (m_LobbyManager == null || NetworkManager.Singleton == null || m_LobbyManager.IsGameStarting)
 		{
 			return;
 		}
@@ -593,10 +686,6 @@ public class LobbyUIController : MonoBehaviour
 		// 観戦者へ切り替わった場合はプレイヤー操作パネルを非表示にする
 		if ((isServer && !isPlayerHost) || localPlayer.Team == ETeamType.Spectator || SpectatorDisplayManager.IsLocalSpectator)
 		{
-			if (m_AppearancePickerUI != null)
-			{
-				m_AppearancePickerUI.ClosePicker();
-			}
 			SetPanelActive(m_PlayerControlPanel, false);
 			SetDebugControlsActive(false);
 			return;
@@ -606,10 +695,16 @@ public class LobbyUIController : MonoBehaviour
 		if (!isTitleActive && m_PlayerControlPanel != null && !m_PlayerControlPanel.activeSelf)
 		{
 			bool shouldSelectDefault = m_TeamSelectPanel == null || !m_TeamSelectPanel.IsPanelOpen;
-			SetPanelActive(m_PlayerControlPanel, true, shouldSelectDefault ? m_ReadyButton : null);
+			SetDefaultLobbyButtonsVisible(true);
+			SetPanelActive(m_PlayerControlPanel, true);
 			if (isServer && isPlayerHost)
 			{
 				SetDebugControlsActive(true);
+			}
+			UpdateNameOverlayState(true);
+			if (shouldSelectDefault)
+			{
+				SetInitialSelectedButton(ResolveLocalReadyButton());
 			}
 		}
 
@@ -629,16 +724,6 @@ public class LobbyUIController : MonoBehaviour
 		if (m_AppearancePickerUI != null)
 		{
 			m_AppearancePickerUI.RefreshState(localPlayer, canCustomize);
-		}
-
-		if (m_ReadyButton != null)
-		{
-			m_ReadyButton.interactable = isSeated;
-		}
-
-		if (m_ReadyButtonText != null)
-		{
-			m_ReadyButtonText.text = isReady ? "準備完了解除" : "準備完了!";
 		}
 
 		if (m_TeamBadgeText != null)

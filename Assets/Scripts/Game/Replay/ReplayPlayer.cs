@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -23,26 +23,41 @@ public sealed class ReplayPlayer : MonoBehaviour
 	[Header("カメラ設定")]
 	[Tooltip("プレイヤー端末(Display 1)でリプレイ再生に使用するカメラです(任意: 未設定時は自動生成)。")]
 	[SerializeField] private Camera m_ReplayCamera;
-	[Tooltip("Redチーム得点時に使用するゴールカメラアンカー上書き(任意: 未設定時はSpectatorCameraDirectorを使用)。")]
-	[SerializeField] private Transform m_RedGoalAnchorOverride;
-	[Tooltip("Blueチーム得点時に使用するゴールカメラアンカー上書き(任意: 未設定時はSpectatorCameraDirectorを使用)。")]
-	[SerializeField] private Transform m_BlueGoalAnchorOverride;
 	[SerializeField] private float m_GoalCameraFov;
 	[SerializeField] private float m_CameraPositionSmoothTime;
 	[SerializeField] private float m_CameraLookAtSmoothTime;
+	[Tooltip("ゴール到達(GoalTime)からカメラの向きを固定するまでの猶予秒数(0以下でゴール瞬間に固定)。")]
+	[SerializeField] private float m_PostGoalLookLockDelay;
+	[Tooltip("最適アングル自動選定時に視線遮蔽として判定する障害物レイヤーです(0のときは標準レイヤーを使用)。")]
+	[SerializeField] private LayerMask m_CameraVisibilityObstacleMask;
 
 	[Header("再生設定")]
 	[Tooltip("リプレイの再生倍率です(0以下で等倍1.0)。")]
 	[SerializeField] private float m_PlaybackSpeed;
+
+	[Header("終了時ワイプ設定")]
+	[Tooltip("ONにするとリプレイ終了時の短いワイプ遷移を省略して即時復帰します。")]
+	[SerializeField] private bool m_SkipEndWipe;
+	[Tooltip("リプレイ終了時の短いワイプ片道時間(秒、0以下でMatchLoadingOverlayControllerの設定値を使用)。")]
+	[SerializeField] private float m_EndWipeDuration;
+
+	[Header("UI非表示設定")]
+	[Tooltip("リプレイ再生中に追加で非表示にするCanvas(任意: プレイヤーUIはGameSceneUIManager側で自動連動)。")]
+	[SerializeField] private Canvas[] m_AdditionalHiddenCanvases;
 
 	/// <summary>
 	/// シーン内でリプレイ再生中かどうかを取得します。
 	/// </summary>
 	public static bool IsReplayActive { get; private set; }
 
-	/// <summary>
-	/// このコンポーネントが現在再生中かどうかを取得します。
-	/// </summary>
+	private int m_SoundCursor;
+	private SoundSystem.SoundHandle m_ReplayLoop;
+	private readonly List<(SoundSystem.SoundHandle handle, float end)> m_TimedLoops = new List<(SoundSystem.SoundHandle, float)>();
+	private readonly List<SoundSystem.SoundHandle> m_ReplayShots = new List<SoundSystem.SoundHandle>();
+	private readonly List<AudioListener> m_PreviousEars = new List<AudioListener>();
+	private MatchSoundController m_MatchAudio;
+	private AudioListener m_ReplayEar;
+
 	public bool IsPlaying => m_IsPlaying;
 
 	private readonly LobbyPlayerDisplay[] m_PlayerActors = new LobbyPlayerDisplay[ReplayFrameSlot.m_MaxPlayers];
@@ -50,6 +65,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 	private readonly List<Renderer> m_HiddenRenderers = new List<Renderer>(64);
 	private readonly List<Canvas> m_HiddenCanvases = new List<Canvas>(16);
 	private readonly List<Behaviour> m_HiddenVisualBehaviours = new List<Behaviour>(16);
+	private readonly List<Transform> m_AnchorCandidateBuffer = new List<Transform>(8);
 
 	private GameObject m_ActorRoot;
 	private GameObject m_BallActorInstance;
@@ -67,7 +83,10 @@ public sealed class ReplayPlayer : MonoBehaviour
 	private Action m_OnCompletedCallback;
 	private Transform m_ActiveGoalAnchor;
 	private bool m_IsPlaying;
+	private bool m_IsFinishingWipe;
+	private bool m_IsPostMatchReplay;
 	private bool m_HasTriggeredGoalEffect;
+	private bool m_IsLookRotationLocked;
 	private float m_PlaybackTime;
 	private int m_FrameCursor;
 	private Vector3 m_CameraVelocity;
@@ -94,6 +113,8 @@ public sealed class ReplayPlayer : MonoBehaviour
 			Stop();
 		}
 
+		if (m_ReplayEar != null) Destroy(m_ReplayEar.gameObject);
+
 		if (m_TempGoalAnchorObject != null)
 		{
 			Destroy(m_TempGoalAnchorObject);
@@ -104,7 +125,10 @@ public sealed class ReplayPlayer : MonoBehaviour
 	/// <summary>
 	/// 指定されたクリップの再生を開始します。
 	/// </summary>
-	public bool Play(ReplayClipData clip, Action onCompleted = null)
+	public bool Play(ReplayClipData clip, Action onCompleted = null, bool isPostMatchReplay = false) =>
+		Play(clip, onCompleted, isPostMatchReplay, GetComponent<MatchSoundController>());
+
+	internal bool Play(ReplayClipData clip, Action onCompleted, bool isPostMatchReplay, MatchSoundController matchAudio)
 	{
 		if (clip == null || !clip.IsValid)
 		{
@@ -122,26 +146,56 @@ public sealed class ReplayPlayer : MonoBehaviour
 			return false;
 		}
 
+		m_MatchAudio = matchAudio;
 		m_CurrentClip = clip;
 		m_OnCompletedCallback = onCompleted;
 		m_PlaybackTime = 0f;
 		m_FrameCursor = 0;
 		m_IsPlaying = true;
+		m_IsFinishingWipe = false;
+		m_IsPostMatchReplay = isPostMatchReplay;
 		m_HasTriggeredGoalEffect = false;
+		m_IsLookRotationLocked = false;
 		IsReplayActive = true;
+		GameSceneUIManager.SetHudHidden(GameSceneUIManager.EPlayerHudHideReason.Replay, true);
 
 		HideRealWorldVisuals();
 		SetupActorsForClip(clip);
 		ApplyFrameAtIndex(0);
 		ActivateReplayCameras(clip.ScoringTeam);
+		m_SoundCursor = 0;
+		// 聞く位置をリプレイのボールに合わせ、遠景カメラでもプレー付近の音を拾います。
+		if (m_ReplayEar == null)
+		{
+			var ear = new GameObject("ReplayListener");
+			ear.SetActive(false);
+			ear.transform.SetParent(transform, false);
+			m_ReplayEar = ear.AddComponent<AudioListener>();
+		}
+		UpdateReplayEar();
+		foreach (var ear in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+		{
+			if (!ear.isActiveAndEnabled) continue;
+			m_PreviousEars.Add(ear);
+			ear.enabled = false;
+		}
+		m_ReplayEar.gameObject.SetActive(true);
+		if (m_MatchAudio != null)
+		{
+			m_ReplayLoop = m_MatchAudio.StartReplayLoop(m_BallActorInstance.transform);
+			m_MatchAudio.StartReplayMusic();
+		}
 
 		return true;
 	}
 
 	/// <summary>
 	/// 再生を即時停止し、元のゲーム画面・カメラ・表示状態へ復帰させます。
+	/// 必要に応じて進行中または待機中のワイプオーバーレイも解除します。
 	/// </summary>
-	public void Stop()
+	public void Stop(bool clearPendingOverlay = false) => StopPlayback(false, clearPendingOverlay);
+
+	private void StopPlayback(bool fadeShots, bool clearPendingOverlay = false)
 	{
 		if (!m_IsPlaying)
 		{
@@ -149,26 +203,59 @@ public sealed class ReplayPlayer : MonoBehaviour
 		}
 
 		m_IsPlaying = false;
+		m_IsFinishingWipe = false;
+		m_IsPostMatchReplay = false;
 		m_HasTriggeredGoalEffect = false;
+		m_IsLookRotationLocked = false;
 		IsReplayActive = false;
 		m_CurrentClip = null;
 		m_OnCompletedCallback = null;
 
+		if (m_ReplayEar != null) m_ReplayEar.gameObject.SetActive(false);
+		foreach (var ear in m_PreviousEars)
+		{
+			if (ear != null) ear.enabled = true;
+		}
+		m_PreviousEars.Clear();
+		m_MatchAudio?.StopReplayMusic();
+		m_MatchAudio?.SetWindTarget(null);
+		m_MatchAudio = null;
+		var manager = SoundSystem.SoundManager.Instance;
+		if (manager != null)
+		{
+			manager.Stop(m_ReplayLoop);
+			foreach (var loop in m_TimedLoops) manager.Stop(loop.handle);
+			foreach (var handle in m_ReplayShots)
+			{
+				// 最後のフレームの音にも短い余韻を残し、中断時はその場で止めます。
+				if (fadeShots) manager.FadeOut(handle, 0.12f);
+				else manager.Stop(handle);
+			}
+		}
+		m_ReplayShots.Clear();
+		m_TimedLoops.Clear();
 		StopReplayGoalEffects();
 		RestoreCameras();
 		DeactivateActors();
 		RestoreRealWorldVisuals();
+		GameSceneUIManager.SetHudHidden(GameSceneUIManager.EPlayerHudHideReason.Replay, false);
+
+		if (clearPendingOverlay)
+		{
+			MatchLoadingOverlayController.Instance?.HideImmediate();
+		}
 	}
 
 	private void Update()
 	{
-		if (!m_IsPlaying || m_CurrentClip == null)
+		if (!m_IsPlaying || m_CurrentClip == null || m_IsFinishingWipe)
 		{
 			return;
 		}
 
 		float speed = m_PlaybackSpeed > 0.01f ? m_PlaybackSpeed : m_DefaultPlaybackSpeed;
 		m_PlaybackTime += Time.deltaTime * speed;
+		UpdateReplayAudio(speed);
 
 		if (m_PlaybackTime >= m_CurrentClip.Duration)
 		{
@@ -189,6 +276,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 		ApplyInterpolatedFrame(frameA, frameB, t);
 		UpdateReplayCamera();
+		UpdateReplayEar();
 
 		if (!m_HasTriggeredGoalEffect && m_PlaybackTime >= m_CurrentClip.GoalTime)
 		{
@@ -197,11 +285,81 @@ public sealed class ReplayPlayer : MonoBehaviour
 		}
 	}
 
+	/// <summary>
+	/// 映像の再生時刻まで音を進めます。早送りで複数の合図をまたいでも順番に処理します。
+	/// </summary>
+	/// <remarks>リプレイ曲の音量を更新し、終了時刻に達したループを返してから、記録済みのSEと得点音を再生します。</remarks>
+	private void UpdateReplayAudio(float speed)
+	{
+		m_MatchAudio?.UpdateReplayMusic(m_PlaybackTime, m_CurrentClip.Duration, speed * Time.timeScale);
+		var soundManager = SoundSystem.SoundManager.Instance;
+		for (int i = m_TimedLoops.Count - 1; i >= 0; i--)
+		{
+			if (m_PlaybackTime < m_TimedLoops[i].end) continue;
+			soundManager?.Stop(m_TimedLoops[i].handle);
+			m_TimedLoops.RemoveAt(i);
+		}
+		while (m_SoundCursor < m_CurrentClip.Sounds.Count && m_CurrentClip.Sounds[m_SoundCursor].m_Time <= m_PlaybackTime)
+		{
+			var sound = m_CurrentClip.Sounds[m_SoundCursor++];
+			if (soundManager == null || !GameSoundBank.AllowsReplay(sound.m_Cue)) continue;
+			if (sound.m_LoopHandle.IsValid && m_PlaybackTime >= sound.m_EndTime) continue;
+			var handle = soundManager.ReplayShot(sound.m_Data, sound.m_Is2D ? (Vector3?)null : sound.m_Position, sound.m_Clip, sound.m_Pitch, sound.m_ClipGain, sound.m_VolumeScale);
+			if (sound.m_LoopHandle.IsValid) m_TimedLoops.Add((handle, sound.m_EndTime));
+			else m_ReplayShots.Add(handle);
+		}
+		if (!m_HasTriggeredGoalEffect && m_PlaybackTime >= m_CurrentClip.GoalTime && m_MatchAudio != null)
+		{
+			m_ReplayShots.Add(m_MatchAudio.PlayReplayGoal());
+		}
+	}
+
+	private void UpdateReplayEar()
+	{
+		Camera camera = m_ActiveDisplay1Camera != null ? m_ActiveDisplay1Camera : SpectatorDisplayManager.ActiveSpectatorCamera;
+		m_ReplayEar.transform.SetPositionAndRotation(m_BallActorInstance.transform.position,
+			camera != null ? camera.transform.rotation : Quaternion.identity);
+	}
+
 	private void CompletePlayback()
 	{
-		Action callback = m_OnCompletedCallback;
-		Stop();
-		callback?.Invoke();
+		bool useWipe = !m_SkipEndWipe && MatchLoadingOverlayController.Instance != null;
+		if (!useWipe)
+		{
+			Action immediateCallback = m_OnCompletedCallback;
+			StopPlayback(true, false);
+			immediateCallback?.Invoke();
+			return;
+		}
+
+		m_IsFinishingWipe = true;
+		float wipeDuration = m_EndWipeDuration > 0.01f ? m_EndWipeDuration : -1f;
+
+		if (m_IsPostMatchReplay)
+		{
+			Action postMatchCallback = m_OnCompletedCallback;
+			MatchLoadingOverlayController.Instance.PlayShortWipeBetweenCuts(
+				wipeDuration,
+				onScreenCovered: () =>
+				{
+					StopPlayback(true, false);
+				},
+				onCompleted: () =>
+				{
+					postMatchCallback?.Invoke();
+				});
+			return;
+		}
+
+		MatchLoadingOverlayController.Instance.PlayShortWipeOut(
+			wipeDuration,
+			onScreenCovered: () =>
+			{
+				Action callback = m_OnCompletedCallback;
+				StopPlayback(true, false);
+				callback?.Invoke();
+			},
+			waitUntilMatchRestart: true);
 	}
 
 	private void EnsureActorsPrepared()
@@ -325,6 +483,23 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 	private static void StripNonVisualComponents(GameObject root)
 	{
+		// ALightningBoltが実行時に生成したコンテナを複製した場合は、孤立残存を防ぐため破棄します。
+		Transform[] childTransforms = root.GetComponentsInChildren<Transform>(true);
+		for (int i = 0; i < childTransforms.Length; i++)
+		{
+			Transform child = childTransforms[i];
+			if (child == null || child == root.transform)
+			{
+				continue;
+			}
+
+			if (child.name == "LightningBolt" || child.name == "LightningPrefabEffect")
+			{
+				child.gameObject.SetActive(false);
+				Destroy(child.gameObject);
+			}
+		}
+
 		MonoBehaviour[] scripts = root.GetComponentsInChildren<MonoBehaviour>(true);
 		for (int i = 0; i < scripts.Length; i++)
 		{
@@ -416,6 +591,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 		if (m_BallActorInstance != null)
 		{
+			SetBallTrailEnabled(false);
 			m_BallActorInstance.SetActive(false);
 		}
 	}
@@ -456,7 +632,12 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 			bool showTrail = t < 0.5f ? frameA.m_Ball.m_IsShotInFlight : frameB.m_Ball.m_IsShotInFlight;
 			SetBallTrailEnabled(showTrail);
+			float interval = frameB.m_Time - frameA.m_Time;
+			Vector3 travel = frameB.m_Ball.m_Position - frameA.m_Ball.m_Position;
+			float speed = frameB.m_Ball.m_IsValid && interval > 0f && travel.sqrMagnitude <= m_TeleportSnapDistanceSqr ? travel.magnitude / interval : 0f;
+			m_MatchAudio?.SetWindTarget(showTrail ? m_BallActorInstance.transform : null, speed);
 		}
+		else m_MatchAudio?.SetWindTarget(null);
 
 		for (int actorIndex = 0; actorIndex < m_PlayerActors.Length; actorIndex++)
 		{
@@ -569,6 +750,33 @@ public sealed class ReplayPlayer : MonoBehaviour
 				HideHierarchyVisuals(visualTransform);
 			}
 		}
+
+		if (m_AdditionalHiddenCanvases != null)
+		{
+			for (int i = 0; i < m_AdditionalHiddenCanvases.Length; i++)
+			{
+				HideCanvasHierarchy(m_AdditionalHiddenCanvases[i]);
+			}
+		}
+	}
+
+	private void HideCanvasHierarchy(Canvas rootCanvas)
+	{
+		if (rootCanvas == null)
+		{
+			return;
+		}
+
+		Canvas[] canvases = rootCanvas.GetComponentsInChildren<Canvas>(true);
+		for (int i = 0; i < canvases.Length; i++)
+		{
+			Canvas canvas = canvases[i];
+			if (canvas != null && canvas.enabled && !m_HiddenCanvases.Contains(canvas))
+			{
+				canvas.enabled = false;
+				m_HiddenCanvases.Add(canvas);
+			}
+		}
 	}
 
 	private void HideHierarchyVisuals(Transform root)
@@ -607,7 +815,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 			}
 
 			if (renderer.GetComponentInParent<PlayerRecoveryEffectController>(true) != null ||
-				renderer.GetComponentInParent<ALightningBolt>(true) != null)
+				IsLightningRuntimeRenderer(renderer))
 			{
 				continue;
 			}
@@ -626,6 +834,27 @@ public sealed class ReplayPlayer : MonoBehaviour
 				m_HiddenCanvases.Add(canvas);
 			}
 		}
+	}
+
+	private static bool IsLightningRuntimeRenderer(Renderer renderer)
+	{
+		if (renderer == null)
+		{
+			return false;
+		}
+
+		Transform current = renderer.transform;
+		while (current != null)
+		{
+			if (current.name == "LightningBolt" || current.name == "LightningPrefabEffect")
+			{
+				return true;
+			}
+
+			current = current.parent;
+		}
+
+		return false;
 	}
 
 	private void TriggerReplayGoalEffect(ETeamType scoringTeam)
@@ -702,21 +931,23 @@ public sealed class ReplayPlayer : MonoBehaviour
 
 	private void ActivateReplayCameras(ETeamType scoringTeam)
 	{
-		m_ActiveGoalAnchor = ResolveGoalAnchor(scoringTeam);
-		m_CameraVelocity = Vector3.zero;
-		m_LookAtVelocity = Vector3.zero;
-
 		if (m_CachedSpectatorDirector == null)
 		{
 			m_CachedSpectatorDirector = FindFirstObjectByType<SpectatorCameraDirector>();
 		}
+
+		m_ActiveGoalAnchor = ResolveGoalAnchor(scoringTeam, m_CurrentClip);
+		m_IsLookRotationLocked = false;
+		m_CameraVelocity = Vector3.zero;
+		m_LookAtVelocity = Vector3.zero;
 
 		if (m_CachedSpectatorDirector != null)
 		{
 			m_CachedSpectatorDirector.SetReplayOverride(
 				true,
 				scoringTeam,
-				m_BallActorInstance != null ? m_BallActorInstance.transform : null);
+				m_BallActorInstance != null ? m_BallActorInstance.transform : null,
+				m_ActiveGoalAnchor);
 		}
 
 		if (SpectatorDisplayManager.IsDisplay1Spectator)
@@ -784,7 +1015,30 @@ public sealed class ReplayPlayer : MonoBehaviour
 				posSmooth);
 		}
 
+		if (!m_IsLookRotationLocked && m_CurrentClip != null)
+		{
+			float lockDelay = m_PostGoalLookLockDelay > 0.0f ? m_PostGoalLookLockDelay : 0.0f;
+			if (m_PlaybackTime >= m_CurrentClip.GoalTime + lockDelay)
+			{
+				LockReplayLookRotation();
+			}
+		}
+
+		if (m_IsLookRotationLocked)
+		{
+			return;
+		}
+
 		Vector3 targetLookAt = m_BallActorInstance != null ? m_BallActorInstance.transform.position : Vector3.zero;
+		Vector3 toTarget = targetLookAt - m_ActiveDisplay1Camera.transform.position;
+		float toTargetDistSqr = toTarget.sqrMagnitude;
+		// ボールがカメラ直近または真上・真下へ進入した場合も即時に向きを固定して酔いを防ぎます。
+		if (toTargetDistSqr < 12.25f || Mathf.Abs(toTarget.normalized.y) > 0.92f)
+		{
+			LockReplayLookRotation();
+			return;
+		}
+
 		float lookSmooth = m_CameraLookAtSmoothTime > 0.001f
 			? m_CameraLookAtSmoothTime
 			: m_DefaultCameraLookAtSmoothTime;
@@ -796,6 +1050,17 @@ public sealed class ReplayPlayer : MonoBehaviour
 			lookSmooth);
 
 		ApplyLookAtRotation(m_ActiveDisplay1Camera, m_SmoothedLookAtPoint);
+	}
+
+	private void LockReplayLookRotation()
+	{
+		if (m_IsLookRotationLocked)
+		{
+			return;
+		}
+
+		m_IsLookRotationLocked = true;
+		m_CachedSpectatorDirector?.SetReplayGoalLookLocked(true);
 	}
 
 	private void RestoreCameras()
@@ -846,30 +1111,37 @@ public sealed class ReplayPlayer : MonoBehaviour
 		return m_AutoCreatedReplayCamera;
 	}
 
-	private Transform ResolveGoalAnchor(ETeamType scoringTeam)
+	private Transform ResolveGoalAnchor(ETeamType scoringTeam, ReplayClipData clip)
 	{
-		if (scoringTeam == ETeamType.Red && m_RedGoalAnchorOverride != null)
+		m_AnchorCandidateBuffer.Clear();
+		CollectReplayAnchorCandidates(scoringTeam, m_AnchorCandidateBuffer);
+
+		if (m_AnchorCandidateBuffer.Count == 1)
 		{
-			return m_RedGoalAnchorOverride;
+			return m_AnchorCandidateBuffer[0];
 		}
 
-		if (scoringTeam == ETeamType.Blue && m_BlueGoalAnchorOverride != null)
+		if (m_AnchorCandidateBuffer.Count > 1)
 		{
-			return m_BlueGoalAnchorOverride;
-		}
-
-		if (m_CachedSpectatorDirector == null)
-		{
-			m_CachedSpectatorDirector = FindFirstObjectByType<SpectatorCameraDirector>();
-		}
-
-		if (m_CachedSpectatorDirector != null)
-		{
-			Transform directorAnchor = m_CachedSpectatorDirector.GetGoalAnchor(scoringTeam);
-			if (directorAnchor != null)
+			if (clip == null || !clip.IsValid)
 			{
-				return directorAnchor;
+				return m_AnchorCandidateBuffer[0];
 			}
+
+			Transform bestAnchor = m_AnchorCandidateBuffer[0];
+			float bestScore = float.MinValue;
+			for (int i = 0; i < m_AnchorCandidateBuffer.Count; i++)
+			{
+				Transform candidate = m_AnchorCandidateBuffer[i];
+				float score = EvaluateGoalAnchorVisibilityScore(candidate, clip);
+				if (score > bestScore)
+				{
+					bestScore = score;
+					bestAnchor = candidate;
+				}
+			}
+
+			return bestAnchor;
 		}
 
 		EnsureGoalControllersCached();
@@ -892,6 +1164,91 @@ public sealed class ReplayPlayer : MonoBehaviour
 		}
 
 		return null;
+	}
+
+	private void CollectReplayAnchorCandidates(ETeamType scoringTeam, List<Transform> results)
+	{
+		// ゴールカメラ候補アンカーはSpectatorCameraDirector側の配列を正本として共通参照します。
+		if (m_CachedSpectatorDirector != null)
+		{
+			m_CachedSpectatorDirector.CollectGoalAnchorCandidates(scoringTeam, results);
+		}
+	}
+
+	private float EvaluateGoalAnchorVisibilityScore(Transform anchor, ReplayClipData clip)
+	{
+		if (anchor == null || clip == null || clip.FrameCount <= 0)
+		{
+			return float.MinValue;
+		}
+
+		const int sampleCount = 12;
+		float windowEnd = Mathf.Min(clip.Duration, clip.GoalTime + 0.1f);
+		float windowStart = Mathf.Max(0.0f, windowEnd - 2.0f);
+		int obstacleMask = m_CameraVisibilityObstacleMask != 0
+			? m_CameraVisibilityObstacleMask.value
+			: Physics.DefaultRaycastLayers;
+
+		float totalScore = 0.0f;
+		int validSamples = 0;
+		int frameCursor = 0;
+
+		for (int s = 0; s < sampleCount; s++)
+		{
+			float ratio = sampleCount > 1 ? (float)s / (sampleCount - 1) : 1.0f;
+			float sampleTime = Mathf.Lerp(windowStart, windowEnd, ratio);
+
+			while (frameCursor + 1 < clip.FrameCount && clip.GetFrame(frameCursor + 1).m_Time <= sampleTime)
+			{
+				frameCursor++;
+			}
+
+			ReplayBallPose ballPose = clip.GetFrame(frameCursor).m_Ball;
+			if (!ballPose.m_IsValid)
+			{
+				continue;
+			}
+
+			validSamples++;
+			// ゴール直前〜ゴール瞬間の視認性を重視して重み付けします。
+			float weight = Mathf.Lerp(0.5f, 1.5f, ratio);
+			Vector3 toBall = ballPose.m_Position - anchor.position;
+			float dist = toBall.magnitude;
+
+			if (dist < 3.5f)
+			{
+				totalScore -= 8.0f * weight;
+			}
+			else if (dist < 6.0f)
+			{
+				totalScore -= 2.0f * weight;
+			}
+			else if (dist <= 35.0f)
+			{
+				totalScore += 1.0f * weight;
+			}
+
+			if (dist > 0.01f)
+			{
+				Vector3 dir = toBall / dist;
+				if (Mathf.Abs(dir.y) > 0.90f)
+				{
+					totalScore -= 6.0f * weight;
+				}
+			}
+
+			if (Physics.Linecast(anchor.position, ballPose.m_Position, out RaycastHit hit, obstacleMask, QueryTriggerInteraction.Ignore))
+			{
+				if (hit.collider != null &&
+					hit.collider.GetComponentInParent<BallController>() == null &&
+					hit.collider.GetComponentInParent<PlayerController>() == null)
+				{
+					totalScore -= 10.0f * weight;
+				}
+			}
+		}
+
+		return validSamples > 0 ? totalScore : 0.0f;
 	}
 
 	private void SetActorsBillboardCamera(Camera cam)

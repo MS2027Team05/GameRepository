@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Text;
 using TMPro;
 using Unity.Netcode;
@@ -43,6 +43,7 @@ public class StaffInspectionMenuController : MonoBehaviour
 	[SerializeField] private Toggle m_InfiniteEnergyToggle;
 	[SerializeField] private Toggle m_InfiniteTimeToggle;
 	[SerializeField] private Button m_RespawnPlayerButton;
+	[SerializeField] private Button m_SkipOpeningCutsceneButton;
 	[SerializeField] private TMP_Dropdown m_SceneTransitionDropdown;
 	[SerializeField] private Button m_LoadSelectedSceneButton;
 
@@ -65,6 +66,11 @@ public class StaffInspectionMenuController : MonoBehaviour
 	private readonly StringBuilder m_InfoBuilder = new StringBuilder();
 	private LobbyManager m_CachedLobbyManager;
 	private bool m_IsStatsPageActive;
+
+	/// <summary>
+	/// スタッフメニューが現在開いているかどうかを取得します。
+	/// </summary>
+	public bool IsMenuOpen => m_MenuRoot != null && m_MenuRoot.activeSelf;
 
 	private void Awake()
 	{
@@ -186,6 +192,16 @@ public class StaffInspectionMenuController : MonoBehaviour
 				: MatchManager.IsInfiniteTimeDebugEnabled;
 			m_InfiniteTimeToggle.SetIsOnWithoutNotify(isInfiniteTime);
 		}
+
+		if (m_SkipOpeningCutsceneButton != null)
+		{
+			bool isServer = NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
+			bool canSkip = !isLobby &&
+				isServer &&
+				MatchManager.Instance != null &&
+				MatchManager.Instance.MatchState == MatchManager.EMatchState.OpeningCutscene;
+			m_SkipOpeningCutsceneButton.interactable = canSkip;
+		}
 	}
 
 	private void SetupButtonListeners()
@@ -244,9 +260,7 @@ public class StaffInspectionMenuController : MonoBehaviour
 		if (m_ForceStartButton != null)
 		{
 			m_ForceStartButton.onClick.AddListener(() =>
-			{
-				FindLobbyManager()?.ForceStartGameDebug();
-			});
+				FindLobbyManager()?.StartGameFromButton(m_ForceStartButton.transform, true));
 		}
 
 		if (m_SkipTutorialToggle != null)
@@ -295,9 +309,34 @@ public class StaffInspectionMenuController : MonoBehaviour
 			m_RespawnPlayerButton.onClick.AddListener(RespawnLocalPlayer);
 		}
 
+		if (m_SkipOpeningCutsceneButton != null)
+		{
+			m_SkipOpeningCutsceneButton.onClick.AddListener(() =>
+			{
+				if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
+				{
+					MatchManager.Instance?.SkipOpeningCutscene();
+				}
+			});
+		}
+
 		if (m_LoadSelectedSceneButton != null)
 		{
-			m_LoadSelectedSceneButton.onClick.AddListener(TransitionToSelectedScene);
+			m_LoadSelectedSceneButton.onClick.AddListener(() =>
+			{
+				if (m_SceneTransitionDropdown == null || m_SceneTransitionDropdown.options.Count == 0) return;
+				string targetScene = m_SceneTransitionDropdown.options[m_SceneTransitionDropdown.value].text;
+				var network = NetworkManager.Singleton;
+				if (network != null && network.IsListening && network.IsServer &&
+					network.SceneManager != null && targetScene != "TitleScene")
+				{
+					MenuButtonSound.RunSharedClick(this, m_LoadSelectedSceneButton.transform, TransitionToSelectedScene);
+				}
+				else
+				{
+					MenuButtonSound.RunAfterClick(this, m_LoadSelectedSceneButton, TransitionToSelectedScene);
+				}
+			});
 		}
 
 		if (m_ResetExhibitionStatsButton != null)
@@ -402,6 +441,19 @@ public class StaffInspectionMenuController : MonoBehaviour
 			// ホストであり、かつタイトルシーン以外へ同期遷移する場合
 			if (NetworkManager.Singleton.IsServer && NetworkManager.Singleton.SceneManager != null && sceneName != "TitleScene")
 			{
+				if (MatchManager.Instance != null &&
+					MatchManager.Instance.IsSpawned &&
+					MatchManager.Instance.IsResultSceneName(sceneName))
+				{
+					if (m_MenuRoot != null && m_MenuRoot.activeSelf)
+					{
+						m_MenuRoot.SetActive(false);
+					}
+
+					MatchManager.Instance.ForceFinishMatchToResult(sceneName);
+					return;
+				}
+
 				BallController ball = FindFirstObjectByType<BallController>();
 				if (ball != null && ball.IsSpawned)
 				{
@@ -438,6 +490,7 @@ public class StaffInspectionMenuController : MonoBehaviour
 		}
 
 		SceneManager.LoadScene(sceneName);
+		MenuButtonSound.NotifySceneExit();
 	}
 
 	/// <summary>
@@ -649,6 +702,7 @@ public class StaffInspectionMenuController : MonoBehaviour
 
 		string targetScene = !string.IsNullOrEmpty(m_BootstrapSceneName) ? m_BootstrapSceneName : "TitleScene";
 		SceneManager.LoadScene(targetScene);
+		MenuButtonSound.NotifySceneExit();
 	}
 
 	/// <summary>
@@ -673,4 +727,3 @@ public class StaffInspectionMenuController : MonoBehaviour
 		PlayerSilhouette.RefreshAll();
 	}
 }
-

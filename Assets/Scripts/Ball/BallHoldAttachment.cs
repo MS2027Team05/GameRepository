@@ -23,6 +23,22 @@ public sealed class BallHoldAttachment
 	private readonly Vector3 m_OriginalWorldScale;
 	private readonly ALightningBolt[] m_LightningEffects;
 	private Transform m_HoldPoint;
+	private float m_ScaleMultiplier = 1.0f;
+
+	/// <summary>
+	/// 描画専用のVisualRootを参照します。
+	/// </summary>
+	public Transform VisualRoot => m_VisualRoot;
+
+	/// <summary>
+	/// 現在アタッチされているプレイヤー側の保持ジョイントを参照します。
+	/// </summary>
+	public Transform HoldPoint => m_HoldPoint;
+
+	/// <summary>
+	/// 現在適用中のビジュアルスケール倍率を取得します。
+	/// </summary>
+	public float ScaleMultiplier => m_ScaleMultiplier;
 
 	/// <summary>
 	/// 描画専用のVisualRootが有効に設定されているかを取得します。
@@ -94,11 +110,8 @@ public sealed class BallHoldAttachment
 		m_VisualRoot.SetParent(holdPoint, false);
 		m_VisualRoot.localPosition = Vector3.zero;
 		m_VisualRoot.localRotation = Quaternion.identity;
-		m_VisualRoot.localScale = new Vector3(
-			m_OriginalWorldScale.x / parentScale.x,
-			m_OriginalWorldScale.y / parentScale.y,
-			m_OriginalWorldScale.z / parentScale.z);
 		m_HoldPoint = holdPoint;
+		ApplyCurrentScale();
 
 		// 祖先の付け替えだけでは子の親変更通知が届かないため、所有者を明示します。
 		PlayerAppearance owner = holdPoint.GetComponentInParent<PlayerAppearance>();
@@ -121,11 +134,59 @@ public sealed class BallHoldAttachment
 		m_VisualRoot.SetParent(m_OriginalParent, false);
 		m_VisualRoot.localPosition = m_OriginalLocalPosition;
 		m_VisualRoot.localRotation = m_OriginalLocalRotation;
-		m_VisualRoot.localScale = m_OriginalLocalScale;
 		m_HoldPoint = null;
+		ApplyCurrentScale();
 		foreach (ALightningBolt effect in m_LightningEffects)
 		{
 			effect.SetOwner(null);
 		}
+	}
+
+	/// <summary>
+	/// 所持中かつ補間完了後などに、VisualRootのローカル位置と回転をジョイント原点へ戻します。
+	/// </summary>
+	public void ResetAttachedLocalPose()
+	{
+		if (m_VisualRoot == null || m_HoldPoint == null || m_VisualRoot.parent != m_HoldPoint)
+		{
+			return;
+		}
+
+		m_VisualRoot.localPosition = Vector3.zero;
+		m_VisualRoot.localRotation = Quaternion.identity;
+	}
+
+	/// <summary>
+	/// ボール描画ルートに対するスケール倍率を設定し、即時反映します。
+	/// </summary>
+	public void SetScaleMultiplier(float multiplier)
+	{
+		m_ScaleMultiplier = Mathf.Max(0.01f, multiplier);
+		ApplyCurrentScale();
+	}
+
+	private void ApplyCurrentScale()
+	{
+		if (m_VisualRoot == null)
+		{
+			return;
+		}
+
+		if (m_HoldPoint != null)
+		{
+			Vector3 parentScale = m_HoldPoint.lossyScale;
+			if (!Mathf.Approximately(parentScale.x, 0.0f) &&
+				!Mathf.Approximately(parentScale.y, 0.0f) &&
+				!Mathf.Approximately(parentScale.z, 0.0f))
+			{
+				m_VisualRoot.localScale = new Vector3(
+					m_OriginalWorldScale.x * m_ScaleMultiplier / parentScale.x,
+					m_OriginalWorldScale.y * m_ScaleMultiplier / parentScale.y,
+					m_OriginalWorldScale.z * m_ScaleMultiplier / parentScale.z);
+				return;
+			}
+		}
+
+		m_VisualRoot.localScale = m_OriginalLocalScale * m_ScaleMultiplier;
 	}
 }

@@ -1,4 +1,4 @@
-using Unity.Netcode;
+﻿using Unity.Netcode;
 using UnityEngine;
 
 /// <summary>
@@ -65,12 +65,22 @@ public class GameSessionResetCoordinator : NetworkBehaviour
 	{
 		if (!IsServer) return;
 		m_IsResetting = true;
+		string targetScene = !string.IsNullOrEmpty(m_LobbySceneName) ? m_LobbySceneName : "LobbyScene";
+		NetworkSceneTimeoutController.LoadNetworkScene(targetScene, UnityEngine.SceneManagement.LoadSceneMode.Single, status =>
+		{
+			if (this != null && status != SceneEventProgressStatus.Started) m_IsResetting = false;
+		}, ResetBeforeLoad);
+	}
 
-		// 1. リプレイ停止とボールの所持・親子関係解除(プレイヤーDespawn前に実施)
+	private void ResetBeforeLoad()
+	{
+		// 1. リプレイ・オープニングカットシーン停止とボールの所持・親子関係解除(プレイヤーDespawn前に実施)
 		if (MatchManager.Instance != null)
 		{
-			MatchManager.Instance.GetComponent<ReplayPlayer>()?.Stop();
+			MatchManager.Instance.GetComponent<ReplayPlayer>()?.Stop(true);
+			MatchManager.Instance.GetComponent<OpeningCutscenePlayer>()?.Stop(true);
 		}
+		FindFirstObjectByType<OpeningCutscenePlayer>()?.Stop(true);
 		BallController ball = FindFirstObjectByType<BallController>();
 		if (ball != null && ball.IsSpawned)
 		{
@@ -93,24 +103,16 @@ public class GameSessionResetCoordinator : NetworkBehaviour
 		// 4. 入力モード・カーソル状態・デバッグフラグをリセット
 		ResetLocalClientInputStateRpc();
 
-		// 5. 全クライアントをLobbySceneへ同期遷移
-		string targetScene = !string.IsNullOrEmpty(m_LobbySceneName) ? m_LobbySceneName : "LobbyScene";
-		if (NetworkManager.Singleton != null && NetworkManager.Singleton.SceneManager != null)
-		{
-			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, UnityEngine.SceneManagement.LoadSceneMode.Single);
-		}
-		else
-		{
-			m_IsResetting = false;
-		}
 	}
 
 	[Rpc(SendTo.Everyone)]
 	private void ResetLocalClientInputStateRpc()
 	{
+		FindFirstObjectByType<ReplayPlayer>()?.Stop(true);
+		FindFirstObjectByType<OpeningCutscenePlayer>()?.Stop(true);
+		MatchLoadingOverlayController.Instance?.HideImmediate();
 		MatchManager.ResetDebugModeFlags();
 		PlayerInputReceiver.SetAllPaused(false);
 		PlayerInputReceiver.SetCursorLocked(false);
 	}
 }
-

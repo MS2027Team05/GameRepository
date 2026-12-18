@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using DG.Tweening;
 using UnityEngine;
 
@@ -8,9 +8,6 @@ using UnityEngine;
 /// </summary>
 public class PlayerAimGuide : MonoBehaviour, IAimGuide
 {
-	[Header("レティクル設定")]
-	[SerializeField] private GameObject m_AimReticle;
-
 	[Header("予測線設定")]
 	[SerializeField] private LineRenderer m_AimPredictionLine;
 	[SerializeField] private Transform m_AimLineStart;
@@ -34,6 +31,9 @@ public class PlayerAimGuide : MonoBehaviour, IAimGuide
 
 	[Header("カメラ設定")]
 	[SerializeField] private Transform m_CinemachineCameraTransform;
+
+	// GameSceneUIManagerから受け取るレティクル
+	private GameObject m_AimReticle;
 
 	private IGravityMover m_GravityMover;
 	private Rigidbody m_Rigidbody;
@@ -113,6 +113,20 @@ public class PlayerAimGuide : MonoBehaviour, IAimGuide
 	// =========================================================
 	// 常時表示レティクル
 	// =========================================================
+
+	/// <summary>
+	/// GameSceneUIManagerからレティクルを受け取ります。
+	/// </summary>
+	public void SetAimReticle(GameObject aimReticle)
+	{
+		m_AimReticle = aimReticle;
+
+		// 接続時は初期状態として非表示にする。
+		if (m_AimReticle != null)
+		{
+			m_AimReticle.SetActive(false);
+		}
+	}
 
 	/// <summary>
 	/// レティクルの表示・非表示を切り替える。

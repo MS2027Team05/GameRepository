@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 005e3fa438669f948827dcfa6a5732c9, type: 3}
+  m_Name: BallCatch
+  m_EditorClassIdentifier: Assembly-CSharp::SoundSystem.SoundData
+  m_Category: {fileID: 11400000, guid: cf8b1d61d86b40e59728d8d659b22866, type: 2}
+  m_Position: 1
+  m_Loop: 0
+  m_Lifetime: 0
+  m_Entries:
+  - m_Clip: {fileID: 8300000, guid: c9fc67c0635275942b830c88c8a00d07, type: 3}
+    m_Gain: 1
+    m_Id: cb16d78014234675b712b01decd65026
+  m_Clips: []
+  m_OutputMixerGroup: {fileID: 0}
+  m_Volume: 0.6
+  m_PitchRange: {x: 1, y: 1}
+  m_FadeInDuration: 0
+  m_FadeOutDuration: 0
+  m_Priority: 128
+  m_MaxInstances: 0
+  m_Cooldown: 0
+  m_CooldownPerEmitter: 0
+  m_SpatialSettings:
+    m_SpatialBlend: 1
+    m_MinDistance: 3
+    m_MaxDistance: 40
+    m_RolloffMode: 1
+    m_VolumeRolloff:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_DopplerLevel: 0
+    m_Spread: 0
+    m_ReverbZoneMix: 0
+    m_OcclusionLayers:
+      serializedVersion: 2
+      m_Bits: 0
+    m_BlockedGain: 0
+    m_BlockedCutoff: 0
