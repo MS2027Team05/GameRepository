@@ -92,23 +92,35 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	private ArrowOffsetSettings m_PlayerArrowOffsets = new ArrowOffsetSettings();
 
 	[Header("距離・遮蔽による透明度設定")]
-	[Tooltip("ボールが近距離と判定される距離")]
-	[SerializeField, Min(0f)]
-	private float m_BallNearDistance = 15f;
-
 	[Tooltip("この距離以内に入ると味方プレイヤーUIを半透明にします。")]
 	[SerializeField, Min(0f)]
 	private float m_PlayerNearDistance = 45f;
 
 	[Header("ボールの透明度")]
-	[Tooltip("ボールが近い場合の透明度")]
-	[SerializeField, Range(0.01f, 1f)]
-	private float m_BallNearAlpha = 0.66f;
+	[Tooltip("ボールUIの最低透明度です(0で完全透明)。")]
+	[SerializeField, Range(0f, 1f)]
+	private float m_BallMinAlpha;
+
+	[Tooltip("ボールUIが最低透明度に達するカメラからの距離です。")]
+	[SerializeField, Min(0f)]
+	private float m_BallMinAlphaDistance;
+
+	[Tooltip("ボールUIが透明になり始めるカメラからの距離です。")]
+	[SerializeField, Min(0f)]
+	private float m_BallFadeStartDistance;
 
 	[Header("ゴールの透明度")]
-	[Tooltip("ゴールUIの常時表示する透明度")]
-	[SerializeField, Range(0.01f, 1f)]
-	private float m_GoalAlpha = 0.66f;
+	[Tooltip("ゴールUIの最低透明度です(0で完全透明)。")]
+	[SerializeField, Range(0f, 1f)]
+	private float m_GoalMinAlpha;
+
+	[Tooltip("ゴールUIが最低透明度になる画面中央からの半径(画面短辺に対する割合)です。")]
+	[SerializeField, Range(0f, 1f)]
+	private float m_GoalMinAlphaRadiusRatio;
+
+	[Tooltip("ゴールUIがAlpha=1.0になる画面中央からの半径(画面短辺に対する割合)です。")]
+	[SerializeField, Range(0f, 1f)]
+	private float m_GoalFullAlphaRadiusRatio;
 
 	[Header("プレイヤーの透明度")]
 	[Tooltip("味方プレイヤーが近距離にいる場合の透明度")]
@@ -735,11 +747,19 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			m_BallController.VisualTransform.position +
 			Vector3.up * m_BallHeightOffset;
 
-		// ボールは距離だけで透明度を決定する
-		float alpha = CalculateNearAlpha(
+		TargetMarkerScreenProjection projection =
+			TargetMarkerAlphaCalculator.ProjectToScreen(
+				m_TargetCamera,
+				position);
+
+		// 画面内のみ距離に応じて滑らかに透明度を変更する(画面外は1.0)
+		float alpha = TargetMarkerAlphaCalculator.CalculateBallAlpha(
+			projection,
+			m_TargetCamera.transform.position,
 			position,
-			m_BallNearDistance,
-			m_BallNearAlpha);
+			m_BallMinAlphaDistance,
+			m_BallFadeStartDistance,
+			m_BallMinAlpha);
 
 		// 現在表示しているボール画像に対応する矢印を選択
 		RectTransform selectedArrow = null;
@@ -759,7 +779,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 
 		UpdateMarkerPosition(
 			m_BallRoot.transform,
-			position,
+			projection,
 			m_BallOriginalScale * m_BallMarkerScale,
 			m_BallCanvasGroup,
 			alpha,
@@ -985,8 +1005,17 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				marker.m_Target.transform.position +
 				Vector3.up * m_GoalHeightOffset;
 
-			// ゴールUIは常に設定した透明度で表示
-			float alpha = m_GoalAlpha;
+			TargetMarkerScreenProjection projection =
+				TargetMarkerAlphaCalculator.ProjectToScreen(
+					m_TargetCamera,
+					position);
+
+			// 画面中央(エイム照準)からの距離割合に応じて滑らかに透明度を変更する(画面外は1.0)
+			float alpha = TargetMarkerAlphaCalculator.CalculateGoalAlpha(
+				projection,
+				m_GoalMinAlphaRadiusRatio,
+				m_GoalFullAlphaRadiusRatio,
+				m_GoalMinAlpha);
 
 			// 現在表示しているゴール画像に対応する矢印を選択
 			RectTransform selectedArrow =
@@ -996,10 +1025,10 @@ public class PlayerWorldTargetUI : MonoBehaviour
 
 			UpdateMarkerPosition(
 				marker.m_View.m_Root.transform,
-				position,
+				projection,
 				marker.m_View.m_OriginalScale * m_GoalMarkerScale,
 				marker.m_View.m_CanvasGroup,
-				Mathf.Clamp(alpha, 0.01f, 1f),
+				Mathf.Clamp01(alpha),
 				selectedArrow,
 				m_GoalArrowOffsets);
 		}
@@ -1059,6 +1088,11 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				marker.m_Target.transform.position +
 				Vector3.up * m_PlayerHeightOffset;
 
+			TargetMarkerScreenProjection projection =
+				TargetMarkerAlphaCalculator.ProjectToScreen(
+					m_TargetCamera,
+					position);
+
 			// プレイヤーとの距離に応じて透明度を計算
 			float alpha = CalculateNearAlpha(
 				position,
@@ -1074,7 +1108,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			// プレイヤーUIの位置・透明度・矢印を更新
 			UpdateMarkerPosition(
 				marker.m_View.m_Root.transform,
-				position,
+				projection,
 				marker.m_View.m_OriginalScale * m_PlayerMarkerScale,
 				marker.m_View.m_CanvasGroup,
 				alpha,
@@ -1095,11 +1129,11 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	}
 
 	/// <summary>
-	/// ワールド座標を画面座標に変換してUIを配置します。
+	/// 投影結果をもとにUIを配置します。
 	/// </summary>
 	private void UpdateMarkerPosition(
 		Transform markerTransform,
-		Vector3 worldPosition,
+		in TargetMarkerScreenProjection projection,
 		Vector3 originalScale,
 		CanvasGroup canvasGroup = null,
 		float alpha = 1f,
@@ -1111,23 +1145,10 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			return;
 		}
 
-		Vector3 screenPosition =
-			m_TargetCamera.WorldToScreenPoint(worldPosition);
-
-		Rect cameraRect =
-			m_TargetCamera.pixelRect;
-
-		bool isBehindCamera =
-			screenPosition.z <= 0f;
-
-		bool isOutsideScreen =
-			screenPosition.x < cameraRect.xMin ||
-			screenPosition.x > cameraRect.xMax ||
-			screenPosition.y < cameraRect.yMin ||
-			screenPosition.y > cameraRect.yMax;
-
-		bool isOffScreen =
-			isBehindCamera || isOutsideScreen;
+		Vector3 screenPosition = projection.ScreenPosition;
+		Rect cameraRect = projection.CameraRect;
+		bool isBehindCamera = projection.IsBehindCamera;
+		bool isOffScreen = projection.IsOffScreen;
 
 		if (isOffScreen && m_HideWhenOffScreen)
 		{
