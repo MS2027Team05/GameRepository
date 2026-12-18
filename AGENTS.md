@@ -18,6 +18,7 @@ Unity 6000.3.27.f2
 - ShaderGraph(17.3.0)
 - InputSystem(1.20.1)
 - Visual Effect Graph(17.3.0)
+- Profile Analyzer(1.4.2)
 
 # 注意事項
 - 回答及びコメントアウトは日本語で実装すること。
