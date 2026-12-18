@@ -12579,8 +12579,8 @@ MonoBehaviour:
     m_Left: {x: -100, y: 0}
     m_Right: {x: 100, y: 0}
   m_PlayerNearDistance: 45
-  m_BallMinAlpha: 0
-  m_BallMinAlphaDistance: 7.5
+  m_BallMinAlpha: 0.1
+  m_BallMinAlphaDistance: 5
   m_BallFadeStartDistance: 40
   m_GoalMinAlpha: 0
   m_GoalMinAlphaRadiusRatio: 0.05
