@@ -1916,7 +1916,7 @@ LineRenderer:
       m_Curve:
       - serializedVersion: 3
         time: 0
-        value: 1
+        value: 0.6
         inSlope: -0.02323117
         outSlope: -0.02323117
         tangentMode: 0
@@ -1925,7 +1925,7 @@ LineRenderer:
         outWeight: 0.28074864
       - serializedVersion: 3
         time: 1
-        value: 1
+        value: 0.6
         inSlope: -0.009274714
         outSlope: -0.009274714
         tangentMode: 0
