@@ -6,6 +6,7 @@ using UnityEngine.UI;
 /// <summary>
 /// ボール・ゴール・プレイヤーの位置を画面上に表示するUIを管理します。
 /// </summary>
+[DefaultExecutionOrder(1000)]
 public class PlayerWorldTargetUI : MonoBehaviour
 {
 	[Header("ボールUI")]
@@ -122,6 +123,9 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	[Header("更新設定")]
 	[Tooltip("対象の検索を行う間隔です（秒）。")]
 	[SerializeField] private float m_RefreshInterval = 0.5f;
+	[Tooltip("マーカー位置の平滑化追従速度です(0以下で補間なし、大きいほど即応)。")]
+	[SerializeField, Min(0f)]
+	private float m_PositionSmoothSpeed = 45f;
 
 	// GameSceneUIManagerから受け取るカメラ
 	private Camera m_TargetCamera;
@@ -164,6 +168,16 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	private readonly Dictionary<RectTransform, Vector2>
 		m_ArrowOriginalPositions =
 			new Dictionary<RectTransform, Vector2>();
+
+	private struct MarkerSmoothState
+	{
+		public bool m_HasPosition;
+		public bool m_WasOffScreen;
+		public Vector2 m_CurrentPosition;
+	}
+
+	private readonly Dictionary<int, MarkerSmoothState> m_MarkerSmoothStates =
+		new Dictionary<int, MarkerSmoothState>();
 
 	// 前フレームで自分がボールを所持していたか
 	private bool m_WasLocalPlayerHoldingBall;
@@ -365,9 +379,10 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		}
 
 		m_PlayerMarkers.Clear();
+		m_MarkerSmoothStates.Clear();
 	}
 
-	private void Update()
+	private void LateUpdate()
 	{
 		// GameSceneUIManagerから初期化されるまで待機
 		if (!m_IsInitialized)
@@ -1125,6 +1140,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			return;
 		}
 
+		bool wasActive = markerTransform.gameObject.activeSelf;
 		SetObjectActiveIfChanged(markerTransform.gameObject, true);
 
 		// 画面内では矢印を非表示にして元の位置に戻す
@@ -1244,9 +1260,25 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			RectTransform markerRect =
 				markerTransform as RectTransform;
 
-			if (markerRect != null && (markerRect.anchoredPosition - localPoint).sqrMagnitude > 0.001f)
+			int markerId = markerTransform.GetInstanceID();
+			bool hasState = m_MarkerSmoothStates.TryGetValue(markerId, out MarkerSmoothState smoothState);
+			bool shouldSnap = !wasActive || !hasState || !smoothState.m_HasPosition || smoothState.m_WasOffScreen != isOffScreen || m_PositionSmoothSpeed <= 0f;
+
+			Vector2 targetPosition = localPoint;
+			if (!shouldSnap)
 			{
-				markerRect.anchoredPosition = localPoint;
+				float lerpFactor = 1f - Mathf.Exp(-m_PositionSmoothSpeed * Time.unscaledDeltaTime);
+				targetPosition = Vector2.Lerp(smoothState.m_CurrentPosition, localPoint, lerpFactor);
+			}
+
+			smoothState.m_HasPosition = true;
+			smoothState.m_WasOffScreen = isOffScreen;
+			smoothState.m_CurrentPosition = targetPosition;
+			m_MarkerSmoothStates[markerId] = smoothState;
+
+			if (markerRect != null && (markerRect.anchoredPosition - targetPosition).sqrMagnitude > 0.001f)
+			{
+				markerRect.anchoredPosition = targetPosition;
 			}
 		}
 
@@ -1293,5 +1325,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				SetObjectActiveIfChanged(pair.Value.m_View.m_Root, false);
 			}
 		}
+
+		m_MarkerSmoothStates.Clear();
 	}
 }

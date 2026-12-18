@@ -79,6 +79,10 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 	[SerializeField] private Vector2 m_CanvasOffset;
 	[Tooltip("Canvas左右端への見切れ防止パディング")]
 	[SerializeField] private float m_CanvasMarginX;
+	[Tooltip("有効時、Y座標は3D投影を使わず固定基準Yを使用します(奥行き差による高さズレ防止)")]
+	[SerializeField] private bool m_UseFixedCanvasY;
+	[Tooltip("固定基準Y(Canvasローカル座標、CanvasOffset.y加算前)")]
+	[SerializeField] private float m_FixedCanvasY;
 
 	public event Action OnLocalReadyButtonClicked;
 
@@ -471,8 +475,9 @@ public sealed class LobbyPlayerNameOverlayUI : MonoBehaviour
 			targetPos = canvasLocalPoint;
 		}
 
+		float baseY = m_UseFixedCanvasY ? m_FixedCanvasY : targetPos.y;
 		float posX = targetPos.x + m_CanvasOffset.x;
-		float posY = targetPos.y + m_CanvasOffset.y;
+		float posY = baseY + m_CanvasOffset.y;
 
 		if (m_CanvasMarginX > 0f)
 		{

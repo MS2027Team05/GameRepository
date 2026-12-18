@@ -77,6 +77,10 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 	[SerializeField] private Vector2 m_FollowCanvasOffset;
 	[Tooltip("Canvas枠外への見切れを防止するための左右余白パディング")]
 	[SerializeField] private float m_CanvasMarginX;
+	[Tooltip("有効時、Y座標は3D投影を使わず固定基準Yを使用します(奥行き差による高さズレ防止)")]
+	[SerializeField] private bool m_UseFixedCanvasY;
+	[Tooltip("固定基準Y(Canvasローカル座標、FollowCanvasOffset.y加算前)")]
+	[SerializeField] private float m_FixedCanvasY;
 
 	[Header("選択肢リスト")]
 	[SerializeField] private ModelOptionItem[] m_ModelOptions;
@@ -266,9 +270,10 @@ public sealed class LobbyAppearancePickerUI : MonoBehaviour
 				targetPos = canvasLocalPoint;
 			}
 
+			float baseY = m_UseFixedCanvasY ? m_FixedCanvasY : targetPos.y;
 			float newX = targetPos.x + m_FollowCanvasOffset.x;
-			float newY = m_FollowCanvasOffset.y != 0f
-				? targetPos.y + m_FollowCanvasOffset.y
+			float newY = m_UseFixedCanvasY || m_FollowCanvasOffset.y != 0f
+				? baseY + m_FollowCanvasOffset.y
 				: m_FollowTargetRoot.anchoredPosition.y;
 
 			float marginX = m_CanvasMarginX > 0f ? m_CanvasMarginX : m_DefaultCanvasMarginX;
