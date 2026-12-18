@@ -184,6 +184,7 @@ GameRepository/
 │   │       ├── PlayerResourceGaugeUI.cs     # リソースゲージ表示更新
 │   │       ├── PlayerActionHelpUI.cs        # 入力デバイス(マウス/PAD)連動の右下操作補助UI制御
 │   │       ├── PlayerWorldTargetUI.cs       # ボール・ゴール・味方プレイヤーの画面上補助マーカーUI制御
+│   │       ├── TargetMarkerAlphaCalculator.cs # ターゲット補助マーカーのスクリーン投影・滑らか透明度計算ヘルパー
 │   │       ├── PlayerUIResolutionManager.cs # 画面解像度比率に応じたプレイヤーUIスケール調整
 │   │       ├── InGamePauseMenuController.cs # [EntryPoint] Escメニュー・設定連携・ロビー復帰
 │   │       ├── MatchHudController.cs        # 試合時間・得点・状態メッセージ表示
