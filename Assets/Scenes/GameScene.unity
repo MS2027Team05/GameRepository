@@ -20291,6 +20291,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ReplayPlayer
   m_PlayerActorPrefab: {fileID: 7006392927258131952, guid: e69881fcb9f4faf4ab6bd737d08d390a, type: 3}
+  m_AnimationCatalog: {fileID: 11400000, guid: 3f7398fe41b02284c8cd806e3051aa43, type: 2}
   m_BallActorPrefab: {fileID: 0}
   m_ReplayCamera: {fileID: 1908607711}
   m_GoalCameraFov: 55

@@ -219,17 +219,62 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 		return state;
 	}
 
+	private void ResolveLayerStates(
+		double now,
+		bool hasBall,
+		out PlayerAnimationState baseState,
+		out PlayerAnimationState throwState,
+		out PlayerAnimationState acquisitionState,
+		out PlayerAnimationState stunState)
+	{
+		baseState = State(EPlayerAnimationChannel.SpecialMove).Resolve(m_AnimationCatalog, now, hasBall);
+		if (baseState.m_Animation == EPlayerAnimation.None) baseState = LocomotionPose();
+		if (IsRespawning) baseState = State(EPlayerAnimationChannel.Respawn);
+		throwState = IsRespawning ? default : State(EPlayerAnimationChannel.Throw).Resolve(m_AnimationCatalog, now);
+		acquisitionState = AcquisitionPose(now);
+		stunState = IsRespawning ? default : State(EPlayerAnimationChannel.Stun);
+	}
+
+	/// <summary>
+	/// リプレイ記録用に、現在の描画基準アニメーション状態一式を取得します。
+	/// </summary>
+	public ReplayPlayerAnimationSnapshot CaptureReplayAnimationSnapshot()
+	{
+		double now = AnimationTime;
+		bool hasBall = HasAnimationBall;
+		ResolveLayerStates(
+			now,
+			hasBall,
+			out PlayerAnimationState baseState,
+			out PlayerAnimationState throwState,
+			out PlayerAnimationState acquisitionState,
+			out PlayerAnimationState stunState);
+
+		return new ReplayPlayerAnimationSnapshot
+		{
+			m_IsValid = m_AnimationCatalog != null,
+			m_SampleTime = now,
+			m_HasBall = hasBall,
+			m_AimBlendInput = m_RenderedAimInput,
+			m_BaseState = baseState,
+			m_ThrowState = throwState,
+			m_AcquisitionState = acquisitionState,
+			m_StunState = stunState
+		};
+	}
+
 	private void RenderAnimations(bool force)
 	{
 		if (m_Playback == null || m_AnimationCatalog == null) return;
 		double now = AnimationTime;
 		bool hasBall = HasAnimationBall;
-		PlayerAnimationState baseState = State(EPlayerAnimationChannel.SpecialMove).Resolve(m_AnimationCatalog, now, hasBall);
-		if (baseState.m_Animation == EPlayerAnimation.None) baseState = LocomotionPose();
-		if (IsRespawning) baseState = State(EPlayerAnimationChannel.Respawn);
-		PlayerAnimationState throwState = IsRespawning ? default : State(EPlayerAnimationChannel.Throw).Resolve(m_AnimationCatalog, now);
-		PlayerAnimationState acquisition = AcquisitionPose(now);
-		PlayerAnimationState stun = IsRespawning ? default : State(EPlayerAnimationChannel.Stun);
+		ResolveLayerStates(
+			now,
+			hasBall,
+			out PlayerAnimationState baseState,
+			out PlayerAnimationState throwState,
+			out PlayerAnimationState acquisition,
+			out PlayerAnimationState stun);
 		foreach (PlayerAnimationPlayback target in m_Playback)
 		{
 			if (!target.IsActive) { target.Evaluate(false); continue; }
