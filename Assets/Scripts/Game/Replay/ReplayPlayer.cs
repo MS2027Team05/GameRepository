@@ -17,6 +17,8 @@ public sealed class ReplayPlayer : MonoBehaviour
 	[Header("表示用アクターPrefab設定")]
 	[Tooltip("リプレイ中のプレイヤー表示に使用するPrefabです(Assets/Prefabs/LobbyPlayerDisplay.prefab)。")]
 	[SerializeField] private LobbyPlayerDisplay m_PlayerActorPrefab;
+	[Tooltip("リプレイ中のアニメーション再生に使用する共通カタログです。")]
+	[SerializeField] private PlayerAnimationCatalog m_AnimationCatalog;
 	[Tooltip("リプレイ中のボール表示に使用する見た目専用Prefabです(任意: 未設定時はシーン内のBallから外観を複製)。")]
 	[SerializeField] private GameObject m_BallActorPrefab;
 
@@ -78,6 +80,7 @@ public sealed class ReplayPlayer : MonoBehaviour
 	private SpectatorCameraDirector m_CachedSpectatorDirector;
 	private BallController m_CachedRealBall;
 	private GoalController[] m_CachedGoalControllers;
+	private PlayerAnimationCatalog m_ResolvedAnimationCatalog;
 
 	private ReplayClipData m_CurrentClip;
 	private Action m_OnCompletedCallback;
@@ -376,6 +379,8 @@ public sealed class ReplayPlayer : MonoBehaviour
 			m_PlayerActorPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<LobbyPlayerDisplay>("Assets/Prefabs/LobbyPlayerDisplay.prefab");
 #endif
 		}
+
+		ResolveAnimationCatalog();
 
 		if (m_PlayerActorPrefab != null)
 		{
@@ -676,15 +681,100 @@ public sealed class ReplayPlayer : MonoBehaviour
 						Quaternion.Slerp(poseA.m_Rotation, poseB.m_Rotation, t));
 				}
 
-				bool isMoving = t < 0.5f ? poseA.m_IsMoving : poseB.m_IsMoving;
-				actor.SetMovingAnimation(isMoving);
+				ApplyPlayerAnimation(actor, in poseA, in poseB, t, frameA.m_Time, frameB.m_Time);
 			}
 			else
 			{
 				actor.transform.SetPositionAndRotation(poseA.m_Position, poseA.m_Rotation);
-				actor.SetMovingAnimation(poseA.m_IsMoving);
+				ApplyPlayerAnimation(actor, in poseA, in poseA, 0f, frameA.m_Time, frameA.m_Time);
 			}
 		}
+	}
+
+	private void ApplyPlayerAnimation(
+		LobbyPlayerDisplay actor,
+		in ReplayPlayerPose poseA,
+		in ReplayPlayerPose poseB,
+		float t,
+		float frameTimeA,
+		float frameTimeB)
+	{
+		PlayerAnimationCatalog catalog = ResolveAnimationCatalog();
+		if (catalog != null && TryBuildInterpolatedSnapshot(
+			in poseA.m_Animation,
+			in poseB.m_Animation,
+			t,
+			frameTimeA,
+			frameTimeB,
+			out ReplayPlayerAnimationSnapshot snapshot))
+		{
+			actor.ApplyReplayAnimation(in snapshot, catalog);
+			return;
+		}
+
+		bool isMoving = t < 0.5f ? poseA.m_IsMoving : poseB.m_IsMoving;
+		actor.SetMovingAnimation(isMoving);
+	}
+
+	private static bool TryBuildInterpolatedSnapshot(
+		in ReplayPlayerAnimationSnapshot animA,
+		in ReplayPlayerAnimationSnapshot animB,
+		float t,
+		float frameTimeA,
+		float frameTimeB,
+		out ReplayPlayerAnimationSnapshot result)
+	{
+		if (animA.m_IsValid && animB.m_IsValid)
+		{
+			double frameInterval = Math.Max(0d, (double)(frameTimeB - frameTimeA));
+			bool useA = t < 0.5f;
+			result = useA ? animA : animB;
+			result.m_SampleTime = useA
+				? animA.m_SampleTime + frameInterval * t
+				: animB.m_SampleTime - frameInterval * (1f - t);
+			result.m_AimBlendInput = Vector2.Lerp(animA.m_AimBlendInput, animB.m_AimBlendInput, t);
+			return true;
+		}
+
+		if (animA.m_IsValid)
+		{
+			result = animA;
+			return true;
+		}
+
+		if (animB.m_IsValid)
+		{
+			result = animB;
+			return true;
+		}
+
+		result = default;
+		return false;
+	}
+
+	private PlayerAnimationCatalog ResolveAnimationCatalog()
+	{
+		if (m_AnimationCatalog != null)
+		{
+			return m_AnimationCatalog;
+		}
+
+		if (m_ResolvedAnimationCatalog != null)
+		{
+			return m_ResolvedAnimationCatalog;
+		}
+
+		PlayerAnimationController animationController = FindFirstObjectByType<PlayerAnimationController>();
+		if (animationController != null && animationController.AnimationCatalog != null)
+		{
+			m_ResolvedAnimationCatalog = animationController.AnimationCatalog;
+			return m_ResolvedAnimationCatalog;
+		}
+
+#if UNITY_EDITOR
+		m_ResolvedAnimationCatalog = UnityEditor.AssetDatabase.LoadAssetAtPath<PlayerAnimationCatalog>("Assets/Animation/PlayerAnimationCatalog.asset");
+#endif
+		return m_ResolvedAnimationCatalog;
 	}
 
 	private void SetBallTrailEnabled(bool enabled)

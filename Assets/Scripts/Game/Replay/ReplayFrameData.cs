@@ -15,6 +15,21 @@ public struct ReplayBallPose
 }
 
 /// <summary>
+/// リプレイ1フレーム分のプレイヤーアニメーション再生スナップショット。
+/// </summary>
+public struct ReplayPlayerAnimationSnapshot
+{
+	public bool m_IsValid;
+	public double m_SampleTime;
+	public bool m_HasBall;
+	public Vector2 m_AimBlendInput;
+	public PlayerAnimationState m_BaseState;
+	public PlayerAnimationState m_ThrowState;
+	public PlayerAnimationState m_AcquisitionState;
+	public PlayerAnimationState m_StunState;
+}
+
+/// <summary>
 /// リプレイ1フレーム分のプレイヤー姿勢・状態。
 /// </summary>
 public struct ReplayPlayerPose
@@ -24,6 +39,7 @@ public struct ReplayPlayerPose
 	public Vector3 m_Position;
 	public Quaternion m_Rotation;
 	public bool m_IsMoving;
+	public ReplayPlayerAnimationSnapshot m_Animation;
 }
 
 /// <summary>

@@ -268,13 +268,18 @@ public sealed class ReplayRecorder : MonoBehaviour
 			ulong clientId = entry.m_Profile.OwnerClientId;
 			UpsertPlayerMeta(entry.m_Profile, clientId);
 
+			ReplayPlayerAnimationSnapshot animationSnapshot = entry.m_Animation != null
+				? entry.m_Animation.CaptureReplayAnimationSnapshot()
+				: default;
+
 			slot.m_Players[playerCount] = new ReplayPlayerPose
 			{
 				m_IsActive = true,
 				m_ClientId = clientId,
 				m_Position = entry.m_Profile.transform.position,
 				m_Rotation = entry.m_Profile.transform.rotation,
-				m_IsMoving = entry.m_Animation != null && entry.m_Animation.IsMoving
+				m_IsMoving = entry.m_Animation != null && entry.m_Animation.IsMoving,
+				m_Animation = animationSnapshot
 			};
 			playerCount++;
 		}

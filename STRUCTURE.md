@@ -11,7 +11,7 @@
 - **得点演出とHUD**: `MatchManager.TryAddGoalScore` で得点確定後に全端末へ通知し、各端末の `GoalController` が配置済み ParticleSystem を再生します。全端末での粒子消滅完了を受けて次フェーズへ移行し、`UI/MatchHudController` が同期状態に応じた得点メッセージやカウントダウンを表示します。
 
 ### 2. ゴールリプレイ・戦績・統計
-- **リプレイ記録・再生**: `Game/Replay/ReplayRecorder` がクライアント側リングバッファへプレイヤーおよびボール (`BallController.VisualTransform`) の座標・状態を記録し、`MatchManager` の設定 (`AfterEveryGoal` / `AfterMatchBestGoal` / `Both`) に応じて `ReplayPlayer` が表示専用アクターとゴールカメラ視点で再生します。ベストゴール評価は `IGoalHighlightEvaluator` に分離しています。
+- **リプレイ記録・再生**: `Game/Replay/ReplayRecorder` がクライアント側リングバッファへプレイヤーの座標・アニメーションスナップショットおよびボール (`BallController.VisualTransform`) の座標・状態を記録し、`MatchManager` の設定 (`AfterEveryGoal` / `AfterMatchBestGoal` / `Both`) に応じて `ReplayPlayer` が表示専用アクター (`LobbyPlayerDisplay` と `ReplayPlayerAnimationDriver`、身体/触手 `Animator` および `PlayerAnimationPlayback` 再利用) とゴールカメラ視点で再生します。ベストゴール評価は `IGoalHighlightEvaluator` に分離しています。
 - **行動統計・表彰・ログ**: `Game/Stats/MatchStatsTracker` がクライアント・サーバー双方の行動記録を集約し、`MatchAwardEvaluator` が個人表彰を選出して `SessionPlayerDataStore` 経由で `ResultUIController` へ引き継ぎます。展示用累計統計は `ExhibitionStatsStore`、1試合ごとの詳細統計は `MatchDebugStatsStore` がそれぞれ永続化します。
 - **ロビー復帰**: `ResultUIController` から `LobbyScene` へ戻る際は通信を維持したまま `SessionPlayerDataStore.ResetAllReadyStates()` とシーン同期遷移を実行し、`TitleScene` へ戻る場合のみ切断します。
 
@@ -93,7 +93,8 @@ GameRepository/
 │   │   │   │   └── OpeningCutscenePlayer.cs # [EntryPoint] Display 1/2カメラカットシーン再生・HUD退避/復帰制御
 │   │   │   ├── Replay/                      # ゴールリプレイ記録・評価・表示専用再生
 │   │   │   │   ├── GoalHighlightEvaluation.cs # ハイライト評価コンテキスト・IGoalHighlightEvaluator定義
-│   │   │   │   ├── ReplayFrameData.cs       # リプレイフレーム・クリップデータ構造体
+│   │   │   │   ├── ReplayFrameData.cs       # リプレイフレーム・アニメーションスナップショット・クリップデータ構造体
+│   │   │   │   ├── ReplayPlayerAnimationDriver.cs # 表示専用アクターの身体・触手Animatorと触手メッシュへのスナップショット適用
 │   │   │   │   ├── ReplayRecorder.cs        # [EntryPoint] クライアント側リングバッファ記録・クリップ切り出し
 │   │   │   │   └── ReplayPlayer.cs          # [EntryPoint] 表示専用アクター制御・ゴールカメラ再生・復帰
 │   │   │   ├── Stats/                       # 行動統計・個人表彰・ログ永続化

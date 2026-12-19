@@ -13,6 +13,11 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 	[Tooltip("カメラ方向へ向ける回転基準Transform(未設定時はm_NameTextのTransformを使用)")]
 	[SerializeField] private Transform m_NameBillboardRoot;
 
+	[Header("アニメーション参照(リプレイ再生用)")]
+	[SerializeField] private Animator[] m_BodyAnimators;
+	[SerializeField] private Animator[] m_TentacleAnimators;
+	[SerializeField] private TentacleMeshController m_TentacleMeshController;
+
 	[Header("頭上ネーム表示設定")]
 	[Tooltip("有効時、頭上ネームが常にMainCameraの正面を向くように回転補正します")]
 	[SerializeField] private bool m_FaceMainCamera;
@@ -28,7 +33,8 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 
 	private Camera m_CachedCamera;
 	private Camera m_OverrideCamera;
-	private Animator[] m_Animators;
+	private Animator[] m_FallbackAnimators;
+	private ReplayPlayerAnimationDriver m_ReplayAnimationDriver;
 	private Transform m_TargetBillboardTransform;
 	private Vector3 m_InitialNameScale;
 	private bool m_HasCachedScale;
@@ -121,20 +127,30 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 	}
 
 	/// <summary>
+	/// リプレイ記録済みのアニメーションスナップショットを身体・触手へ適用します。
+	/// </summary>
+	public void ApplyReplayAnimation(in ReplayPlayerAnimationSnapshot snapshot, PlayerAnimationCatalog catalog)
+	{
+		ResolveReferences();
+		m_ReplayAnimationDriver?.ApplySnapshot(in snapshot, catalog);
+	}
+
+	/// <summary>
 	/// リプレイ再生時などに表示用モデルの歩行アニメーション状態を切り替えます。
 	/// </summary>
 	public void SetMovingAnimation(bool isMoving)
 	{
 		ResolveReferences();
-		if (m_Animators == null)
+		Animator[] targetAnimators = GetBodyTargetAnimators();
+		if (targetAnimators == null)
 		{
 			return;
 		}
 
 		int targetHash = isMoving ? m_RunStateHash : m_IdleStateHash;
-		for (int i = 0; i < m_Animators.Length; i++)
+		for (int i = 0; i < targetAnimators.Length; i++)
 		{
-			Animator animator = m_Animators[i];
+			Animator animator = targetAnimators[i];
 			if (animator == null || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null)
 			{
 				continue;
@@ -143,6 +159,11 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 			if (!animator.HasState(m_BaseLayerIndex, targetHash))
 			{
 				continue;
+			}
+
+			if (!Mathf.Approximately(animator.speed, 1f))
+			{
+				animator.speed = 1f;
 			}
 
 			AnimatorStateInfo currentState = animator.GetCurrentAnimatorStateInfo(m_BaseLayerIndex);
@@ -167,27 +188,7 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 	public void ResetAnimationState()
 	{
 		ResolveReferences();
-		if (m_Animators == null)
-		{
-			return;
-		}
-
-		for (int i = 0; i < m_Animators.Length; i++)
-		{
-			Animator animator = m_Animators[i];
-			if (animator == null || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null)
-			{
-				continue;
-			}
-
-			animator.Rebind();
-			if (animator.HasState(m_BaseLayerIndex, m_IdleStateHash))
-			{
-				animator.Play(m_IdleStateHash, m_BaseLayerIndex, 0f);
-			}
-
-			animator.Update(0f);
-		}
+		m_ReplayAnimationDriver?.ResetToIdle(m_IdleStateHash, m_BaseLayerIndex);
 	}
 
 	/// <summary>
@@ -213,6 +214,16 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 		}
 	}
 
+	private Animator[] GetBodyTargetAnimators()
+	{
+		if (m_BodyAnimators != null && m_BodyAnimators.Length > 0)
+		{
+			return m_BodyAnimators;
+		}
+
+		return m_FallbackAnimators;
+	}
+
 	private void ResolveReferences()
 	{
 		if (m_PlayerAppearance == null)
@@ -232,9 +243,19 @@ public sealed class LobbyPlayerDisplay : MonoBehaviour
 				: (m_NameText != null ? m_NameText.transform : null);
 		}
 
-		if (m_Animators == null || m_Animators.Length == 0)
+		bool hasExplicitBody = m_BodyAnimators != null && m_BodyAnimators.Length > 0;
+		if (!hasExplicitBody && (m_FallbackAnimators == null || m_FallbackAnimators.Length == 0))
 		{
-			m_Animators = GetComponentsInChildren<Animator>(true);
+			m_FallbackAnimators = GetComponentsInChildren<Animator>(true);
+		}
+
+		if (m_ReplayAnimationDriver == null)
+		{
+			Animator[] bodyAnimators = hasExplicitBody ? m_BodyAnimators : m_FallbackAnimators;
+			m_ReplayAnimationDriver = new ReplayPlayerAnimationDriver(
+				bodyAnimators,
+				m_TentacleAnimators,
+				m_TentacleMeshController);
 		}
 	}
 
