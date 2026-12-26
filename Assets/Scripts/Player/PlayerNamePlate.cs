@@ -87,7 +87,7 @@ public class PlayerNamePlate : MonoBehaviour
 		UpdateNamePlate();
 
 		// 自端末のプレイヤープロファイルが確定・更新された場合はシーン内の全ネームプレートを再評価
-		if (m_NetworkObject != null && m_NetworkObject.IsOwner)
+		if (IsLocalPlayerObject(m_NetworkObject))
 		{
 			RefreshAll();
 		}
@@ -206,8 +206,15 @@ public class PlayerNamePlate : MonoBehaviour
 	{
 		if (m_NameText == null) return;
 
+		GameObject targetObject = m_Profile != null ? m_Profile.gameObject : gameObject;
+		if (!TutorialScope.IsVisibleToLocalPlayer(targetObject))
+		{
+			m_NameText.gameObject.SetActive(false);
+			return;
+		}
+
 		// 自端末プレイヤーかつ非表示設定が有効な場合は非表示
-		bool isLocalOwner = (m_NetworkObject != null && m_NetworkObject.IsOwner);
+		bool isLocalOwner = IsLocalPlayerObject(m_NetworkObject);
 		if (isLocalOwner && m_HideOnLocalPlayer)
 		{
 			m_NameText.gameObject.SetActive(false);
@@ -256,11 +263,11 @@ public class PlayerNamePlate : MonoBehaviour
 			}
 		}
 
-		// 2. シーン内の全インスタンスからIsOwnerであるものを探索(フォールバック)
+		// 2. シーン内の全インスタンスからローカルプレイヤーを探索(フォールバック)
 		for (int i = 0; i < m_Instances.Count; i++)
 		{
 			var instance = m_Instances[i];
-			if (instance != null && instance.m_NetworkObject != null && instance.m_NetworkObject.IsOwner)
+			if (instance != null && IsLocalPlayerObject(instance.m_NetworkObject))
 			{
 				if (instance.m_Profile != null && instance.m_Profile.Team != ETeamType.None)
 				{
@@ -270,5 +277,22 @@ public class PlayerNamePlate : MonoBehaviour
 		}
 
 		return ETeamType.None;
+	}
+
+	private static bool IsLocalPlayerObject(NetworkObject networkObject)
+	{
+		if (networkObject == null)
+		{
+			return false;
+		}
+
+		if (NetworkManager.Singleton != null &&
+			NetworkManager.Singleton.LocalClient != null &&
+			NetworkManager.Singleton.LocalClient.PlayerObject != null)
+		{
+			return networkObject == NetworkManager.Singleton.LocalClient.PlayerObject;
+		}
+
+		return networkObject.IsPlayerObject && networkObject.IsOwner;
 	}
 }

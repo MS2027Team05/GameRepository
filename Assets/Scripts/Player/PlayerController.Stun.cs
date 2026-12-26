@@ -6,13 +6,26 @@ using UnityEngine;
 /// <summary>
 /// スタンの適用時刻と残り時間を管理し、空中では移動を保って着地後へ残り時間を引き継ぎます。
 /// </summary>
-public partial class PlayerController
+public partial class PlayerController : IStunnable
 {
 	private Coroutine m_StunCoroutine;
 	private bool m_IsStunned;
 	private bool m_IsStunnedOnFlying;
 	private double m_PendingStunExpiresAt;
 	private bool HasPendingAirStun => m_IsStunnedOnFlying && m_PendingStunExpiresAt > Time.timeAsDouble;
+
+	/// <summary>
+	/// サーバー側から発生時刻付きでスタンを適用します(IStunnable)。
+	/// </summary>
+	public void ApplyTimedStunServer(float duration, double serverAppliedAt)
+	{
+		if (!IsServer || !IsSpawned)
+		{
+			return;
+		}
+
+		ApplyTimedStunOwnerRpc(duration, serverAppliedAt);
+	}
 
 	/// <summary>
 	/// HostからOwnerへ通常のスタン適用を要求します。

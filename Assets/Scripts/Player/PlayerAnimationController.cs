@@ -27,6 +27,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 	private readonly PlayerAnimationState[] m_States = new PlayerAnimationState[6];
 	private PlayerAnimationPlayback[] m_Playback;
 	private IBallCarrier m_BallCarrier;
+	private IStunnable m_Stunnable;
 	private double m_LastRespawnStartedAt = double.NegativeInfinity;
 	private bool m_RespawnWasActive;
 	private bool m_LandingRecoveryWasActive;
@@ -55,6 +56,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 	private void Awake()
 	{
 		m_BallCarrier = GetComponent<IBallCarrier>();
+		m_Stunnable = GetComponent<IStunnable>();
 		m_StepGround = GetComponent<IGroundDetector>();
 		m_StepCapsule = GetComponent<CapsuleCollider>();
 		m_AimInputReceiver = GetComponent<PlayerInputReceiver>();
@@ -150,7 +152,7 @@ public sealed partial class PlayerAnimationController : NetworkBehaviour
 	{
 		if (CanControlAnimation)
 		{
-			bool stunned = m_PlayerController != null && m_PlayerController.IsStunned && !IsRespawning;
+			bool stunned = m_Stunnable != null && m_Stunnable.IsStunned && !IsRespawning;
 			Request(EPlayerAnimationChannel.Stun, stunned ? EPlayerAnimation.Stun : EPlayerAnimation.None);
 			UpdateThrowRequirements();
 			UpdateAnimationNotifications();

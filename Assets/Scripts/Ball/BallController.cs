@@ -79,6 +79,7 @@ public partial class BallController : NetworkBehaviour
 	private NetworkTransform m_NetworkTransform;
 	private BallPhysicsController m_BallPhysics;
 	private BallHoldAttachment m_HoldAttachment;
+	private TutorialScope m_TutorialScope;
 	private PlayerBallCarrier m_AppliedHolder;
 	private Vector3 m_InitialPosition;
 	private Quaternion m_InitialRotation;
@@ -86,6 +87,7 @@ public partial class BallController : NetworkBehaviour
 	private float m_BaseSensorRadius;
 	private bool m_HasCachedBaseColliderRadii;
 	public bool IsMatchPaused { get; private set; }
+	internal bool IsTutorialScoped => m_TutorialScope != null && m_TutorialScope.IsScoped;
 
 	private const float m_RepickupClearDistance = 2.2f;
 	private const float m_MaxRepickupLockDuration = 1.0f;
@@ -94,6 +96,7 @@ public partial class BallController : NetworkBehaviour
 	private bool m_HasRepickupLock;
 	private bool m_IsGoalPassThrough;
 	private ulong m_LastHolderClientId;
+	private ulong m_LastHolderNetworkObjectId;
 	private Transform m_LastHolderTransform;
 	private float m_RepickupUnlockTime;
 	private float m_RepickupLockMaxTime;
@@ -106,12 +109,13 @@ public partial class BallController : NetworkBehaviour
 	/// </summary>
 	public bool IsStealing => m_IsStealing;
 	internal PlayerBallCarrier CurrentHolder => HasHolder && m_AppliedHolder != null &&
-		m_AppliedHolder.OwnerClientId == CurrentHolderId ? m_AppliedHolder : null;
+		m_AppliedHolder.NetworkObjectId == CurrentHolderNetworkObjectId ? m_AppliedHolder : null;
 
 	// Host側で、最後の正常なシュートが味方パスとして受取可能か記録します。
 	private bool m_IsPassInFlight;
 	private ETeamType m_LastPasserTeam;
 	private ulong m_LastPasserClientId;
+	private ulong m_LastPasserNetworkObjectId;
 	private ulong m_LastAssistClientId;
 	private int m_CurrentPassChainCount;
 	private bool m_IsGoalHomingInFlight;
@@ -148,6 +152,12 @@ public partial class BallController : NetworkBehaviour
 	/// Host側で電撃により相手保持者からボールが引き剥がされた瞬間に通知します(奪取者ClientId, 被奪取者ClientId, 奪取者チーム, 被奪取者チーム, 引き剥がし座標)。
 	/// </summary>
 	public event Action<ulong, ulong, ETeamType, ETeamType, Vector3> BallStealStartedFromEnemy;
+
+	/// <summary>
+	/// サーバー側で保持者から電撃奪取によりボールが切り離された瞬間に通知します(奪取者ClientId, 被奪取者NetworkObjectId)。
+	/// チュートリアルNPCの奪取検知など、本戦/チュートリアル共通の個体識別通知に使用します。
+	/// </summary>
+	public event Action<ulong, ulong> BallDetachedByStealServer;
 
 	/// <summary>
 	/// 全クライアント向けに、電撃により保持者からボールが引き剥がされた瞬間に通知します(被奪取者ClientId, 被奪取者チーム, 奪取者チーム)。
@@ -229,6 +239,18 @@ public partial class BallController : NetworkBehaviour
 	}
 
 	/// <summary>
+	/// 現在ボールを所持しているアクターのNetworkObjectIdを取得します。
+	/// Hostプレイヤーとサーバー所有NPCの個体識別に利用します。
+	/// </summary>
+	public ulong CurrentHolderNetworkObjectId
+	{
+		get
+		{
+			return m_CurrentHolderNetworkObjectId.Value;
+		}
+	}
+
+	/// <summary>
 	/// 現在ボールに所持者が存在するか取得します。
 	/// </summary>
 	public bool HasHolder
@@ -304,6 +326,7 @@ public partial class BallController : NetworkBehaviour
 			GetComponent<Rigidbody>();
 		m_NetworkTransform = GetComponent<NetworkTransform>();
 		m_BallPhysics = GetComponent<BallPhysicsController>();
+		m_TutorialScope = GetComponent<TutorialScope>();
 		m_HoldAttachment = new BallHoldAttachment(transform, m_VisualRoot);
 		EnsureBaseColliderRadii();
 	}
@@ -323,6 +346,7 @@ public partial class BallController : NetworkBehaviour
 			m_IsPassInFlight = false;
 			m_LastPasserTeam = ETeamType.None;
 			m_LastPasserClientId = 0;
+			m_LastPasserNetworkObjectId = 0;
 			m_LastAssistClientId = 0;
 			m_CurrentPassChainCount = 0;
 			m_IsGoalHomingInFlight = false;
@@ -333,7 +357,7 @@ public partial class BallController : NetworkBehaviour
 			m_LastReleaseOrigin = m_InitialPosition;
 			m_WasFriendlyPassAssisted = false;
 			m_LastThrowerClientId.Value = 0;
-			SetMatchPaused(MatchManager.Instance != null && MatchManager.Instance.MatchState != MatchManager.EMatchState.Playing);
+			SetMatchPaused(!IsTutorialScoped && MatchManager.Instance != null && MatchManager.Instance.MatchState != MatchManager.EMatchState.Playing);
 		}
 		m_HasHolder.OnValueChanged +=
 			HandleHolderStateChanged;
@@ -509,7 +533,7 @@ public partial class BallController : NetworkBehaviour
 		UpdateRepickupLock();
 
 		if (m_HasRepickupLock &&
-			holderClientId == m_LastHolderClientId)
+			holderNetworkObjectId == m_LastHolderNetworkObjectId)
 		{
 			return false;
 		}
@@ -517,6 +541,11 @@ public partial class BallController : NetworkBehaviour
 		if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(
 			holderNetworkObjectId,
 			out NetworkObject holderNetworkObject))
+		{
+			return false;
+		}
+
+		if (!TutorialScope.CanInteract(gameObject, holderNetworkObject.gameObject))
 		{
 			return false;
 		}
@@ -567,6 +596,7 @@ public partial class BallController : NetworkBehaviour
 		bool wasPassInFlight = m_IsPassInFlight;
 		ETeamType previousPasserTeam = m_LastPasserTeam;
 		ulong previousPasserClientId = m_LastPasserClientId;
+		ulong previousPasserNetworkObjectId = m_LastPasserNetworkObjectId;
 		bool wasGoalHoming = m_IsGoalHomingInFlight;
 
 		PlayerNetworkProfile receiverProfile = holderNetworkObject.GetComponent<PlayerNetworkProfile>();
@@ -581,7 +611,7 @@ public partial class BallController : NetworkBehaviour
 			GameSoundBank.Audience(EGameSound.BallCatch));
 
 		bool isFriendlyPass = wasPassInFlight &&
-			holderClientId != previousPasserClientId &&
+			holderNetworkObjectId != previousPasserNetworkObjectId &&
 			previousPasserTeam != ETeamType.None &&
 			receiverProfile != null &&
 			receiverProfile.Team == previousPasserTeam;
@@ -643,6 +673,9 @@ public partial class BallController : NetworkBehaviour
 		if (newHolderNetworkObject.OwnerClientId != newHolderClientId)
 			return false;
 
+		if (!TutorialScope.CanInteract(gameObject, newHolderNetworkObject.gameObject))
+			return false;
+
 		PlayerBallCarrier newHolder =
 			newHolderNetworkObject.GetComponent<PlayerBallCarrier>();
 
@@ -696,7 +729,11 @@ public partial class BallController : NetworkBehaviour
 			m_CurrentHolderNetworkObjectId.Value = 0;
 			oldHolder.SetBallState(false);
 
-			if (stolenFromEnemy)
+			BallDetachedByStealServer?.Invoke(
+				newHolderClientId,
+				oldHolderNetworkObject.NetworkObjectId);
+
+			if (stolenFromEnemy && !IsTutorialScoped)
 			{
 				BallStealStartedFromEnemy?.Invoke(
 					newHolderNetworkObject.OwnerClientId,
@@ -713,6 +750,7 @@ public partial class BallController : NetworkBehaviour
 		m_IsShotInFlight.Value = false;
 		m_LastPasserTeam = ETeamType.None;
 		m_LastPasserClientId = 0;
+		m_LastPasserNetworkObjectId = 0;
 		m_LastAssistClientId = 0;
 		m_CurrentPassChainCount = 0;
 		m_IsGoalHomingInFlight = false;
@@ -824,6 +862,8 @@ public partial class BallController : NetworkBehaviour
 
 		ulong previousHolderClientId =
 			m_CurrentHolderId.Value;
+		ulong previousHolderNetworkObjectId =
+			m_CurrentHolderNetworkObjectId.Value;
 
 		TryGetCurrentHolderInfo(
 			out Transform previousHolderTransform,
@@ -831,6 +871,7 @@ public partial class BallController : NetworkBehaviour
 
 		StartRepickupLock(
 			previousHolderClientId,
+			previousHolderNetworkObjectId,
 			previousHolderTransform);
 
 		if (!DetachForHomingPass())
@@ -846,6 +887,7 @@ public partial class BallController : NetworkBehaviour
 
 		m_LastPasserTeam = passerTeam;
 		m_LastPasserClientId = previousHolderClientId;
+		m_LastPasserNetworkObjectId = previousHolderNetworkObjectId;
 		m_LastThrowerClientId.Value = previousHolderClientId;
 		m_IsPassInFlight = true;
 		m_IsShotInFlight.Value = true;
@@ -926,6 +968,8 @@ public partial class BallController : NetworkBehaviour
 
 		ulong previousHolderClientId =
 			m_CurrentHolderId.Value;
+		ulong previousHolderNetworkObjectId =
+			m_CurrentHolderNetworkObjectId.Value;
 
 		// TryShoot成功時のみ使用するパス元チーム・位置参照を先に取得しておきます。
 		TryGetCurrentHolderInfo(
@@ -934,6 +978,7 @@ public partial class BallController : NetworkBehaviour
 
 		StartRepickupLock(
 			previousHolderClientId,
+			previousHolderNetworkObjectId,
 			previousHolderTransform);
 
 		if (!DetachFromHolder(true))
@@ -960,6 +1005,7 @@ public partial class BallController : NetworkBehaviour
 
 		m_LastPasserTeam = passerTeam;
 		m_LastPasserClientId = previousHolderClientId;
+		m_LastPasserNetworkObjectId = previousHolderNetworkObjectId;
 		m_LastThrowerClientId.Value = previousHolderClientId;
 		m_IsPassInFlight = true;
 		m_IsShotInFlight.Value = true;
@@ -993,6 +1039,8 @@ public partial class BallController : NetworkBehaviour
 
 		ulong previousHolderClientId =
 			m_CurrentHolderId.Value;
+		ulong previousHolderNetworkObjectId =
+			m_CurrentHolderNetworkObjectId.Value;
 
 		TryGetCurrentHolderInfo(
 			out Transform previousHolderTransform,
@@ -1000,6 +1048,7 @@ public partial class BallController : NetworkBehaviour
 
 		StartRepickupLock(
 			previousHolderClientId,
+			previousHolderNetworkObjectId,
 			previousHolderTransform);
 
 		if (!DetachFromHolder())
@@ -1026,6 +1075,7 @@ public partial class BallController : NetworkBehaviour
 		m_IsShotInFlight.Value = false;
 		m_LastPasserTeam = ETeamType.None;
 		m_LastPasserClientId = 0;
+		m_LastPasserNetworkObjectId = 0;
 		m_LastAssistClientId = 0;
 		m_CurrentPassChainCount = 0;
 		m_IsGoalHomingInFlight = false;
@@ -1063,14 +1113,18 @@ public partial class BallController : NetworkBehaviour
 	}
 
 	/// <summary>
-	/// 指定プレイヤーに対する再キャッチ禁止状態を開始します。
+	/// 指定アクターに対する再キャッチ禁止状態を開始します。
 	/// </summary>
 	private void StartRepickupLock(
 		ulong holderClientId,
+		ulong holderNetworkObjectId,
 		Transform holderTransform)
 	{
 		m_LastHolderClientId =
 			holderClientId;
+
+		m_LastHolderNetworkObjectId =
+			holderNetworkObjectId;
 
 		m_LastHolderTransform =
 			holderTransform;
@@ -1139,6 +1193,7 @@ public partial class BallController : NetworkBehaviour
 	private void ClearRepickupLock()
 	{
 		m_HasRepickupLock = false;
+		m_LastHolderNetworkObjectId = 0;
 		m_LastHolderTransform = null;
 		m_RepickupUnlockTime = 0.0f;
 		m_RepickupLockMaxTime = 0.0f;
@@ -1146,7 +1201,18 @@ public partial class BallController : NetworkBehaviour
 
 	private bool CanPlayMatch()
 	{
-		return !IsMatchPaused && (MatchManager.Instance == null || MatchManager.Instance.MatchState == MatchManager.EMatchState.Playing);
+		if (IsMatchPaused)
+		{
+			return false;
+		}
+
+		// チュートリアル用スコープが設定されたボールは、本戦のMatchStateに依存せず稼働させます。
+		if (IsTutorialScoped)
+		{
+			return true;
+		}
+
+		return MatchManager.Instance == null || MatchManager.Instance.MatchState == MatchManager.EMatchState.Playing;
 	}
 
 	/// <summary>
@@ -1412,6 +1478,7 @@ public partial class BallController : NetworkBehaviour
 		ClearRepickupLock();
 		m_LastHolderClientId = 0;
 		m_LastPasserClientId = 0;
+		m_LastPasserNetworkObjectId = 0;
 		m_LastAssistClientId = 0;
 		m_CurrentPassChainCount = 0;
 		m_IsGoalHomingInFlight = false;

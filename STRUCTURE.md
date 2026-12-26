@@ -151,7 +151,7 @@ GameRepository/
 │   │   │   └── StageObjectBilateralPlacer.cs# 等間隔両端配置コンポーネント
 │   │   ├── Player/                  # プレイヤー制御・入力・物理・外見・リソース
 │   │   │   ├── PlayerController.cs          # [EntryPoint] プレイヤー状態統括・アクション調停・RPC窓口
-│   │   │   ├── Interfaces/                  # モジュール間インターフェース群 (IAimAssist, IAimGuide, IBallCarrier, ICameraEffect, IElectricAction, IGravityMover, IGroundDetector, ILockOnProvider, IMovingSurface, IPlayerResource, IPlayerRespawnHandler, ISurfaceMover)
+│   │   │   ├── Interfaces/                  # モジュール間インターフェース群 (IAimAssist, IAimGuide, IBallCarrier, ICameraEffect, IElectricAction, IGravityMover, IGroundDetector, ILockOnProvider, IMovingSurface, IPlayerResource, IPlayerRespawnHandler, IStunnable, ISurfaceMover)
 │   │   │   ├── PlayerNetworkProfile.cs      # プレイヤープロファイル同期
 │   │   │   ├── PlayerAppearance.cs          # 外見(性別モデル・12色・チーム色・電流色ソース)管理
 │   │   │   ├── PlayerAppearanceCatalog.cs   # 外見マテリアル・プレビュー色・共通発光管理ScriptableObject
@@ -177,6 +177,12 @@ GameRepository/
 │   │   │   ├── PlayerAnimationController.ThrowRelease.cs # 手離れ姿勢の一時評価・再生姿勢の復元
 │   │   │   ├── PlayerOutOfBoundsRespawner.cs# [EntryPoint] 範囲外検知・復帰要求
 │   │   │   └── PlayerEdgeDiagnostics.cs     # 接地境界脱落時の診断HUD描画
+│   │   ├── Tutorial/                # チュートリアルNPC・スコープ隔離制御
+│   │   │   ├── TutorialScope.cs             # 担当プレイヤー別NGO可視性制御・相互干渉防止ヘルパー
+│   │   │   ├── TutorialNpcController.cs     # [EntryPoint] チュートリアルNPC外部窓口・状態/スタン管理・イベント通知
+│   │   │   ├── TutorialNpcBallAction.cs     # 敵NPC電撃奪取・味方NPC追尾パス返球の実行制御
+│   │   │   ├── TutorialNpcProfilePreset.cs  # NPC役割・表示名・外見設定ScriptableObject
+│   │   │   └── ETutorialNpcRole.cs          # NPC役割(Enemy/Ally)Enum
 │   │   └── UI/                      # 汎用・画面別UI制御
 │   │       ├── GameSceneUIManager.cs        # [EntryPoint] ローカルPlayerへのHUD接続および観戦/リプレイ/カットシーン別表示制御
 │   │       ├── UIInputReceiver.cs           # UI系統入力検知・InputAction分離
@@ -315,3 +321,10 @@ GameRepository/
 - 所持・非所持それぞれの派生メッシュと5本の派生クリップは `Assets/Animation/Generated/` に置く。変形データはバイナリの専用コンテナ内に保持し、クリップは各方向の全変形チャンネルを明示して残留を防ぐ。
 - `Tools > Animation > Build Tentacle Aim Blend` が生成・接続・検証の入口となる。元素材から得た姿勢と実際のAnimator出力を身体側と共有する入力・位相で比較し、9方向のプレビューを `Logs/TentacleAimBlendPreview.png` に出力する。
 - 触手の描画層はメッシュ切り替えに伴うAnimator再設定時に数値・真偽パラメーターを保存・復元する。これにより方向ブレンドが一時的に中央へ戻ることを防ぐ。
+
+## チュートリアルNPC・スコープ隔離 (GameScene複数人同時運用)
+
+- `Tutorial/TutorialScope` がチュートリアル用NPCおよびチュートリアル用ボールに担当プレイヤーの `ClientId` を紐づけ、`NetworkObject.CheckObjectVisibility` で担当クライアント以外へのネットワーク可視性を遮断します。Host端末上でも `IsVisibleToLocalPlayer` / `CanInteract` により他エリアのNPC・ボールをロックオン・UI・シルエット・音響・衝突判定から除外します。
+- `BallController`・`PlayerBallCarrier`・`ElectricAction`・`LockOnManager`・`PlayerWorldTargetUI` の個体識別を `NetworkObjectId` ベースへ拡張し、Hostプレイヤー(`ClientId == 0`)とサーバー所有NPC(`OwnerClientId == 0`)のID衝突を防ぎます。
+- `Player/Interfaces/IStunnable` を `PlayerController` と `TutorialNpcController` の双方で実装し、`ElectricAction` および `PlayerAnimationController` から共通のスタン判定・適用経路を利用します。
+- `Tutorial/TutorialNpcController` が外部(チュートリアル管理・UI)からの初期化・奪取命令・返球命令・リセット・破棄窓口を提供し、実処理は `Tutorial/TutorialNpcBallAction` がインゲームと同一のアニメーション/引き寄せ/追尾パス経路で実行します。

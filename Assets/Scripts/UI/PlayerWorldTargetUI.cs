@@ -151,7 +151,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 
 	private BallController m_BallController;
 	private GoalController[] m_CachedGoals;
-	private ulong m_CachedBallHolderClientId = ulong.MaxValue;
+	private ulong m_CachedBallHolderNetworkObjectId = ulong.MaxValue;
 	private PlayerNetworkProfile m_CachedBallHolderProfile;
 
 	private float m_NextRefreshTime;
@@ -217,8 +217,8 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		public PlayerNetworkProfile m_Target;
 		public MarkerView m_View;
 
-		// 対象プレイヤーのClientId
-		public ulong m_OwnerClientId;
+		// 対象アクターのNetworkObjectId
+		public ulong m_NetworkObjectId;
 	}
 	/// <summary>
 	/// 赤・青のUIをまとめて管理します。
@@ -334,7 +334,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 
 		m_BallController = null;
 		m_CachedGoals = null;
-		m_CachedBallHolderClientId = ulong.MaxValue;
+		m_CachedBallHolderNetworkObjectId = ulong.MaxValue;
 		m_CachedBallHolderProfile = null;
 		m_NextRefreshTime = 0f;
 		m_WasLocalPlayerHoldingBall = false;
@@ -437,10 +437,13 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	/// </summary>
 	private void RefreshTargets()
 	{
-		// ボールは未取得時のみ検索
-		if (m_BallController == null)
+		// チュートリアル用ボールが存在する間はそちらを優先し、なければ本戦ボールを参照します。
+		BallController preferredBall = ResolvePreferredBall();
+		if (preferredBall != m_BallController)
 		{
-			m_BallController = FindFirstObjectByType<BallController>();
+			m_BallController = preferredBall;
+			m_CachedBallHolderNetworkObjectId = ulong.MaxValue;
+			m_CachedBallHolderProfile = null;
 		}
 
 		// ゴールを検索(初回のみシーンから取得して再利用)
@@ -518,7 +521,9 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				continue;
 			}
 
-			if (!networkObject.TryGetComponent(out PlayerNetworkProfile profile) || profile == m_LocalProfile)
+			if (!networkObject.TryGetComponent(out PlayerNetworkProfile profile) ||
+				profile == m_LocalProfile ||
+				!TutorialScope.IsVisibleToLocalPlayer(profile.gameObject))
 			{
 				continue;
 			}
@@ -543,7 +548,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 						{
 							m_Target = profile,
 							m_View = view,
-							m_OwnerClientId = networkObject.OwnerClientId
+							m_NetworkObjectId = networkObjectId
 						});
 				}
 			}
@@ -673,7 +678,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 
 		bool isLocalHolding =
 			hasHolder &&
-			m_BallController.CurrentHolderId == localClientId;
+			m_BallController.CurrentHolderNetworkObjectId == m_LocalNetworkObject.NetworkObjectId;
 
 		// 自分が投げたボールが飛行中か判定
 		bool isLocalThrowInFlight =
@@ -726,7 +731,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		if (hasHolder)
 		{
 			PlayerNetworkProfile holderProfile =
-				FindHolderProfile(m_BallController.CurrentHolderId);
+				FindHolderProfile(m_BallController.CurrentHolderNetworkObjectId);
 
 			if (holderProfile != null)
 			{
@@ -788,51 +793,66 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	}
 
 	/// <summary>
-	/// ClientIdからボールの所持者を検索します。
+	/// ローカルプレイヤーが参照すべきボール(スコープ付きチュートリアルボール優先、なければ本戦ボール)を解決します。
+	/// </summary>
+	private BallController ResolvePreferredBall()
+	{
+		if (m_LocalNetworkObject != null &&
+			TutorialScope.TryGetScopedBall(m_LocalNetworkObject.OwnerClientId, out BallController scopedBall))
+		{
+			return scopedBall;
+		}
+
+		if (MatchManager.Instance != null && MatchManager.Instance.MatchBall != null)
+		{
+			return MatchManager.Instance.MatchBall;
+		}
+
+		if (m_BallController != null && m_BallController.IsSpawned && !m_BallController.IsTutorialScoped)
+		{
+			return m_BallController;
+		}
+
+		BallController[] balls = FindObjectsByType<BallController>(FindObjectsSortMode.None);
+		for (int i = 0; i < balls.Length; i++)
+		{
+			BallController candidate = balls[i];
+			if (candidate != null && candidate.IsSpawned && !candidate.IsTutorialScoped)
+			{
+				return candidate;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// NetworkObjectIdからボールの所持者を検索します。
 	/// </summary>
 	private PlayerNetworkProfile FindHolderProfile(
-		ulong holderClientId)
+		ulong holderNetworkObjectId)
 	{
-		if (m_CachedBallHolderClientId == holderClientId && m_CachedBallHolderProfile != null)
+		if (m_CachedBallHolderNetworkObjectId == holderNetworkObjectId && m_CachedBallHolderProfile != null)
 		{
 			return m_CachedBallHolderProfile;
 		}
 
-		m_CachedBallHolderClientId = holderClientId;
+		m_CachedBallHolderNetworkObjectId = holderNetworkObjectId;
 		m_CachedBallHolderProfile = null;
 
-		if (NetworkManager.Singleton == null)
+		if (NetworkManager.Singleton == null || NetworkManager.Singleton.SpawnManager == null)
 		{
 			return null;
 		}
 
-		if (NetworkManager.Singleton.ConnectedClients.TryGetValue(holderClientId, out NetworkClient client) &&
-			client.PlayerObject != null &&
-			client.PlayerObject.TryGetComponent(out PlayerNetworkProfile connectedProfile))
+		if (NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(
+			holderNetworkObjectId,
+			out NetworkObject holderObject) &&
+			holderObject != null &&
+			holderObject.TryGetComponent(out PlayerNetworkProfile profile))
 		{
-			m_CachedBallHolderProfile = connectedProfile;
-			return m_CachedBallHolderProfile;
-		}
-
-		if (NetworkManager.Singleton.SpawnManager == null)
-		{
-			return null;
-		}
-
-		foreach (NetworkObject networkObject in
-			NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
-		{
-			if (networkObject == null ||
-				networkObject.OwnerClientId != holderClientId)
-			{
-				continue;
-			}
-
-			if (networkObject.TryGetComponent(out PlayerNetworkProfile profile))
-			{
-				m_CachedBallHolderProfile = profile;
-				return profile;
-			}
+			m_CachedBallHolderProfile = profile;
+			return profile;
 		}
 
 		return null;
@@ -948,7 +968,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 		if (m_BallController.HasHolder)
 		{
 			PlayerNetworkProfile holderProfile =
-				FindHolderProfile(m_BallController.CurrentHolderId);
+				FindHolderProfile(m_BallController.CurrentHolderNetworkObjectId);
 
 			if (holderProfile == null)
 			{
@@ -1054,7 +1074,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 				m_BallController != null &&
 				m_BallController.IsSpawned &&
 				m_BallController.HasHolder &&
-				m_BallController.CurrentHolderId == marker.m_OwnerClientId)
+				m_BallController.CurrentHolderNetworkObjectId == marker.m_NetworkObjectId)
 			{
 				SetObjectActiveIfChanged(marker.m_View.m_Root, false);
 				continue;

@@ -56,16 +56,29 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 		if (!m_IsCharging || ChargeRatio < 1f || m_PlayerResource == null || !m_PlayerResource.CanAfford(RequiredCost) ||
 			m_LockOnProvider == null || !m_LockOnProvider.HasValidTarget) return false;
 
-		var ball = MatchManager.Instance != null ? MatchManager.Instance.MatchBall : null;
 		var target = m_LockOnProvider.CurrentTargetObject;
-		if (ball == null || !ball.IsSpawned || ball.IsStealing || target == null ||
-			!IsInHitRange(target.transform.position)) return false;
+		if (target == null || !IsInHitRange(target.transform.position)) return false;
+		if (!TutorialScope.CanInteract(gameObject, target)) return false;
+
+		BallController ball = null;
+		if (m_LockOnProvider.CurrentTargetType == ELockOnTargetType.Ball)
+		{
+			ball = target.GetComponentInParent<BallController>();
+		}
+		else if (m_LockOnProvider.CurrentTargetType == ELockOnTargetType.EnemyPlayer)
+		{
+			PlayerBallCarrier enemyCarrier = target.GetComponentInParent<PlayerBallCarrier>();
+			ball = enemyCarrier != null ? enemyCarrier.HeldBall : null;
+		}
+
+		if (ball == null || !ball.IsSpawned || ball.IsStealing) return false;
+		if (!TutorialScope.CanInteract(gameObject, ball.gameObject)) return false;
 
 		bool targetsBall = m_LockOnProvider.CurrentTargetType == ELockOnTargetType.Ball && target == ball.gameObject;
 		if (!ball.HasHolder) return targetsBall;
 
 		var holder = ball.CurrentHolder;
-		if (holder == null || holder.OwnerClientId == OwnerClientId) return false;
+		if (holder == null || holder.NetworkObjectId == NetworkObjectId) return false;
 		if (holder != m_LastHolder)
 		{
 			m_LastHolder = holder;
@@ -349,12 +362,15 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 
 		if (targetType == ELockOnTargetType.EnemyPlayer)
 		{
-			PlayerController player =
-				target.GetComponentInParent<PlayerController>();
+			IStunnable stunnable =
+				target.GetComponentInParent<IStunnable>();
 
-			return player != null
-				? player.NetworkObject
-				: null;
+			if (stunnable is Component stunnableComponent)
+			{
+				return stunnableComponent.GetComponent<NetworkObject>();
+			}
+
+			return null;
 		}
 
 		return null;
@@ -378,8 +394,11 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 			return;
 		}
 
-		// 対象までの距離をサーバー側でも確認
+		// 対象までの距離とスコープをサーバー側でも確認
 		if (!IsInHitRange(targetNetworkObject.transform.position))
+			return;
+
+		if (!TutorialScope.CanInteract(gameObject, targetNetworkObject.gameObject))
 			return;
 
 		PlayerBallCarrier attackerCarrier =
@@ -425,9 +444,9 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 				return;
 			}
 
-			// 現在の所持者を取得
-			PlayerController previousHolder =
-				FindPlayerControllerByClientId(ball.CurrentHolderId);
+			// 現在の所持者をNetworkObjectIdで取得
+			NetworkObject previousHolder =
+				FindNetworkObjectById(ball.CurrentHolderNetworkObjectId);
 
 			if (previousHolder == null)
 				return;
@@ -446,18 +465,21 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 			Debug.Log(
 				"[Electric Debug] ボールに電撃が命中。奪取処理を開始します。");
 
-			TryStealAndStun(ball, previousHolder);
+			TryStealAndStun(ball, previousHolder, previousHolder.GetComponent<IStunnable>());
 
 			return;
 		}
 
-		// 敵プレイヤーに命中した場合
+		// 敵プレイヤーまたは敵NPCに命中した場合
 		if (targetType == ELockOnTargetType.EnemyPlayer)
 		{
-			PlayerController enemy =
-				targetNetworkObject.GetComponent<PlayerController>();
+			if (targetNetworkObject.NetworkObjectId == NetworkObjectId)
+				return;
 
-			if (enemy == null || enemy == GetComponent<PlayerController>())
+			IStunnable enemyStunnable =
+				targetNetworkObject.GetComponent<IStunnable>();
+
+			if (enemyStunnable == null)
 				return;
 
 			PlayerNetworkProfile enemyProfile =
@@ -479,7 +501,7 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 			}
 
 			PlayerBallCarrier enemyCarrier =
-				enemy.GetComponent<PlayerBallCarrier>();
+				targetNetworkObject.GetComponent<PlayerBallCarrier>();
 
 			if (enemyCarrier == null || !enemyCarrier.HasBall)
 			{
@@ -488,7 +510,21 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 				return;
 			}
 
-			// 敵が所持しているボールを検索
+			BallController heldBall = enemyCarrier.HeldBall;
+			if (heldBall != null &&
+				heldBall.IsSpawned &&
+				heldBall.HasHolder &&
+				heldBall.CurrentHolderNetworkObjectId == targetNetworkObject.NetworkObjectId &&
+				TutorialScope.CanInteract(gameObject, heldBall.gameObject))
+			{
+				Debug.Log(
+					"[Electric Debug] 敵に電撃が命中。ボール奪取を試みます。");
+
+				TryStealAndStun(heldBall, targetNetworkObject, enemyStunnable);
+				return;
+			}
+
+			// 保持参照が未解決の場合のみシーン内からフォールバック検索
 			BallController[] balls =
 				FindObjectsByType<BallController>(
 					FindObjectsSortMode.None);
@@ -498,13 +534,16 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 				if (ball == null || !ball.HasHolder)
 					continue;
 
-				if (ball.CurrentHolderId != enemy.OwnerClientId)
+				if (ball.CurrentHolderNetworkObjectId != targetNetworkObject.NetworkObjectId)
+					continue;
+
+				if (!TutorialScope.CanInteract(gameObject, ball.gameObject))
 					continue;
 
 				Debug.Log(
 					"[Electric Debug] 敵に電撃が命中。ボール奪取を試みます。");
 
-				TryStealAndStun(ball, enemy);
+				TryStealAndStun(ball, targetNetworkObject, enemyStunnable);
 
 				break;
 			}
@@ -512,10 +551,9 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 	}
 
 	/// <summary>
-	/// 指定されたClientIdのプレイヤーを検索します。
+	/// 指定されたNetworkObjectIdのNetworkObjectを検索します。
 	/// </summary>
-	private PlayerController FindPlayerControllerByClientId(
-		ulong clientId)
+	private NetworkObject FindNetworkObjectById(ulong networkObjectId)
 	{
 		if (NetworkManager.Singleton == null ||
 			NetworkManager.Singleton.SpawnManager == null)
@@ -523,23 +561,11 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 			return null;
 		}
 
-		foreach (NetworkObject networkObject in
-			NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
-		{
-			if (networkObject == null ||
-				networkObject.OwnerClientId != clientId)
-			{
-				continue;
-			}
+		NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(
+			networkObjectId,
+			out NetworkObject networkObject);
 
-			PlayerController player =
-				networkObject.GetComponent<PlayerController>();
-
-			if (player != null)
-				return player;
-		}
-
-		return null;
+		return networkObject;
 	}
 
 	/// <summary>
@@ -547,14 +573,15 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 	/// </summary>
 	private void TryStealAndStun(
 		BallController ball,
-		PlayerController previousHolder)
+		NetworkObject previousHolder,
+		IStunnable previousStunnable)
 	{
 		if (!IsServer ||
 			ball == null ||
 			previousHolder == null ||
 			!previousHolder.IsSpawned ||
 			!ball.HasHolder ||
-			ball.CurrentHolderId != previousHolder.OwnerClientId ||
+			ball.CurrentHolderNetworkObjectId != previousHolder.NetworkObjectId ||
 			ball.IsStealing)
 		{
 			return;
@@ -580,11 +607,14 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 			return;
 		}
 
-		previousHolder.ApplyTimedStunOwnerRpc(m_StunDuration, NetworkManager.ServerTime.Time);
+		previousStunnable?.ApplyTimedStunServer(m_StunDuration, NetworkManager.ServerTime.Time);
 
-		OnServerEnemyStunned?.Invoke(
-			OwnerClientId,
-			previousHolder.OwnerClientId);
+		if (previousHolder.IsPlayerObject)
+		{
+			OnServerEnemyStunned?.Invoke(
+				OwnerClientId,
+				previousHolder.OwnerClientId);
+		}
 
 		Debug.Log(
 			$"[Electric Debug] 奪取によるボール切り離し成功。敵にスタンを要求しました。Duration={m_StunDuration}");
