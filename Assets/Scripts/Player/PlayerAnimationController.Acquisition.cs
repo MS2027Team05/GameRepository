@@ -49,10 +49,12 @@ public sealed partial class PlayerAnimationController
 			bool isInProgressPhase = phase == EBallAcquisitionPhase.LiftUp ||
 				phase == EBallAcquisitionPhase.Catch ||
 				(byte)phase >= (byte)EBallAcquisitionPhase.Shot;
-			bool canPerform = m_PlayerController == null ||
-				(isInProgressPhase
-					? (m_PlayerController.IsMatchActionEnabled && !m_PlayerController.IsStunned)
-					: (m_PlayerController.CanPerformActions && !m_PlayerController.IsStunned));
+			bool isStunned = m_Stunnable != null && m_Stunnable.IsStunned;
+			bool canPerform = m_PlayerController == null
+				? !isStunned
+				: (isInProgressPhase
+					? (m_PlayerController.IsMatchActionEnabled && !isStunned)
+					: (m_PlayerController.CanPerformActions && !isStunned));
 			if (IsRespawning || IsStunPlaying ||
 				m_AcquisitionSettings == null || !m_AcquisitionSettings.IsConfigured ||
 				!canPerform)

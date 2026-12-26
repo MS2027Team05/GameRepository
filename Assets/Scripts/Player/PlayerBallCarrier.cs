@@ -1,4 +1,5 @@
-﻿using Unity.Netcode;
+﻿using System;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -38,10 +39,30 @@ public partial class PlayerBallCarrier :
 	private PlayerNetworkProfile m_PlayerNetworkProfile;
 	private bool m_HasBall;
 	private BallController m_HeldBall;
+	private bool m_AutoPickupEnabled = true;
 	private bool m_IsPassCharging;
 	private float m_PassChargeRatio;
 	private float m_NextPickupRetryTime;
 	private float m_LocalPickupSuppressUntil;
+
+	/// <summary>
+	/// ボール所持状態が変化した際に通知します(所持状態, 対象ボール)。
+	/// </summary>
+	public event Action<bool, BallController> BallStateChanged;
+
+	/// <summary>
+	/// 現在保持中のボール参照を取得します。
+	/// </summary>
+	public BallController HeldBall => m_HasBall ? m_HeldBall : null;
+
+	/// <summary>
+	/// 接触トリガーによる自動ボール取得を有効・無効に切り替えます。
+	/// NPCなど外部コマンドで取得を制御するアクターではfalseを設定します。
+	/// </summary>
+	public void SetAutoPickupEnabled(bool enabled)
+	{
+		m_AutoPickupEnabled = enabled;
+	}
 
 	/// <summary>
 	/// このプレイヤーが現在ボールを所持しているか取得します。
@@ -208,7 +229,8 @@ public partial class PlayerBallCarrier :
 		Collider other,
 		bool ignoreRetryInterval)
 	{
-		if (!IsOwner ||
+		if (!m_AutoPickupEnabled ||
+			!IsOwner ||
 			m_HasBall ||
 			(m_AcquisitionAnimation != null && m_AcquisitionAnimation.IsAcquisitionBusy) ||
 			Time.time < m_LocalPickupSuppressUntil)
@@ -245,6 +267,11 @@ public partial class PlayerBallCarrier :
 			return;
 		}
 
+		if (!TutorialScope.CanInteract(gameObject, ballController.gameObject))
+		{
+			return;
+		}
+
 		m_NextPickupRetryTime =
 			Time.time +
 			m_PickupRetryInterval;
@@ -275,6 +302,11 @@ public partial class PlayerBallCarrier :
 			ballNetworkObject.GetComponent<BallController>();
 
 		if (ballController == null)
+		{
+			return;
+		}
+
+		if (!TutorialScope.CanInteract(gameObject, ballController.gameObject))
 		{
 			return;
 		}
@@ -481,8 +513,18 @@ public partial class PlayerBallCarrier :
 			return false;
 		}
 
+		// 保持参照が一致する場合は全SpawnedObject探索をスキップします。
+		if (m_HeldBall != null &&
+			m_HeldBall.IsSpawned &&
+			m_HeldBall.HasHolder &&
+			m_HeldBall.CurrentHolderNetworkObjectId == NetworkObjectId)
+		{
+			ballController = m_HeldBall;
+			return true;
+		}
+
 		// Spawn済みオブジェクトから、
-		// このプレイヤーを所持者としているボールを探します。
+		// このアクターのNetworkObjectIdを所持者としているボールを探します。
 		foreach (NetworkObject networkObject in
 			NetworkManager.SpawnManager.SpawnedObjectsList)
 		{
@@ -499,8 +541,8 @@ public partial class PlayerBallCarrier :
 				continue;
 			}
 
-			if (candidate.CurrentHolderId !=
-				OwnerClientId)
+			if (candidate.CurrentHolderNetworkObjectId !=
+				NetworkObjectId)
 			{
 				continue;
 			}
@@ -531,6 +573,7 @@ public partial class PlayerBallCarrier :
 		}
 
 		m_HasBall = hasBall;
+		BallStateChanged?.Invoke(hasBall, m_HeldBall);
 		if (!hasBall)
 		{
 			// 正常射出では予約を先に取り出しているため、ここに残るのは未実行の予約だけです。
@@ -648,6 +691,12 @@ public partial class PlayerBallCarrier :
 			return;
 		}
 
+		if (targetType != ELockOnTargetType.EnemyGoal &&
+			!TutorialScope.CanInteract(gameObject, targetObject))
+		{
+			return;
+		}
+
 		// ---------------------------------
 		// ゴールの場合は座標で追尾する
 		// ---------------------------------
@@ -715,6 +764,11 @@ public partial class PlayerBallCarrier :
 		{
 			Debug.LogWarning(
 				"[PlayerBallCarrier] パス対象のNetworkObjectが見つかりません。");
+			return;
+		}
+
+		if (!TutorialScope.CanInteract(gameObject, targetNetworkObject.gameObject))
+		{
 			return;
 		}
 

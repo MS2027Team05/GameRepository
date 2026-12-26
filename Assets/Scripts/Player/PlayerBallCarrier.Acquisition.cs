@@ -8,6 +8,7 @@ public partial class PlayerBallCarrier
 {
 	private PlayerAnimationController m_AcquisitionAnimation;
 	private ElectricAction m_AcquisitionElectric;
+	private IStunnable m_AcquisitionStunnable;
 	private BallController m_ServerPullBall;
 	private uint m_ServerAcquisitionGeneration;
 	private uint m_ClientAcquisitionGeneration;
@@ -24,6 +25,7 @@ public partial class PlayerBallCarrier
 	{
 		m_AcquisitionAnimation = GetComponent<PlayerAnimationController>();
 		m_AcquisitionElectric = GetComponent<ElectricAction>();
+		m_AcquisitionStunnable = GetComponent<IStunnable>();
 	}
 
 	public bool CanPickUpBallServer()
@@ -69,7 +71,7 @@ public partial class PlayerBallCarrier
 	public bool IsPullReservationValid(BallController ball)
 	{
 		return m_ServerPullBall == ball && m_AcquisitionAnimation != null && !m_AcquisitionAnimation.IsRespawning &&
-			(m_PlayerController == null || !m_PlayerController.IsStunned);
+			(m_AcquisitionStunnable == null || !m_AcquisitionStunnable.IsStunned);
 	}
 
 	public void NotifyPullContainServer(double startedAt) => SendPullStage(EBallAcquisitionPhase.Contain, startedAt);
@@ -100,7 +102,8 @@ public partial class PlayerBallCarrier
 		if (generation != m_ClientAcquisitionGeneration) m_AwaitingThrowResult = false;
 		// 電撃操作が切り替わって再生を省く場合も、投球の照合にはHostが発行した最新の番号を使います。
 		m_ClientAcquisitionGeneration = generation;
-		if (pull && (m_AcquisitionElectric == null || electricVersion != m_AcquisitionElectric.ElectricRequestVersion)) return;
+		// ElectricActionを持たないNPCでは、サーバーが発行した取得番号の順序検証のみで引き寄せ段階を反映します。
+		if (pull && m_AcquisitionElectric != null && electricVersion != m_AcquisitionElectric.ElectricRequestVersion) return;
 		if (!pull && phase != EBallAcquisitionPhase.None)
 		{
 			airborne = phase == EBallAcquisitionPhase.Catch && m_PlayerController != null && m_PlayerController.IsFalling &&
@@ -128,6 +131,19 @@ public partial class PlayerBallCarrier
 
 	[ServerRpc]
 	private void CancelPullServerRpc(uint version) => CancelPullServer(version);
+
+	/// <summary>
+	/// サーバー側でNPC等の引き寄せキャンセルを直接要求します。
+	/// </summary>
+	public void CancelPullByServer(uint version)
+	{
+		if (!IsServer)
+		{
+			return;
+		}
+
+		CancelPullServer(version);
+	}
 
 	private void CancelPullServer(uint version)
 	{

@@ -17,7 +17,7 @@ public sealed partial class PlayerAnimationController
 	/// <summary>アニメーション適用後、左右それぞれの足先が移動面に入った瞬間を所有端末で検出します。</summary>
 	private void SampleFootsteps()
 	{
-		if (!IsSpawned || !IsOwner || !IsMoving || m_StepGround == null || m_StepCapsule == null || !m_PlayerController.IsIdle)
+		if (!IsSpawned || !IsOwner || !IsMoving || m_StepGround == null || m_StepCapsule == null || m_PlayerController == null || !m_PlayerController.IsIdle)
 		{
 			m_SamplingFeet = false;
 			m_PendingFootstep = false;

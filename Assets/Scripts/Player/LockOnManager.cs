@@ -591,6 +591,7 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		{
 			if (ball == null ||
 				!ball.gameObject.activeInHierarchy ||
+				!TutorialScope.CanInteract(gameObject, ball.gameObject) ||
 				IsBallHeldByAlly(ball, players))
 			{
 				continue;
@@ -630,7 +631,8 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		{
 			if (profile == null ||
 				profile.gameObject == gameObject ||
-				!profile.gameObject.activeInHierarchy)
+				!profile.gameObject.activeInHierarchy ||
+				!TutorialScope.CanInteract(gameObject, profile.gameObject))
 			{
 				continue;
 			}
@@ -686,12 +688,18 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 			return false;
 		}
 
-		if (activeBall != null && activeBall.IsSpawned && profile.IsSpawned)
+		if (profile.TryGetComponent(out PlayerBallCarrier carrier))
 		{
-			return activeBall.HasHolder && activeBall.CurrentHolderId == profile.OwnerClientId;
+			return carrier.HasBall;
 		}
 
-		return profile.TryGetComponent(out PlayerBallCarrier carrier) && carrier.HasBall;
+		if (activeBall != null && activeBall.IsSpawned && profile.IsSpawned &&
+			TutorialScope.CanInteract(profile.gameObject, activeBall.gameObject))
+		{
+			return activeBall.HasHolder && activeBall.CurrentHolderNetworkObjectId == profile.NetworkObjectId;
+		}
+
+		return false;
 	}
 
 	private bool IsBallHeldByAlly(BallController ball, PlayerNetworkProfile[] players)
@@ -725,7 +733,7 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 				for (int i = 0; i < players.Length; i++)
 				{
 					PlayerNetworkProfile profile = players[i];
-					if (profile != null && profile.IsSpawned && profile.OwnerClientId == ball.CurrentHolderId)
+					if (profile != null && profile.IsSpawned && profile.NetworkObjectId == ball.CurrentHolderNetworkObjectId)
 					{
 						return profile.Team == myTeam;
 					}
