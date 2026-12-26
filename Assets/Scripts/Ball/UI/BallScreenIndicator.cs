@@ -135,6 +135,19 @@ public class BallScreenIndicator : MonoBehaviour
 		HideAllIndicators();
 	}
 
+	private bool ShouldHideTutorialIndicator()
+	{
+		NetworkManager network = NetworkManager.Singleton;
+		if (network == null) return false;
+		MatchManager match = MatchManager.Instance;
+		if (match != null && match.IsTutorialIsolationActive && network.LocalClient?.PlayerObject != null)
+		{
+			// 個別課題中は自分のボールも非表示。自由練習中は本番用ボールの表示だけ戻します。
+			return match.ShouldHideTutorialMarkers(network.LocalClientId) || m_BallController.IsTutorialBall;
+		}
+		return !m_BallController.CanInteractWithClient(network.LocalClientId);
+	}
+
 	/// <summary>
 	/// ボールの画面位置、距離、所持状態に応じて
 	/// 表示するIndicatorを更新します。
@@ -149,6 +162,7 @@ public class BallScreenIndicator : MonoBehaviour
 		}
 
 		if (m_BallController == null ||
+			ShouldHideTutorialIndicator() ||
 			m_Canvas == null ||
 			m_CanvasRectTransform == null)
 		{

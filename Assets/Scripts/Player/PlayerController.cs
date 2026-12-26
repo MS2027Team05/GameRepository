@@ -96,6 +96,9 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	private bool m_UsedAimMove;
 	// 飛行開始から着地完了までのセッション中か(GravityMoverの停止後も着地後処理の1回保証に使用)
 	private bool m_IsFlightActive;
+	// 特殊移動開始時の課題を保持し、F8や再配置を挟んだ古い着地通知を除外します。
+	private uint m_TutorialMoveSequence;
+	private int m_TutorialMoveStepIndex = -1;
 
 	// 試合進行によるアクション許可フラグ(カウントダウン中・演出中はfalse)
 	private bool m_IsMatchActionEnabled = true;
@@ -246,6 +249,11 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	private void CompleteLanding(Vector3 point)
 	{
+		bool completedTutorialMove = IsOwner && IsSpawned && m_IsFlightActive &&
+			m_TutorialMoveStepIndex >= 0 && IsMatchActionEnabled && !IsStunned && !HasPendingAirStun;
+		int tutorialMoveStepIndex = m_TutorialMoveStepIndex;
+		uint tutorialMoveSequence = m_TutorialMoveSequence;
+		m_TutorialMoveStepIndex = -1;
 		m_HasPendingAirMove = false;
 		if (m_IsFlightActive)
 		{
@@ -262,6 +270,10 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		}
 
 		m_AimGuide?.EndLandingTracking();
+		if (completedTutorialMove)
+		{
+			MatchManager.Instance?.NotifyLocalTutorialSpecialMoveLanded(tutorialMoveSequence, tutorialMoveStepIndex);
+		}
 	}
 
 	private void BindInputEvents()
@@ -816,6 +828,12 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		m_CameraEffect?.PlayFallEffect();
 		if (IsOwner)
 		{
+			m_TutorialMoveStepIndex = -1;
+			MatchManager match = MatchManager.Instance;
+			if (match != null)
+			{
+				match.TryCaptureLocalTutorialSpecialMove(out m_TutorialMoveSequence, out m_TutorialMoveStepIndex);
+			}
 			EmitMovementSound(EGameSound.SpecialMove);
 			OnLocalPlayerAirMoveStarted?.Invoke(OwnerClientId);
 		}
@@ -908,9 +926,20 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		UpdateRemoteMovingEffectPositions();
 	}
 
+	private bool m_IsTutorialPresentationHidden;
+
+	internal void SetTutorialPresentationHidden(bool hidden)
+	{
+		if (m_IsTutorialPresentationHidden == hidden) return;
+		m_IsTutorialPresentationHidden = hidden;
+		if (hidden) StopActionAudio();
+		if (IsSpawned && !IsOwner) ApplyRemoteMovingEffectState();
+	}
+
 	private void ApplyRemoteMovingEffectState()
 	{
-		bool isActive = m_NetIsMovingEffectActive.Value;
+		bool isActive = m_NetIsMovingEffectActive.Value && !m_IsTutorialPresentationHidden &&
+			!(MatchManager.Instance != null && MatchManager.Instance.ShouldHideTutorialPlayer(OwnerClientId));
 		if (m_MovingEffect != null && m_MovingEffect.activeSelf != isActive)
 		{
 			m_MovingEffect.SetActive(isActive);
@@ -941,6 +970,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		if (!preserveFlightState)
 		{
 			m_IsFlightActive = false;
+			m_TutorialMoveStepIndex = -1;
 		}
 		CancelPendingMoveAction(false);
 
@@ -1364,17 +1394,53 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 	/// </summary>
 	public void PrepareForRestart(Vector3 position, Quaternion rotation, bool preserveCameraOrientation = false)
 	{
+		PreparePlacement(position, rotation, preserveCameraOrientation, -1);
+	}
+
+	/// <summary>
+	/// チュートリアル用の再配置要求。課題番号をOwnerへ同時に伝えます。
+	/// </summary>
+	internal void PrepareForTutorialStep(Vector3 position, Quaternion rotation, int stepIndex, bool forceRespawn)
+	{
+		PreparePlacement(position, rotation, false, stepIndex, forceRespawn);
+	}
+
+	private void PreparePlacement(Vector3 position, Quaternion rotation, bool preserveCameraOrientation, int tutorialStepIndex, bool forceRespawn = true)
+	{
 		if (!IsServer || !IsSpawned) return;
 		IsReadyForRestart = false;
 		m_RestartSequence++;
-		PrepareForRestartOwnerRpc(position, rotation, m_RestartSequence, preserveCameraOrientation);
+		PrepareForRestartOwnerRpc(position, rotation, m_RestartSequence, preserveCameraOrientation, tutorialStepIndex, forceRespawn);
 	}
 
 	[Rpc(SendTo.Owner)]
-	private void PrepareForRestartOwnerRpc(Vector3 position, Quaternion rotation, uint sequence, bool preserveCameraOrientation)
+	private void PrepareForRestartOwnerRpc(Vector3 position, Quaternion rotation, uint sequence, bool preserveCameraOrientation, int tutorialStepIndex, bool forceRespawn)
 	{
+		// Ownerの現在位置で判定し、新しい範囲を同じRPCで反映します。
+		if (TryGetComponent(out PlayerOutOfBoundsRespawner outOfBounds))
+		{
+			outOfBounds.SetTutorialStepIndex(tutorialStepIndex);
+		}
+
+		MatchManager match = MatchManager.Instance;
+		if (!forceRespawn && tutorialStepIndex >= 0 && match != null &&
+			match.TryGetTutorialStep(tutorialStepIndex, out TutorialStep step) &&
+			step.Contains(transform.position))
+		{
+			// 範囲内では移動、カメラ、リソースを一切初期化しません。
+			ConfirmRestartServerRpc(sequence);
+			return;
+		}
+
 		SetMatchActionEnabled(false);
-		Respawn(position, rotation, preserveCameraOrientation);
+		if (tutorialStepIndex >= 0)
+		{
+			RespawnForTutorialStep(tutorialStepIndex, position, rotation);
+		}
+		else
+		{
+			Respawn(position, rotation, preserveCameraOrientation);
+		}
 		m_PlayerResource?.ResetToFull();
 		ConfirmRestartServerRpc(sequence);
 	}
@@ -1446,7 +1512,21 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		Respawn(position, rotation, false);
 	}
 
-	private void Respawn(Vector3 position, Quaternion rotation, bool preserveCameraOrientation)
+	internal void RespawnForTutorialStep(int stepIndex, Vector3 fallbackPosition, Quaternion fallbackRotation)
+	{
+		MatchManager match = MatchManager.Instance;
+		if (match != null && TryGetComponent(out CapsuleCollider capsule) &&
+			match.TryResolveTutorialPlayerSpawn(stepIndex, capsule, out Vector3 position, out Quaternion rotation))
+		{
+			Respawn(position, rotation, false, true, true);
+			return;
+		}
+
+		Debug.LogWarning("[PlayerController] チュートリアルの近傍Groundを取得できません。設定されたSpawn Pointを使用します。", this);
+		Respawn(fallbackPosition, fallbackRotation, false, false, true);
+	}
+
+	private void Respawn(Vector3 position, Quaternion rotation, bool preserveCameraOrientation, bool tutorialGrounded = false, bool tutorialPlacement = false)
 	{
 		if (!IsOwner)
 		{
@@ -1486,6 +1566,10 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		m_IsStunned = false;
 		m_UsedAimMove = false;
 		m_SurfaceMover?.ResetMovement();
+		if (tutorialGrounded && m_GroundDetector is PlayerGroundDetector ground)
+		{
+			ground.SetLandedNormal(rotation * Vector3.up);
+		}
 		m_GroundDetector?.DetectGround(Vector3.zero, 0f);
 		m_CameraEffect?.ResetForRespawn(position, rotation, preserveCameraOrientation);
 		m_AnimationController?.ResetForRespawn();
@@ -1493,7 +1577,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 		{
 			m_MatchRigidbody.isKinematic = true;
 		}
-		EmitMovementSound(EGameSound.Respawn);
+		EmitMovementSound(EGameSound.Respawn, localOnly: tutorialPlacement);
 	}
 
 	/// <summary>
@@ -1518,6 +1602,7 @@ public partial class PlayerController : NetworkBehaviour, IPlayerRespawnHandler,
 
 	public override void OnNetworkDespawn()
 	{
+		MatchManager.Instance?.HandleTutorialPlayerDespawned(this);
 		StopActionAudio();
 		m_LastMovingEffectEndPointSentAt = double.NegativeInfinity;
 		m_IsMoveActionHeld = false;

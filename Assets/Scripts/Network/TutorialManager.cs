@@ -1,164 +1,218 @@
-﻿using System.Collections;
+﻿using System;
+using System.Collections.Generic;
 using Unity.Netcode;
-using UnityEngine;
-using UnityEngine.SceneManagement;
 
 /// <summary>
-/// チーム別チュートリアルシーンでの進行・同期待ち合わせ・ゲームシーン遷移を統括するクラス。
-/// RedチームエリアおよびBlueチームエリアでの練習進捗を管理し、完了または制限時間経過によりGameSceneへ一括同期遷移します。
+/// 個人別チュートリアルの進行状態です。
 /// </summary>
-public class TutorialManager : NetworkBehaviour
+internal enum ETutorialPlayerPhase : byte
 {
-	public static TutorialManager Instance { get; private set; }
+	PreparingStep,
+	ActiveStep,
+	PreparingPractice,
+	FreePractice,
+	StepCleared,
+}
 
-	[Header("シーン遷移先")]
-	[SerializeField] private string m_GameSceneName;
-	[SerializeField] private string m_LevelDesignSceneName;
+/// <summary>
+/// サーバー時刻を基準とした課題達成演出の有効区間です。
+/// </summary>
+internal struct TutorialStepClearTiming : INetworkSerializable, IEquatable<TutorialStepClearTiming>
+{
+	private double m_StartedAt;
+	private double m_EndsAt;
 
-	[Header("チュートリアル設定")]
-	[SerializeField] private float m_TutorialTimeLimitSeconds;
+	public double EndsAt => m_EndsAt;
+	public bool IsActive => m_EndsAt > m_StartedAt;
 
-	[Header("チーム別完了状態")]
-	private readonly NetworkVariable<bool> m_IsRedTeamCompleted = new NetworkVariable<bool>(
-		false,
-		NetworkVariableReadPermission.Everyone,
-		NetworkVariableWritePermission.Server);
-
-	private readonly NetworkVariable<bool> m_IsBlueTeamCompleted = new NetworkVariable<bool>(
-		false,
-		NetworkVariableReadPermission.Everyone,
-		NetworkVariableWritePermission.Server);
-
-	private bool m_IsTransitioning;
-	private Coroutine m_TimerCoroutine;
-
-	public bool IsRedTeamCompleted { get => m_IsRedTeamCompleted.Value; }
-	public bool IsBlueTeamCompleted { get => m_IsBlueTeamCompleted.Value; }
-
-	private void Awake()
+	public TutorialStepClearTiming(double startedAt, float duration)
 	{
-		if (Instance != null && Instance != this)
-		{
-			Destroy(gameObject);
-			return;
-		}
-
-		Instance = this;
+		m_StartedAt = startedAt;
+		m_EndsAt = startedAt + duration;
 	}
 
-	public override void OnNetworkSpawn()
+	public float GetRemainingRatio(double serverTime)
 	{
-		if (IsServer)
-		{
-			m_IsRedTeamCompleted.Value = false;
-			m_IsBlueTeamCompleted.Value = false;
+		if (!IsActive) return 0f;
+		return (float)Math.Max(0d, Math.Min(1d, (m_EndsAt - serverTime) / (m_EndsAt - m_StartedAt)));
+	}
 
-			float limit = m_TutorialTimeLimitSeconds > 0f ? m_TutorialTimeLimitSeconds : 90f;
-			m_TimerCoroutine = StartCoroutine(TutorialTimerRoutine(limit));
+	public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+	{
+		serializer.SerializeValue(ref m_StartedAt);
+		serializer.SerializeValue(ref m_EndsAt);
+	}
+
+	public bool Equals(TutorialStepClearTiming other) =>
+		m_StartedAt.Equals(other.m_StartedAt) && m_EndsAt.Equals(other.m_EndsAt);
+
+	public override bool Equals(object obj) => obj is TutorialStepClearTiming other && Equals(other);
+	public override int GetHashCode() => HashCode.Combine(m_StartedAt, m_EndsAt);
+}
+
+internal struct TutorialPlayerProgress : INetworkSerializable, IEquatable<TutorialPlayerProgress>
+{
+	private ulong m_ClientId;
+	private int m_StepIndex;
+	private ETutorialPlayerPhase m_Phase;
+	private TutorialStepClearTiming m_ClearTiming;
+
+	public ulong ClientId => m_ClientId;
+	public int StepIndex => m_StepIndex;
+	public ETutorialPlayerPhase Phase => m_Phase;
+	public TutorialStepClearTiming ClearTiming => m_ClearTiming;
+	public bool IsCompleted => m_Phase == ETutorialPlayerPhase.PreparingPractice ||
+		m_Phase == ETutorialPlayerPhase.FreePractice;
+
+	public TutorialPlayerProgress(ulong clientId, int stepIndex, ETutorialPlayerPhase phase,
+		TutorialStepClearTiming clearTiming = default)
+	{
+		m_ClientId = clientId;
+		m_StepIndex = stepIndex;
+		m_Phase = phase;
+		m_ClearTiming = clearTiming;
+	}
+
+	public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+	{
+		serializer.SerializeValue(ref m_ClientId);
+		serializer.SerializeValue(ref m_StepIndex);
+		byte phase = (byte)m_Phase;
+		serializer.SerializeValue(ref phase);
+		serializer.SerializeValue(ref m_ClearTiming);
+		if (serializer.IsReader)
+		{
+			m_Phase = (ETutorialPlayerPhase)phase;
 		}
 	}
 
-	public override void OnNetworkDespawn()
+	public bool Equals(TutorialPlayerProgress other)
 	{
-		if (m_TimerCoroutine != null)
-		{
-			StopCoroutine(m_TimerCoroutine);
-			m_TimerCoroutine = null;
-		}
-
-		base.OnNetworkDespawn();
+		return m_ClientId == other.m_ClientId && m_StepIndex == other.m_StepIndex &&
+			m_Phase == other.m_Phase && m_ClearTiming.Equals(other.m_ClearTiming);
 	}
 
-	public override void OnDestroy()
-	{
-		if (Instance == this)
-		{
-			Instance = null;
-		}
+	public override bool Equals(object obj) => obj is TutorialPlayerProgress other && Equals(other);
+	public override int GetHashCode() => HashCode.Combine(m_ClientId, m_StepIndex, m_Phase, m_ClearTiming);
+}
 
-		base.OnDestroy();
+/// <summary>
+/// 試合開始前のチュートリアル参加者と個人別完了状態を管理します。
+/// 同期およびフェーズ遷移はMatchManagerが担当します。
+/// </summary>
+internal sealed class TutorialManager
+{
+	private static string m_QueuedSceneName;
+	private static bool m_QueuedTutorialEnabled;
+
+	private readonly NetworkList<TutorialPlayerProgress> m_Players;
+
+	public TutorialManager(NetworkList<TutorialPlayerProgress> players)
+	{
+		m_Players = players;
+	}
+
+	public bool AreAllParticipantsReadyForFirstStep => AreAllParticipantsInPhase(ETutorialPlayerPhase.ActiveStep);
+	public bool AreAllParticipantsReadyForMatch => AreAllParticipantsInPhase(ETutorialPlayerPhase.FreePractice);
+
+	private bool AreAllParticipantsInPhase(ETutorialPlayerPhase phase)
+	{
+		if (m_Players.Count == 0) return false;
+		for (int i = 0; i < m_Players.Count; i++)
+		{
+			if (m_Players[i].Phase != phase) return false;
+		}
+		return true;
+	}
+
+	public static int FindPlayerIndex(NetworkList<TutorialPlayerProgress> players, ulong clientId)
+	{
+		for (int i = 0; i < players.Count; i++)
+		{
+			if (players[i].ClientId == clientId) return i;
+		}
+		return -1;
+	}
+
+	public void SetProgress(int listIndex, int stepIndex, ETutorialPlayerPhase phase,
+		TutorialStepClearTiming clearTiming = default)
+	{
+		TutorialPlayerProgress previous = m_Players[listIndex];
+		m_Players[listIndex] = new TutorialPlayerProgress(previous.ClientId, stepIndex, phase, clearTiming);
 	}
 
 	/// <summary>
-	/// 指定チームのチュートリアル完了を通知します。
-	/// クライアント側から呼び出された場合はServerRpcを経由してサーバーに報告します。
+	/// ロビーで確定した今回の設定を、次のMatchManagerの初期化にだけ引き継ぎます。
+	/// 呼び出しはサーバー側に限定します。
 	/// </summary>
-	public void MarkTeamCompleted(ETeamType team)
+	public static void QueueNextMatch(string sceneName, bool tutorialEnabled)
 	{
-		if (team == ETeamType.None) return;
-
-		if (IsServer)
-		{
-			SetTeamCompletedServer(team);
-		}
-		else
-		{
-			NotifyTeamCompletedServerRpc(team);
-		}
+		m_QueuedSceneName = sceneName;
+		m_QueuedTutorialEnabled = tutorialEnabled;
 	}
 
-	[Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-	private void NotifyTeamCompletedServerRpc(ETeamType team)
+	public static bool ConsumeQueuedTutorial(string sceneName)
 	{
-		SetTeamCompletedServer(team);
+		bool enabled = m_QueuedSceneName == sceneName && m_QueuedTutorialEnabled;
+		ClearQueuedMatch();
+		return enabled;
 	}
 
-	private void SetTeamCompletedServer(ETeamType team)
+	public static void ClearQueuedMatch()
 	{
-		if (!IsServer || m_IsTransitioning) return;
-
-		if (team == ETeamType.Red)
-		{
-			m_IsRedTeamCompleted.Value = true;
-		}
-		else if (team == ETeamType.Blue)
-		{
-			m_IsBlueTeamCompleted.Value = true;
-		}
-
-		// 両チーム完了した場合はゲームシーンへ遷移
-		if (m_IsRedTeamCompleted.Value && m_IsBlueTeamCompleted.Value)
-		{
-			TransitionToGameScene();
-		}
-	}
-
-	private IEnumerator TutorialTimerRoutine(float limitSeconds)
-	{
-		yield return new WaitForSeconds(limitSeconds);
-
-		if (!m_IsTransitioning && IsServer)
-		{
-			TransitionToGameScene();
-		}
+		m_QueuedSceneName = null;
+		m_QueuedTutorialEnabled = false;
 	}
 
 	/// <summary>
-	/// スタッフまたはホストによる手動スキップを行い、即座にゲームシーンへ遷移させます。
+	/// ロビーの表示端末数ではなく、実際に操作キャラが生成された参加者を登録します。
+	/// 観戦者や観戦専用ホストはPlayerObjectを持たないため対象外です。
 	/// </summary>
-	public void ForceSkipToGameScene()
+	public void Begin(NetworkManager networkManager)
 	{
-		if (!IsServer || m_IsTransitioning) return;
-		TransitionToGameScene();
+		Clear();
+		foreach (NetworkClient client in networkManager.ConnectedClientsList)
+		{
+			if (IsPlayingClient(client))
+			{
+				m_Players.Add(new TutorialPlayerProgress(client.ClientId, 0, ETutorialPlayerPhase.PreparingStep));
+			}
+		}
 	}
 
-	private void TransitionToGameScene()
+	public static bool ArePlayingClientsSceneReady(NetworkManager networkManager, HashSet<ulong> sceneReadyClients)
 	{
-		if (!IsServer || m_IsTransitioning) return;
-		m_IsTransitioning = true;
-
-		if (m_TimerCoroutine != null)
+		foreach (NetworkClient client in networkManager.ConnectedClientsList)
 		{
-			StopCoroutine(m_TimerCoroutine);
-			m_TimerCoroutine = null;
+			if (IsPlayingClient(client) && !sceneReadyClients.Contains(client.ClientId))
+			{
+				return false;
+			}
 		}
+		return true;
+	}
 
-		string targetScene = !string.IsNullOrEmpty(m_GameSceneName) ? m_GameSceneName : "GameScene";
+	private static bool IsPlayingClient(NetworkClient client)
+	{
+		NetworkObject playerObject = client.PlayerObject;
+		return playerObject != null && playerObject.IsSpawned &&
+			playerObject.TryGetComponent<PlayerController>(out _);
+	}
 
-		if (NetworkManager.Singleton != null && NetworkManager.Singleton.SceneManager != null)
+	public void RemoveParticipant(ulong clientId)
+	{
+		int index = FindPlayerIndex(m_Players, clientId);
+		if (index >= 0)
 		{
-			NetworkSceneTimeoutController.LoadNetworkScene(targetScene, LoadSceneMode.Single);
+			m_Players.RemoveAt(index);
+		}
+	}
+
+	public void Clear()
+	{
+		if (m_Players.Count > 0)
+		{
+			m_Players.Clear();
 		}
 	}
 }
-

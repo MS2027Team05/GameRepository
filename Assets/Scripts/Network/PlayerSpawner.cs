@@ -190,6 +190,34 @@ public class PlayerSpawner : NetworkBehaviour
 		}
 	}
 
+	/// <summary>
+	/// 課題を完了したプレイヤーを本番ステージの既存初期配置へ移動させます。
+	/// 降下演出は後続実装でこの再配置経路に接続します。
+	/// </summary>
+	internal bool PreparePlayerForTutorialExit(ulong clientId)
+	{
+		if (!IsServer || !IsSpawned) return false;
+
+		foreach (var player in m_RestartPlayers)
+		{
+			if (player.Controller == null || !player.Controller.IsSpawned ||
+				player.Controller.OwnerClientId != clientId)
+			{
+				continue;
+			}
+
+			if (!TryGetSpawnTransform(player.Team, player.SlotIndex, false, out Vector3 position, out Quaternion rotation))
+			{
+				return false;
+			}
+
+			player.Controller.PrepareForRestart(position, rotation);
+			return true;
+		}
+
+		return false;
+	}
+
 	private bool TryGetSpawnTransform(ETeamType team, int slotIndex, bool useCenter, out Vector3 position, out Quaternion rotation)
 	{
 		Transform[] targetPoints = useCenter

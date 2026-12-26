@@ -30,6 +30,7 @@ internal sealed class MatchMusicController
 	internal static bool HasPendingPreload(MatchMusicSettings settings, SoundData fallback)
 	{
 		return settings == null ? AudioPreloader.IsLoading(fallback) :
+			AudioPreloader.IsLoading(settings.TutorialTrack) ||
 			AudioPreloader.IsLoading(settings.OpeningTrack) || AudioPreloader.IsLoading(settings.FinalTrack);
 	}
 
@@ -47,6 +48,15 @@ internal sealed class MatchMusicController
 			case MatchManager.EMatchState.Waiting:
 				Stop(manager, false);
 				m_State = state;
+				break;
+			case MatchManager.EMatchState.PreparingTutorial:
+			case MatchManager.EMatchState.Tutorial:
+				m_HasPlayed = false;
+				m_ReplayEnded = false;
+				m_Restoring = false;
+				m_RestartTrack = null;
+				SetGain(manager, 1f);
+				Select(settings != null ? settings.TutorialTrack : null, manager);
 				break;
 			case MatchManager.EMatchState.PreparingRestart:
 				StopForRestart(manager);
@@ -119,7 +129,8 @@ internal sealed class MatchMusicController
 			if (progress >= 1f) m_Restoring = false;
 		}
 		// 得点演出とリプレイでは新しい曲を開始せず、鳴っている曲だけを維持します。
-		if (m_State == MatchManager.EMatchState.Playing || m_State == MatchManager.EMatchState.OpeningCutscene ||
+		if (m_State == MatchManager.EMatchState.PreparingTutorial || m_State == MatchManager.EMatchState.Tutorial ||
+			m_State == MatchManager.EMatchState.Playing || m_State == MatchManager.EMatchState.OpeningCutscene ||
 			(m_State == MatchManager.EMatchState.Countdown && !m_HasPlayed))
 		{
 			m_Playback.Ensure(ref manager, origin, m_Gain, waitForLoad: true);

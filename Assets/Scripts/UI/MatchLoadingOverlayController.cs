@@ -781,8 +781,9 @@ public class MatchLoadingOverlayController : MonoBehaviour
 			return;
 		}
 
-		// カットシーンを経由せずCountdown/Playingへ進んだ場合もローディング幕を取り残さない
-		if ((state == MatchManager.EMatchState.Countdown || state == MatchManager.EMatchState.Playing) &&
+		// チュートリアル開始時や、カットシーンを経由しない開始時にローディング幕を解除します。
+		if ((state == MatchManager.EMatchState.Tutorial ||
+			state == MatchManager.EMatchState.Countdown || state == MatchManager.EMatchState.Playing) &&
 			m_IsLoadingVisible &&
 			!OpeningCutscenePlayer.IsCutsceneActive)
 		{

@@ -22,7 +22,8 @@ public class LobbyManager : NetworkBehaviour
 	[SerializeField] private string m_LevelDesignSceneName;
 	[FormerlySerializedAs("titleSceneName")]
 	[SerializeField] private string m_TitleSceneName;
-	[SerializeField] private string m_TutorialSceneName;
+	// 旧Scene設定との互換用。チュートリアルはGameScene内で実行するため遷移先には使いません。
+	[SerializeField, HideInInspector] private string m_TutorialSceneName;
 
 	[Header("外見設定")]
 	[SerializeField] private PlayerAppearanceCatalog m_AppearanceCatalog;
@@ -104,6 +105,7 @@ public class LobbyManager : NetworkBehaviour
 
 		if (IsServer)
 		{
+			TutorialManager.ClearQueuedMatch();
 			NetworkManager.Singleton.OnClientConnectedCallback += HandleClientConnected;
 			NetworkManager.Singleton.OnClientDisconnectCallback += HandleClientDisconnected;
 
@@ -350,8 +352,7 @@ public class LobbyManager : NetworkBehaviour
 		if (sceneEvent.SceneEventType == SceneEventType.Load)
 		{
 			string sceneName = sceneEvent.SceneName;
-			if (sceneName == m_GameSceneName || sceneName == m_LevelDesignSceneName ||
-				(!string.IsNullOrEmpty(m_TutorialSceneName) && sceneName == m_TutorialSceneName))
+			if (sceneName == m_GameSceneName || sceneName == m_LevelDesignSceneName)
 			{
 				m_HasGameSceneLoadStarted = true;
 				MenuButtonSound.NotifySceneExit();
@@ -975,15 +976,8 @@ public class LobbyManager : NetworkBehaviour
 			}
 		}
 
-		string targetScene;
-		if (!m_SkipTutorial && !string.IsNullOrEmpty(m_TutorialSceneName))
-		{
-			targetScene = m_TutorialSceneName;
-		}
-		else
-		{
-			targetScene = m_UseLevelDesignScene ? m_LevelDesignSceneName : m_GameSceneName;
-		}
+		string targetScene = m_UseLevelDesignScene ? m_LevelDesignSceneName : m_GameSceneName;
+		bool tutorialEnabled = !m_UseLevelDesignScene && !m_SkipTutorial;
 
 		if (!string.IsNullOrEmpty(targetScene))
 		{
@@ -996,7 +990,7 @@ public class LobbyManager : NetworkBehaviour
 
 			// 既存のロード画面を音声終了処理とシーンロードより先に表示します。
 			NotifyGameSceneLoadStartedRpc(true);
-			StartCoroutine(LoadGameSceneAfterLoadingPanel(targetScene));
+			StartCoroutine(LoadGameSceneAfterLoadingPanel(targetScene, tutorialEnabled));
 		}
 		else
 		{
@@ -1005,7 +999,7 @@ public class LobbyManager : NetworkBehaviour
 		}
 	}
 
-	private IEnumerator LoadGameSceneAfterLoadingPanel(string targetScene)
+	private IEnumerator LoadGameSceneAfterLoadingPanel(string targetScene, bool tutorialEnabled)
 	{
 		// 音声の待機時間が0秒でも、ホストのロード画面を描画する機会を設けます。
 		yield return null;
@@ -1015,9 +1009,15 @@ public class LobbyManager : NetworkBehaviour
 			yield break;
 		}
 
+		TutorialManager.QueueNextMatch(targetScene, tutorialEnabled);
 		NetworkSceneTimeoutController.LoadNetworkScene(targetScene, LoadSceneMode.Single, status =>
 		{
-			if (this == null || status == SceneEventProgressStatus.Started)
+			if (status == SceneEventProgressStatus.Started)
+			{
+				return;
+			}
+			TutorialManager.ClearQueuedMatch();
+			if (this == null)
 			{
 				return;
 			}

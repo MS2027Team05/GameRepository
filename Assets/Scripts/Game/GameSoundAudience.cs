@@ -60,6 +60,7 @@ internal static class GameSoundAudience
 		if (network == null || !network.IsClient) return false;
 		if (audience == ESoundAudience.None) return false;
 		if (network.LocalClientId == actorId) return (audience & ESoundAudience.Self) != 0;
+		if (MatchManager.Instance != null && MatchManager.Instance.ShouldHideTutorialPlayer(actorId)) return false;
 		if (audience == ESoundAudience.Everyone) return true;
 		return Includes(audience, false, actorTeam, GetListenerTeam(network));
 	}

@@ -56,9 +56,16 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 		if (!m_IsCharging || ChargeRatio < 1f || m_PlayerResource == null || !m_PlayerResource.CanAfford(RequiredCost) ||
 			m_LockOnProvider == null || !m_LockOnProvider.HasValidTarget) return false;
 
-		var ball = MatchManager.Instance != null ? MatchManager.Instance.MatchBall : null;
+		MatchManager match = MatchManager.Instance;
 		var target = m_LockOnProvider.CurrentTargetObject;
-		if (ball == null || !ball.IsSpawned || ball.IsStealing || target == null ||
+		BallController ball = match != null ? match.MatchBall : null;
+		if (match != null && match.IsTutorialIsolationActive && !match.IsTutorialFreePractice(OwnerClientId))
+		{
+			ball = target != null && m_LockOnProvider.CurrentTargetType == ELockOnTargetType.Ball
+				? target.GetComponent<BallController>() : null;
+		}
+		if (ball == null || !ball.CanInteractWithClient(OwnerClientId) ||
+			!ball.IsSpawned || ball.IsStealing || target == null ||
 			!IsInHitRange(target.transform.position)) return false;
 
 		bool targetsBall = m_LockOnProvider.CurrentTargetType == ELockOnTargetType.Ball && target == ball.gameObject;
@@ -377,6 +384,10 @@ public partial class ElectricAction : NetworkBehaviour, IElectricAction
 		{
 			return;
 		}
+
+		// 非表示のプレイヤーへの古い要求や直接の要求も受け付けません。
+		if (targetType == ELockOnTargetType.EnemyPlayer && MatchManager.Instance != null &&
+			MatchManager.Instance.ShouldSeparateTutorialPlayers(OwnerClientId, targetNetworkObject.OwnerClientId)) return;
 
 		// 対象までの距離をサーバー側でも確認
 		if (!IsInHitRange(targetNetworkObject.transform.position))

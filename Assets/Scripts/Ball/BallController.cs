@@ -1,6 +1,7 @@
 ﻿// BallController.cs
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
@@ -86,6 +87,137 @@ public partial class BallController : NetworkBehaviour
 	private float m_BaseSensorRadius;
 	private bool m_HasCachedBaseColliderRadii;
 	public bool IsMatchPaused { get; private set; }
+
+	// サーバー権限のまま練習ボールの利用者だけを指定します。HostのClientId=0も有効です。
+	private readonly NetworkVariable<ulong> m_TutorialClientId = new NetworkVariable<ulong>(ulong.MaxValue);
+	private ulong m_PendingTutorialClientId = ulong.MaxValue;
+	private readonly NetworkVariable<TutorialStepClearTiming> m_TutorialClearTiming =
+		new NetworkVariable<TutorialStepClearTiming>();
+	// 達成済みボールのColliderは物理演算には残し、プレイヤーの接地・照準検索から除外します。
+	private static readonly HashSet<Collider> m_TutorialClearingColliders = new HashSet<Collider>();
+	private Collider[] m_TutorialClearColliders;
+	private NetworkObject m_TutorialClearLocalPlayer;
+	private Collider[] m_TutorialClearLocalPlayerColliders;
+
+	public bool IsTutorialClearing => IsTutorialBall && m_TutorialClearTiming.Value.IsActive;
+
+	public bool IsTutorialBall => m_TutorialClientId.Value != ulong.MaxValue || m_PendingTutorialClientId != ulong.MaxValue;
+
+	internal void ConfigureTutorialClient(ulong clientId)
+	{
+		if (!IsSpawned) m_PendingTutorialClientId = clientId;
+	}
+
+	public bool CanInteractWithClient(ulong clientId)
+	{
+		if (IsTutorialBall) return !IsTutorialClearing && m_TutorialClientId.Value == clientId;
+		MatchManager match = MatchManager.Instance;
+		if (match == null) return true;
+		if (match.MatchState == MatchManager.EMatchState.PreparingTutorial) return false;
+		if (match.MatchState == MatchManager.EMatchState.Tutorial)
+		{
+			return match.MatchBall == this && match.IsTutorialFreePractice(clientId);
+		}
+		return true;
+	}
+
+	private void ApplyTutorialPresentation()
+	{
+		// Hostはサーバーとして全ボールを持つため、他人の練習用描画だけを止めます。
+		if (!IsClient || !IsTutorialBall || m_TutorialClientId.Value == NetworkManager.LocalClientId) return;
+
+		// 常時電撃はSpawn後のUpdateでLineRendererやPrefabを生成するため、発生元も停止します。
+		foreach (ALightningBolt effect in GetComponentsInChildren<ALightningBolt>(true))
+		{
+			effect.enabled = false;
+		}
+		// 描画専用として検証済みの階層だけを停止します。所持時に付け替えても非表示を維持します。
+		// NetworkObject・Collider・Rigidbodyを含むボール本体は有効なままです。
+		if (m_HoldAttachment != null && m_HoldAttachment.HasVisualRoot)
+		{
+			m_HoldAttachment.VisualRoot.gameObject.SetActive(false);
+		}
+		foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+		{
+			renderer.forceRenderingOff = true;
+		}
+		foreach (AudioSource source in GetComponentsInChildren<AudioSource>(true))
+		{
+			source.mute = true;
+		}
+	}
+
+	/// <summary>
+	/// 課題達成後は取得と達成判定だけを終了し、破棄までボールの物理挙動を維持します。
+	/// </summary>
+	internal void BeginTutorialClear(TutorialStepClearTiming timing)
+	{
+		if (!IsServer || !IsSpawned || !IsTutorialBall || IsTutorialClearing || !timing.IsActive) return;
+
+		m_TutorialClearTiming.Value = timing;
+		RegisterTutorialClearingColliders();
+
+		// 所持中の場合だけ解放し、プレイヤー側にボール所持の影響を残しません。
+		// 既に飛翔中・転動中の場合は、速度、回転、追尾、地形上の物理状態を変更しません。
+		if (HasHolder)
+		{
+			ReleaseBall();
+		}
+
+		// 引き寄せ途中でF8を押した場合はCanContinuePullの失敗によって既存の解除処理に進みます。
+	}
+
+	internal static bool IsTutorialClearingCollider(Collider collider) =>
+		collider != null && m_TutorialClearingColliders.Contains(collider);
+
+	private void HandleTutorialClearTimingChanged(TutorialStepClearTiming previous, TutorialStepClearTiming current)
+	{
+		if (current.IsActive) RegisterTutorialClearingColliders();
+	}
+
+	private void RegisterTutorialClearingColliders()
+	{
+		if (m_TutorialClearColliders == null)
+		{
+			m_TutorialClearColliders = GetComponentsInChildren<Collider>(true);
+			foreach (Collider collider in m_TutorialClearColliders)
+			{
+				if (collider != null) m_TutorialClearingColliders.Add(collider);
+			}
+		}
+		RefreshTutorialClearLocalCollisions();
+	}
+
+	private void RefreshTutorialClearLocalCollisions()
+	{
+		// ServerではTutorialBallManagerが全プレイヤーとの衝突を分離します。
+		// Remote Clientでも自分のキャラクターとの衝突を分離し、地形のColliderには触れません。
+		if (!IsSpawned || !IsClient || IsServer || m_TutorialClearColliders == null) return;
+		NetworkObject localPlayer = NetworkManager.LocalClient?.PlayerObject;
+		if (localPlayer == null || !localPlayer.IsSpawned) return;
+		// 所持解除の同期より先に達成状態が届いた場合は、ボール自身のColliderをPlayer側へ混入させません。
+		if (HasHolder || transform.IsChildOf(localPlayer.transform)) return;
+		if (m_TutorialClearLocalPlayer != localPlayer || m_TutorialClearLocalPlayerColliders == null)
+		{
+			m_TutorialClearLocalPlayer = localPlayer;
+			m_TutorialClearLocalPlayerColliders = localPlayer.GetComponentsInChildren<Collider>(true);
+		}
+		TutorialBallManager.IgnorePairs(m_TutorialClearColliders, m_TutorialClearLocalPlayerColliders);
+	}
+
+	private void UnregisterTutorialClearingColliders()
+	{
+		if (m_TutorialClearColliders != null)
+		{
+			foreach (Collider collider in m_TutorialClearColliders)
+			{
+				m_TutorialClearingColliders.Remove(collider);
+			}
+		}
+		m_TutorialClearColliders = null;
+		m_TutorialClearLocalPlayer = null;
+		m_TutorialClearLocalPlayerColliders = null;
+	}
 
 	private const float m_RepickupClearDistance = 2.2f;
 	private const float m_MaxRepickupLockDuration = 1.0f;
@@ -316,6 +448,8 @@ public partial class BallController : NetworkBehaviour
 	{
 		if (IsServer)
 		{
+			m_TutorialClientId.Value = m_PendingTutorialClientId;
+			m_TutorialClearTiming.Value = default;
 			m_HasHolder.Value = false;
 			m_CurrentHolderId.Value = 0;
 			m_CurrentHolderNetworkObjectId.Value = 0;
@@ -335,10 +469,13 @@ public partial class BallController : NetworkBehaviour
 			m_LastThrowerClientId.Value = 0;
 			SetMatchPaused(MatchManager.Instance != null && MatchManager.Instance.MatchState != MatchManager.EMatchState.Playing);
 		}
+		ApplyTutorialPresentation();
 		m_HasHolder.OnValueChanged +=
 			HandleHolderStateChanged;
 		m_CurrentHolderNetworkObjectId.OnValueChanged += HandleHolderObjectChanged;
 		m_PullVisualState.OnValueChanged += HandlePullVisualChanged;
+		m_TutorialClearTiming.OnValueChanged += HandleTutorialClearTimingChanged;
+		if (IsTutorialClearing) RegisterTutorialClearingColliders();
 
 		if (m_HasHolder.Value)
 		{
@@ -384,6 +521,11 @@ public partial class BallController : NetworkBehaviour
 
 	private void FixedUpdate()
 	{
+		if (IsSpawned && IsTutorialClearing)
+		{
+			// 所持・復帰などでColliderが再有効化された場合も衝突分離を維持します。
+			RefreshTutorialClearLocalCollisions();
+		}
 		if (!IsSpawned || !IsServer)
 		{
 			return;
@@ -443,6 +585,8 @@ public partial class BallController : NetworkBehaviour
 		EndThrowFlightVisual();
 		CancelPullPresentation();
 		m_PullVisualState.OnValueChanged -= HandlePullVisualChanged;
+		m_TutorialClearTiming.OnValueChanged -= HandleTutorialClearTimingChanged;
+		UnregisterTutorialClearingColliders();
 		m_FlightAudioPending = false;
 		if (m_ElectricStealCoroutine != null)
 		{
@@ -496,7 +640,7 @@ public partial class BallController : NetworkBehaviour
 		ulong holderClientId,
 		ulong holderNetworkObjectId)
 	{
-		if (!IsServer || !CanPlayMatch() || m_IsStealing)
+		if (!IsServer || !CanPlayMatch() || m_IsStealing || !CanInteractWithClient(holderClientId))
 		{
 			return false;
 		}
@@ -629,7 +773,7 @@ public partial class BallController : NetworkBehaviour
 		ulong newHolderClientId,
 		ulong newHolderNetworkObjectId)
 	{
-		if (!IsServer || m_IsStealing || !CanPlayMatch())
+		if (!IsServer || m_IsStealing || !CanPlayMatch() || !CanInteractWithClient(newHolderClientId))
 			return false;
 
 		// 攻撃側プレイヤーを取得
@@ -777,6 +921,16 @@ public partial class BallController : NetworkBehaviour
 			return false;
 		}
 
+		PlayerController targetPlayer = target.GetComponentInParent<PlayerController>();
+		if (targetPlayer != null)
+		{
+			// 個別練習のボールは実プレイヤー間のパスを禁止し、本番ボールも個別練習者へは渡しません。
+			if (IsTutorialBall || !CanInteractWithClient(targetPlayer.OwnerClientId))
+			{
+				return false;
+			}
+		}
+
 		return StartHomingPassInternal(
 			target,
 			Vector3.zero,
@@ -866,6 +1020,7 @@ public partial class BallController : NetworkBehaviour
 		PlayBallSoundRpc(EGameSound.BallThrow, m_LastReleaseOrigin, previousHolderClientId, passerTeam, GameSoundBank.Audience(EGameSound.BallThrow));
 		BeginFlightAudio(previousHolderClientId, passerTeam);
 		BallThrownServer?.Invoke(previousHolderClientId, useTransform);
+		NotifyTutorialBallAction(previousHolderClientId, useTransform ? ETutorialCondition.Pass : ETutorialCondition.Shoot);
 
 		Debug.Log(
 			"[BallController] 追尾パス開始: " +
@@ -972,8 +1127,15 @@ public partial class BallController : NetworkBehaviour
 		PlayBallSoundRpc(EGameSound.BallThrow, m_LastReleaseOrigin, previousHolderClientId, passerTeam, GameSoundBank.Audience(EGameSound.BallThrow));
 		BeginFlightAudio(previousHolderClientId, passerTeam);
 		BallThrownServer?.Invoke(previousHolderClientId, false);
+		NotifyTutorialBallAction(previousHolderClientId, ETutorialCondition.Shoot);
 
 		return true;
+	}
+
+	private void NotifyTutorialBallAction(ulong clientId, ETutorialCondition condition)
+	{
+		if (!IsServer || !IsTutorialBall) return;
+		MatchManager.Instance?.NotifyTutorialBallConditionServer(this, clientId, condition);
 	}
 
 	/// <summary>
@@ -1146,7 +1308,16 @@ public partial class BallController : NetworkBehaviour
 
 	private bool CanPlayMatch()
 	{
-		return !IsMatchPaused && (MatchManager.Instance == null || MatchManager.Instance.MatchState == MatchManager.EMatchState.Playing);
+		if (IsMatchPaused || IsTutorialClearing) return false;
+		MatchManager match = MatchManager.Instance;
+		if (IsTutorialBall)
+		{
+			return match != null && match.MatchState == MatchManager.EMatchState.Tutorial &&
+				match.IsTutorialPlayerActive(m_TutorialClientId.Value);
+		}
+		return match == null || match.MatchState == MatchManager.EMatchState.Playing ||
+			(match.MatchState == MatchManager.EMatchState.Tutorial && match.MatchBall == this &&
+				match.HasTutorialFreePracticePlayer);
 	}
 
 	/// <summary>

@@ -53,6 +53,11 @@ internal static class AudioPreloader
 		}
 		if (m_MatchSettings != null)
 		{
+			if (m_MatchSettings.TutorialTrack != m_MatchSettings.OpeningTrack &&
+				m_MatchSettings.TutorialTrack != m_MatchSettings.FinalTrack)
+			{
+				yield return m_MatchSettings.TutorialTrack;
+			}
 			yield return m_MatchSettings.OpeningTrack;
 			if (m_MatchSettings.FinalTrack != m_MatchSettings.OpeningTrack)
 			{
@@ -87,6 +92,10 @@ internal static class AudioPreloader
 		{
 			PrepareTrack(fallback);
 			return;
+		}
+		if (settings.TutorialTrack != settings.OpeningTrack && settings.TutorialTrack != settings.FinalTrack)
+		{
+			PrepareTrack(settings.TutorialTrack);
 		}
 		PrepareTrack(settings.OpeningTrack);
 		if (settings.FinalTrack != settings.OpeningTrack)

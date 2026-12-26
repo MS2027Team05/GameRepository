@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1a032f0be3364ca9b333771e1bfa41d0, type: 3}
   m_Name: MatchMusicSettings
   m_EditorClassIdentifier: Assembly-CSharp::MatchMusicSettings
+  m_Tutorial: {fileID: 11400000, guid: 5de37376c12d034428c5031ed8280d39, type: 2}
   m_Opening: {fileID: 11400000, guid: f335dc66367f4230ae386db17fd4142f, type: 2}
   m_Final: {fileID: 11400000, guid: 713d46a1960e4cb899d6f13b12d1a0da, type: 2}
   m_FinalPercent: 70

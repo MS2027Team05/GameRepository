@@ -23,6 +23,8 @@ public class PlayerOutOfBoundsRespawner : NetworkBehaviour
 	private Quaternion m_RespawnRotation;
 	private bool m_AreBoundsValid;
 	private bool m_IsRespawnRequested;
+	private int m_TutorialStepIndex = -1;
+	private PlayerController m_PlayerController;
 
 	/// <summary>
 	/// 保存された初期スポーン復帰位置を取得します。
@@ -45,6 +47,8 @@ public class PlayerOutOfBoundsRespawner : NetworkBehaviour
 		}
 
 		m_RespawnHandler = GetComponent<IPlayerRespawnHandler>();
+		m_PlayerController = GetComponent<PlayerController>();
+		SetTutorialStepIndex(-1);
 		m_RespawnPosition = transform.position;
 		m_RespawnRotation = transform.rotation;
 		m_AreBoundsValid = AreBoundsValid();
@@ -71,33 +75,89 @@ public class PlayerOutOfBoundsRespawner : NetworkBehaviour
 		}
 	}
 
+	/// <summary>
+	/// Ownerに現在の課題を設定します。負数は本番の復帰範囲を使用する指定です。
+	/// </summary>
+	internal void SetTutorialStepIndex(int stepIndex)
+	{
+		m_TutorialStepIndex = stepIndex;
+		m_IsRespawnRequested = false;
+	}
+
 	private void FixedUpdate()
 	{
-		if (!m_IsRespawnEnabled ||
-			!IsSpawned ||
-			!IsOwner ||
-			!m_AreBoundsValid)
+		if ((!m_IsRespawnEnabled && m_TutorialStepIndex < 0) || !IsSpawned || !IsOwner ||
+			m_RespawnHandler == null)
 		{
 			return;
 		}
 
-		bool isOutsideBounds = IsOutsideBounds(transform.position);
+		// 再配置中は復帰を要求しません。
+		if (m_TutorialStepIndex >= 0 && m_PlayerController != null && !m_PlayerController.IsMatchActionEnabled)
+		{
+			m_IsRespawnRequested = false;
+			return;
+		}
 
+		if (m_TutorialStepIndex >= 0)
+		{
+			MatchManager match = MatchManager.Instance;
+			// 達成演出中・移行中は旧課題の範囲へ戻さず、次の範囲内へ移動できるようにします。
+			if (match != null && match.IsTutorialIsolationActive &&
+				(!match.IsTutorialPlayerActive(OwnerClientId) ||
+				!match.TryGetTutorialStepIndex(OwnerClientId, out int activeStepIndex) ||
+				activeStepIndex != m_TutorialStepIndex))
+			{
+				m_IsRespawnRequested = false;
+				return;
+			}
+			if (match != null && match.TryGetTutorialStep(m_TutorialStepIndex, out TutorialStep step))
+			{
+				Transform spawn = step.PlayerSpawnPoint;
+				if (spawn != null)
+				{
+					if (step.Contains(transform.position))
+					{
+						m_IsRespawnRequested = false;
+					}
+					else if (!m_IsRespawnRequested)
+					{
+						m_IsRespawnRequested = true;
+						if (m_PlayerController != null)
+						{
+							m_PlayerController.RespawnForTutorialStep(m_TutorialStepIndex, spawn.position, spawn.rotation);
+						}
+						else
+						{
+							m_RespawnHandler.Respawn(spawn.position, spawn.rotation);
+						}
+					}
+				}
+			}
+			return;
+		}
+
+		if (m_AreBoundsValid)
+		{
+			TryRespawn(IsOutsideBounds(transform.position), m_RespawnPosition, m_RespawnRotation);
+		}
+	}
+
+	private void TryRespawn(bool isOutsideBounds, Vector3 position, Quaternion rotation)
+	{
 		if (!isOutsideBounds)
 		{
 			m_IsRespawnRequested = false;
 			return;
 		}
 
-		if (m_IsRespawnRequested || m_RespawnHandler == null)
+		if (m_IsRespawnRequested)
 		{
 			return;
 		}
 
 		m_IsRespawnRequested = true;
-		m_RespawnHandler.Respawn(
-			m_RespawnPosition,
-			m_RespawnRotation);
+		m_RespawnHandler.Respawn(position, rotation);
 	}
 
 	/// <summary>

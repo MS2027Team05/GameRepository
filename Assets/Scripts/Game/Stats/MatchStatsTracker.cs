@@ -567,7 +567,8 @@ public sealed class MatchStatsTracker : MonoBehaviour
 
 	private void HandleFriendlyPassCompleted(ulong passerClientId, ulong receiverClientId, float distance)
 	{
-		if (MatchManager.Instance == null || !MatchManager.Instance.IsServer)
+		if (MatchManager.Instance == null || !MatchManager.Instance.IsServer ||
+			MatchManager.Instance.MatchState != MatchManager.EMatchState.Playing)
 		{
 			return;
 		}
@@ -587,7 +588,8 @@ public sealed class MatchStatsTracker : MonoBehaviour
 		Vector3 interceptPos,
 		bool wasGoalHomingShot)
 	{
-		if (MatchManager.Instance == null || !MatchManager.Instance.IsServer)
+		if (MatchManager.Instance == null || !MatchManager.Instance.IsServer ||
+			MatchManager.Instance.MatchState != MatchManager.EMatchState.Playing)
 		{
 			return;
 		}
@@ -606,7 +608,8 @@ public sealed class MatchStatsTracker : MonoBehaviour
 
 	private void HandleBallStolenFromEnemy(ulong stealerClientId, ETeamType stealerTeam, Vector3 stealPos)
 	{
-		if (MatchManager.Instance == null || !MatchManager.Instance.IsServer)
+		if (MatchManager.Instance == null || !MatchManager.Instance.IsServer ||
+			MatchManager.Instance.MatchState != MatchManager.EMatchState.Playing)
 		{
 			return;
 		}

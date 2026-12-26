@@ -73,9 +73,19 @@ public partial class BallController
 		PlayBallImpactRpc(point, gain);
 	}
 
+	private bool ShouldMuteTutorialBallSound()
+	{
+		if (IsTutorialBall) return !CanInteractWithClient(NetworkManager.LocalClientId);
+		MatchManager match = MatchManager.Instance;
+		// 観戦端末を除き、個別練習中は本番ボールの衝突音・飛翔音なども受け取りません。
+		return match != null && match.IsTutorialIsolationActive &&
+			NetworkManager.LocalClient?.PlayerObject != null && !CanInteractWithClient(NetworkManager.LocalClientId);
+	}
+
 	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server, Delivery = RpcDelivery.Unreliable)]
 	private void PlayBallImpactRpc(Vector3 point, float gain)
 	{
+		if (ShouldMuteTutorialBallSound()) return;
 		if (!ReplayPlayer.IsReplayActive) GameSoundBank.Play(EGameSound.BallImpact, VisualTransform, point, gain);
 	}
 
@@ -83,6 +93,7 @@ public partial class BallController
 	[Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server, Delivery = RpcDelivery.Unreliable)]
 	internal void PlayBallSoundRpc(EGameSound cue, Vector3 point, ulong actorId, ETeamType team, ESoundAudience audience)
 	{
+		if (ShouldMuteTutorialBallSound()) return;
 		if (!ReplayPlayer.IsReplayActive && (cue == EGameSound.BallImpact || GameSoundAudience.CanHear(audience, actorId, team)))
 			GameSoundBank.Play(cue, VisualTransform, point);
 	}

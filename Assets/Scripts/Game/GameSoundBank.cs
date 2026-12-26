@@ -153,6 +153,43 @@ public sealed class GameSoundBank : ScriptableObject
 	/// <summary>開発時に、素材待ちの合図も端末別の履歴で確認するための通知です。</summary>
 	internal static event System.Action<EGameSound> CueUnavailable;
 
+	// 遷移開始時に既に鳴っていた他人のSEも、共有プールのHandle単位で止めます。
+	private static SoundManager m_RemoteVoiceManager;
+	private static readonly List<(ulong ClientId, SoundHandle Handle)> m_RemotePlayerVoices =
+		new List<(ulong, SoundHandle)>();
+
+	private static void RememberRemotePlayerSound(SoundManager manager, ulong clientId, SoundHandle handle)
+	{
+		if (manager == null || !handle.IsValid) return;
+		if (m_RemoteVoiceManager != manager)
+		{
+			m_RemotePlayerVoices.Clear();
+			m_RemoteVoiceManager = manager;
+		}
+		for (int i = m_RemotePlayerVoices.Count - 1; i >= 0; i--)
+		{
+			if (!manager.IsActive(m_RemotePlayerVoices[i].Handle)) m_RemotePlayerVoices.RemoveAt(i);
+		}
+		m_RemotePlayerVoices.Add((clientId, handle));
+	}
+
+	internal static void StopRemoteTutorialPlayerSounds(ulong clientId)
+	{
+		if (m_RemoteVoiceManager == null || m_RemoteVoiceManager != SoundManager.Instance)
+		{
+			m_RemotePlayerVoices.Clear();
+			m_RemoteVoiceManager = null;
+			return;
+		}
+		for (int i = m_RemotePlayerVoices.Count - 1; i >= 0; i--)
+		{
+			var voice = m_RemotePlayerVoices[i];
+			if (voice.ClientId != clientId) continue;
+			m_RemoteVoiceManager.Stop(voice.Handle);
+			m_RemotePlayerVoices.RemoveAt(i);
+		}
+	}
+
 	internal static SoundHandle Play(EGameSound cue, Transform origin, Vector3? eventPosition = null, float volumeScale = 1f)
 	{
 		return Play(cue, origin, eventPosition, volumeScale, out _);
@@ -164,6 +201,9 @@ public sealed class GameSoundBank : ScriptableObject
 		retry = false;
 		var bank = Bank;
 		if (bank == null || bank.m_Sounds == null || origin == null || (uint)cue >= bank.m_Sounds.Length) return default;
+		PlayerController actor = origin.GetComponentInParent<PlayerController>();
+		if (actor != null && actor.IsSpawned && MatchManager.Instance != null &&
+			MatchManager.Instance.ShouldHideTutorialPlayer(actor.OwnerClientId)) return default;
 		if (ReplayPlayer.IsReplayActive && !AllowsReplay(cue)) return default;
 		if (UsesGlobalAudience(cue) && !GameSoundAudience.CanHearGlobal(bank.GetAudience(cue)))
 		{
@@ -181,6 +221,7 @@ public sealed class GameSoundBank : ScriptableObject
 			origin = manager.transform;
 		}
 		SoundHandle handle = manager != null ? manager.Play(data, origin, eventPosition, volumeScale) : default;
+		if (actor != null && actor.IsSpawned && !actor.IsOwner) RememberRemotePlayerSound(manager, actor.OwnerClientId, handle);
 		retry = !handle.IsValid && manager != null && data.TryValidate(out _) &&
 			(data.Position == ESoundPosition.TwoDimensional || data.TryValidateSpatial(out _));
 		if (!handle.IsValid && Debug.isDebugBuild) CueUnavailable?.Invoke(cue);

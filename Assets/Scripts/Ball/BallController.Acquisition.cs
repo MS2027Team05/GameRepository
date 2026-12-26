@@ -138,6 +138,8 @@ public partial class BallController
 					m_ServerPullTarget = null;
 					m_IsStealing = false; m_ElectricStealCoroutine = null;
 					if (stolenFromEnemy) BallStolenFromEnemy?.Invoke(newHolderClientId, newHolderTeam, newHolderNetworkObject.transform.position);
+					// 接触取得ではなく、電撃による引き寄せ後の所持確定だけを達成通知します。
+					NotifyTutorialBallAction(newHolderClientId, ETutorialCondition.BallSteal);
 					yield break;
 				}
 				break;

@@ -134,7 +134,7 @@ public class PlayerGroundDetector : MonoBehaviour, IGroundDetector
 
 		// 1. 凹角検知: 進行方向の正面(胸〜腰の高さ)に立ち上がり壁があるかチェック
 		Vector3 wallCheckOrigin = transform.position - transform.up * 0.3f;
-		bool isWallHit = Physics.Raycast(wallCheckOrigin, currentMoveDir, out RaycastHit wallHit, 0.8f, layerMask, QueryTriggerInteraction.Ignore);
+		bool isWallHit = TutorialPhysicsQuery.Raycast(wallCheckOrigin, currentMoveDir, out RaycastHit wallHit, 0.8f, layerMask, QueryTriggerInteraction.Ignore);
 		if (m_EnableDebugDraw)
 		{
 			Debug.DrawRay(wallCheckOrigin, currentMoveDir * 0.8f, isWallHit ? Color.white : Color.gray, 0f);
@@ -153,7 +153,7 @@ public class PlayerGroundDetector : MonoBehaviour, IGroundDetector
 		{
 			float sphereRadius = m_CapsuleCollider != null ? m_CapsuleCollider.radius * 0.85f : 0.4f;
 			float castDist = Mathf.Max(0.1f, checkDist - sphereRadius);
-			bool isDownHit = Physics.SphereCast(transform.position, sphereRadius, -transform.up, out RaycastHit downHit, castDist, layerMask, QueryTriggerInteraction.Ignore);
+			bool isDownHit = TutorialPhysicsQuery.SphereCast(transform.position, sphereRadius, -transform.up, out RaycastHit downHit, castDist, layerMask, QueryTriggerInteraction.Ignore);
 			if (m_EnableDebugDraw)
 			{
 				m_DebugSphereCastOrigin = transform.position;
@@ -181,7 +181,7 @@ public class PlayerGroundDetector : MonoBehaviour, IGroundDetector
 			Vector3 footBottom = transform.position - transform.up * footDist;
 			float searchRadius = m_EdgeSearchRadius;
 
-			int hitCount = Physics.OverlapSphereNonAlloc(footBottom, searchRadius, m_OverlapColliderBuffer, layerMask, QueryTriggerInteraction.Ignore);
+			int hitCount = TutorialPhysicsQuery.OverlapSphereNonAlloc(footBottom, searchRadius, m_OverlapColliderBuffer, layerMask, QueryTriggerInteraction.Ignore);
 
 			float closestDist = float.MaxValue;
 			Collider bestCollider = null;
@@ -313,7 +313,7 @@ public class PlayerGroundDetector : MonoBehaviour, IGroundDetector
 				m_LandingSnapTimer -= Time.fixedDeltaTime;
 				m_IsGrounded = true;
 
-				if (Physics.Raycast(transform.position, -m_CurrentGroundNormal, out RaycastHit recoveryHit, footDist + 0.8f, layerMask, QueryTriggerInteraction.Ignore))
+				if (TutorialPhysicsQuery.Raycast(transform.position, -m_CurrentGroundNormal, out RaycastHit recoveryHit, footDist + 0.8f, layerMask, QueryTriggerInteraction.Ignore))
 				{
 					float dot = Vector3.Dot(m_CurrentGroundNormal, recoveryHit.normal);
 					float normalAlignSpeed = dot < 0.7f ? 25.0f : 15.0f;

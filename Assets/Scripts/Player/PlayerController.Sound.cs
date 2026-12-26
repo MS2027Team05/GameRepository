@@ -13,6 +13,10 @@ public partial class PlayerController
 	private ETeamType AudioTeam => m_AudioProfile != null ? m_AudioProfile.Team : ETeamType.None;
 	private GameObject m_AudioLockTarget;
 
+	private bool IsTutorialAudioIsolated =>
+		MatchManager.Instance != null && MatchManager.Instance.IsTutorialIsolationActive &&
+		!MatchManager.Instance.IsTutorialFreePractice(OwnerClientId);
+
 	/// <summary>長押し音は操作した端末で開始・解除し、対象が確定した瞬間にロック音を鳴らします。</summary>
 	private void UpdateActionAudio()
 	{
@@ -21,7 +25,8 @@ public partial class PlayerController
 		// 特殊移動の操作自体は変えず、音の開始だけを遅らせます。
 		bool moveHold = m_IsMoveActionHeld && Time.unscaledTimeAsDouble - m_MoveSoundHoldStarted >= GameSoundBank.SpecialMoveHoldSeconds;
 		bool holdSound = !IsStunned && (m_IsChargingElectric || m_HasStartedPassCharge || moveHold);
-		byte share = holdSound && (audience & ~ESoundAudience.Self) != 0 ? (byte)audience : (byte)0;
+		bool isolated = IsTutorialAudioIsolated;
+		byte share = !isolated && holdSound && (audience & ~ESoundAudience.Self) != 0 ? (byte)audience : (byte)0;
 		if (IsSpawned && m_SharedCharge.Value != share) m_SharedCharge.Value = share;
 		UpdateHoldPlayback(holdSound, audience);
 		if (!charging)
@@ -72,12 +77,17 @@ public partial class PlayerController
 		}
 	}
 
-	internal void EmitMovementSound(EGameSound cue, Vector3? point = null)
+	internal void EmitMovementSound(EGameSound cue, Vector3? point = null, bool localOnly = false)
 	{
 		if (!IsSpawned || !IsOwner || ReplayPlayer.IsReplayActive) return;
 		Vector3 position = point ?? transform.position;
 		var audience = GameSoundBank.Audience(cue);
 		if (audience == ESoundAudience.None) return;
+		if (localOnly || IsTutorialAudioIsolated)
+		{
+			if ((audience & ESoundAudience.Self) != 0) GameSoundBank.Play(cue, transform, position);
+			return;
+		}
 		if (audience == ESoundAudience.Self)
 		{
 			GameSoundBank.Play(cue, transform, position);
@@ -91,6 +101,7 @@ public partial class PlayerController
 	{
 		if (!IsSpawned || !IsOwner || ReplayPlayer.IsReplayActive) return;
 
+		if (IsTutorialAudioIsolated) return;
 		var others = audience & ~ESoundAudience.Self;
 		if (others != ESoundAudience.None) MovementSoundRpc(EGameSound.MenuClick, transform.position, AudioTeam, others);
 	}

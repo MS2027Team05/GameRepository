@@ -585,7 +585,7 @@ public class PlayerCameraEffect : MonoBehaviour, ICameraEffect
 		direction.Normalize();
 
 		// プレイヤーとカメラの間にSphereCastを飛ばす。
-		if (Physics.SphereCast(
+		if (TutorialPhysicsQuery.SphereCast(
 			m_CameraPivot.position,
 			m_CameraCollisionRadius,
 			direction,

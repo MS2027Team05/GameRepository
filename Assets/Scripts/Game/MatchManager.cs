@@ -23,6 +23,8 @@ public partial class MatchManager : NetworkBehaviour
 		GoalCelebration = 5,
 		GoalReplay = 6,
 		OpeningCutscene = 7,
+		Tutorial = 8,
+		PreparingTutorial = 9,
 	}
 
 	/// <summary>
@@ -103,6 +105,7 @@ public partial class MatchManager : NetworkBehaviour
 	private uint m_ActiveLocalOpeningCutsceneSequence;
 	private double m_OpeningCutsceneDeadlineTime;
 	private bool m_IsInitialKickoffPending;
+
 	private bool m_IsPostMatchReplay;
 	private bool m_HasBestGoal;
 	private float m_BestGoalScore;
@@ -259,6 +262,7 @@ public partial class MatchManager : NetworkBehaviour
 		{
 			sound.Bind(this, m_Ball);
 		}
+		EnsureTutorialStage();
 		EnsureReplayComponents();
 		EnsureOpeningCutscenePlayer();
 		EnsureStatsTracker();
@@ -267,9 +271,12 @@ public partial class MatchManager : NetworkBehaviour
 			m_GoalHighlightEvaluator = new DefaultGoalHighlightEvaluator();
 		}
 		SubscribeToNetworkVariables();
+		PlayerController.OnAnyPlayerNetworkSpawned += HandleTutorialPlayerSpawned;
 
 		if (IsServer)
 		{
+			m_TutorialManager = new TutorialManager(m_TutorialPlayers);
+			m_IsTutorialEnabledForMatch = TutorialManager.ConsumeQueuedTutorial(gameObject.scene.name);
 			NetworkManager.OnClientDisconnectCallback += HandleGoalEffectClientDisconnected;
 			m_IsInfiniteTimeEnabled.Value = IsInfiniteTimeDebugEnabled;
 			m_IsLobbyDebugInfiniteEnergyEnabled.Value = IsInfiniteEnergyLobbyDebugEnabled;
@@ -302,6 +309,9 @@ public partial class MatchManager : NetworkBehaviour
 		{
 			NetworkManager.OnClientDisconnectCallback -= HandleGoalEffectClientDisconnected;
 		}
+		// Client側で設定した本番ボールとの衝突分離も解除します。
+		m_TutorialConditionRunner.Clear();
+		m_TutorialBallManager.Clear();
 		m_ReplayPlayer?.Stop();
 		m_OpeningCutscenePlayer?.Stop();
 		m_IsLocalGoalEffectPending = false;
@@ -311,6 +321,10 @@ public partial class MatchManager : NetworkBehaviour
 		m_PendingGoalEffectClients.Clear();
 		m_PendingReplayClients.Clear();
 		m_PendingOpeningCutsceneClients.Clear();
+		m_TutorialManager = null;
+		PlayerController.OnAnyPlayerNetworkSpawned -= HandleTutorialPlayerSpawned;
+		m_TutorialPlayerIsolation.Clear();
+		PlayerNamePlate.RefreshAll();
 		UnsubscribeFromNetworkVariables();
 
 		if (Instance == this)
@@ -416,6 +430,9 @@ public partial class MatchManager : NetworkBehaviour
 
 	private void Update()
 	{
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+		CheckDebugTutorialCompletionInput();
+#endif
 		if (IsSpawned && IsClient && m_IsLocalGoalEffectPending && m_LocalGoalEffectCount == 0)
 		{
 			m_IsLocalGoalEffectPending = false;
@@ -431,10 +448,24 @@ public partial class MatchManager : NetworkBehaviour
 			m_PlayerSpawner.IsSpawned &&
 			m_PlayerSpawner.IsReady &&
 			m_Ball.IsSpawned &&
-			(AreAllDisplayClientsSceneReady() || NetworkManager.ServerTime.Time >= m_SceneReadyDeadlineTime))
+			(AreAllDisplayClientsSceneReady() || NetworkManager.ServerTime.Time >= m_SceneReadyDeadlineTime) &&
+			(!m_IsTutorialEnabledForMatch || TutorialManager.ArePlayingClientsSceneReady(NetworkManager, m_SceneReadyClients)))
 		{
 			m_IsStartRequested = false;
-			BeginRestartPreparation();
+			if (m_IsInitialKickoffPending && m_IsTutorialEnabledForMatch)
+			{
+				BeginTutorial();
+			}
+			else
+			{
+				BeginRestartPreparation();
+			}
+		}
+
+		if (m_MatchState.Value == EMatchState.PreparingTutorial ||
+			m_MatchState.Value == EMatchState.Tutorial)
+		{
+			UpdateTutorialParticipants();
 		}
 
 		if (m_MatchState.Value == EMatchState.GoalCelebration && m_PendingGoalEffectClients.Count == 0)
@@ -519,9 +550,12 @@ public partial class MatchManager : NetworkBehaviour
 		m_IsStartRequested = false;
 		m_IsTransitioningToResult = false;
 		m_IsInitialKickoffPending = true;
+		m_TutorialConditionRunner.Clear();
+		m_TutorialBallManager.Clear();
+		m_TutorialManager?.Clear();
 		m_GoalScoringTeam.Value = ETeamType.None;
 		m_IsGoalProcessing = false;
-		m_SceneReadyClients.Clear();
+		// 読込完了通知は同じScene内の試合初期化では保持し、切断・Despawn時に解除します。
 		m_PendingGoalEffectClients.Clear();
 		m_PendingReplayClients.Clear();
 		m_PendingOpeningCutsceneClients.Clear();
@@ -1099,6 +1133,13 @@ public partial class MatchManager : NetworkBehaviour
 		m_PendingGoalEffectClients.Remove(clientId);
 		m_PendingReplayClients.Remove(clientId);
 		m_PendingOpeningCutsceneClients.Remove(clientId);
+		if (m_MatchState.Value == EMatchState.PreparingTutorial ||
+			m_MatchState.Value == EMatchState.Tutorial)
+		{
+			m_TutorialConditionRunner.Remove(clientId);
+			m_TutorialBallManager.RemoveParticipant(clientId);
+			m_TutorialManager?.RemoveParticipant(clientId);
+		}
 	}
 
 	/// <summary>
@@ -1271,6 +1312,8 @@ public partial class MatchManager : NetworkBehaviour
 		// 試合終了ごとに全端末のデバッグモード設定を初期化します。
 		ResetDebugModeFlagsRpc();
 
+		m_TutorialConditionRunner.Clear();
+		m_TutorialBallManager.Clear();
 		// 動的生成されたプレイヤーNetworkObjectが次シーンへ残存しないよう一括Despawnします。
 		PlayerSpawner spawner = FindFirstObjectByType<PlayerSpawner>();
 		if (spawner != null)
@@ -1350,6 +1393,7 @@ public partial class MatchManager : NetworkBehaviour
 		m_RedScore.OnValueChanged += HandleRedScoreChanged;
 		m_BlueScore.OnValueChanged += HandleBlueScoreChanged;
 		m_IsInfiniteTimeEnabled.OnValueChanged += HandleInfiniteTimeEnabledChanged;
+		m_TutorialPlayers.OnListChanged += HandleTutorialProgressChanged;
 	}
 
 	private void UnsubscribeFromNetworkVariables()
@@ -1359,19 +1403,33 @@ public partial class MatchManager : NetworkBehaviour
 		m_RedScore.OnValueChanged -= HandleRedScoreChanged;
 		m_BlueScore.OnValueChanged -= HandleBlueScoreChanged;
 		m_IsInfiniteTimeEnabled.OnValueChanged -= HandleInfiniteTimeEnabledChanged;
+		m_TutorialPlayers.OnListChanged -= HandleTutorialProgressChanged;
 	}
 
 	private void NotifyCurrentValues()
 	{
+		ApplyTutorialStageState(m_MatchState.Value);
+		ApplyTutorialIsolationState();
 		MatchStateChanged?.Invoke(m_MatchState.Value);
 		RemainingTimeChanged?.Invoke(m_RemainingTimeSeconds.Value);
 		RedScoreChanged?.Invoke(m_RedScore.Value);
 		BlueScoreChanged?.Invoke(m_BlueScore.Value);
 		InfiniteTimeEnabledChanged?.Invoke(IsInfiniteTimeEnabled);
+		TutorialProgressChanged?.Invoke();
 	}
 
 	private void HandleMatchStateChanged(EMatchState previousValue, EMatchState newValue)
 	{
+		if (IsServer && (previousValue == EMatchState.PreparingTutorial || previousValue == EMatchState.Tutorial) &&
+			newValue != EMatchState.PreparingTutorial && newValue != EMatchState.Tutorial)
+		{
+			m_TutorialConditionRunner.Clear();
+			m_TutorialBallManager.Clear();
+		}
+		ApplyTutorialStageState(newValue);
+		bool wasIsolated = previousValue == EMatchState.PreparingTutorial || previousValue == EMatchState.Tutorial;
+		bool isIsolated = newValue == EMatchState.PreparingTutorial || newValue == EMatchState.Tutorial;
+		if (wasIsolated != isIsolated) ApplyTutorialIsolationState();
 		if (previousValue == EMatchState.GoalCelebration && newValue != EMatchState.GoalCelebration)
 		{
 			m_IsLocalGoalEffectPending = false;

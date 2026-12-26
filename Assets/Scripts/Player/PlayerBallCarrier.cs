@@ -226,7 +226,7 @@ public partial class PlayerBallCarrier :
 		BallController ballController =
 			other.GetComponentInParent<BallController>();
 
-		if (ballController == null)
+		if (ballController == null || !ballController.CanInteractWithClient(OwnerClientId))
 		{
 			return;
 		}

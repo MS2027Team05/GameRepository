@@ -58,7 +58,7 @@ public class BallOutOfBoundsRespawner : NetworkBehaviour
 
 	public override void OnNetworkSpawn()
 	{
-		if (!IsServer)
+		if (!IsServer || m_BallController.IsTutorialBall)
 		{
 			return;
 		}
@@ -88,7 +88,7 @@ public class BallOutOfBoundsRespawner : NetworkBehaviour
 
 	private void FixedUpdate()
 	{
-		if (!m_IsRespawnEnabled || !IsSpawned || !IsServer || !m_AreBoundsValid ||
+		if (!m_IsRespawnEnabled || !IsSpawned || !IsServer || !m_AreBoundsValid || m_BallController.IsTutorialBall ||
 			m_BallController.HasHolder || m_BallController.IsMatchPaused || m_BallController.IsStealing)
 		{
 			return;

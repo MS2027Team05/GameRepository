@@ -280,7 +280,7 @@ public class PlayerAimGuide : MonoBehaviour, IAimGuide
 
 		aimDirection = ray.direction.normalized;
 		// 移動用の照準Layerと射程を共用します。空間の場合もRay上に目標を設定します。
-		targetPoint = Physics.Raycast(ray, out RaycastHit hit, m_MaxAimDistance,
+		targetPoint = TutorialPhysicsQuery.Raycast(ray, out RaycastHit hit, m_MaxAimDistance,
 			m_AimTargetLayers, QueryTriggerInteraction.Ignore)
 			? hit.point
 			: ray.GetPoint(m_MaxAimDistance);
@@ -310,7 +310,7 @@ public class PlayerAimGuide : MonoBehaviour, IAimGuide
 			cameraTransform.position,
 			aimDirection.normalized);
 
-		if (!Physics.Raycast(
+		if (!TutorialPhysicsQuery.Raycast(
 			ray,
 			out RaycastHit hit,
 			m_MaxAimDistance,
@@ -741,7 +741,7 @@ public class PlayerAimGuide : MonoBehaviour, IAimGuide
 		Vector3 rayStart =
 			candidatePoint + currentNormal * m_SurfaceCheckHeight;
 
-		if (!Physics.Raycast(
+		if (!TutorialPhysicsQuery.Raycast(
 			rayStart,
 			-currentNormal,
 			out RaycastHit hit,

@@ -206,6 +206,13 @@ public class PlayerNamePlate : MonoBehaviour
 	{
 		if (m_NameText == null) return;
 
+		if (m_NetworkObject != null && MatchManager.Instance != null &&
+			MatchManager.Instance.ShouldHideTutorialPlayer(m_NetworkObject.OwnerClientId))
+		{
+			m_NameText.gameObject.SetActive(false);
+			return;
+		}
+
 		// 自端末プレイヤーかつ非表示設定が有効な場合は非表示
 		bool isLocalOwner = (m_NetworkObject != null && m_NetworkObject.IsOwner);
 		if (isLocalOwner && m_HideOnLocalPlayer)

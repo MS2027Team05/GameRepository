@@ -591,6 +591,7 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		{
 			if (ball == null ||
 				!ball.gameObject.activeInHierarchy ||
+				(m_NetworkObject != null && !ball.CanInteractWithClient(m_NetworkObject.OwnerClientId)) ||
 				IsBallHeldByAlly(ball, players))
 			{
 				continue;
@@ -616,7 +617,10 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 		ref ELockOnTargetType bestType,
 		ref float bestScore)
 	{
-		if (players == null || players.Length == 0)
+		MatchManager match = MatchManager.Instance;
+		if (players == null || players.Length == 0 ||
+			(match != null && match.IsTutorialIsolationActive &&
+				(m_NetworkObject == null || !match.IsTutorialFreePractice(m_NetworkObject.OwnerClientId))))
 		{
 			return;
 		}
@@ -631,6 +635,12 @@ public class LockOnManager : MonoBehaviour, ILockOnProvider
 			if (profile == null ||
 				profile.gameObject == gameObject ||
 				!profile.gameObject.activeInHierarchy)
+			{
+				continue;
+			}
+
+			if (match != null && m_NetworkObject != null &&
+				match.ShouldSeparateTutorialPlayers(m_NetworkObject.OwnerClientId, profile.OwnerClientId))
 			{
 				continue;
 			}

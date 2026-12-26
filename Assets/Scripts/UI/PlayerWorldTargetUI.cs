@@ -418,6 +418,14 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			return;
 		}
 
+		// 個別課題中はこのクラスが担当する3種類のマーカーだけを隠します。
+		MatchManager match = MatchManager.Instance;
+		if (match != null && match.ShouldHideTutorialMarkers(m_LocalNetworkObject.OwnerClientId))
+		{
+			HideAllMarkers();
+			return;
+		}
+
 		// 一定間隔で対象を検索します。
 		if (Time.time >= m_NextRefreshTime)
 		{
@@ -437,10 +445,24 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	/// </summary>
 	private void RefreshTargets()
 	{
-		// ボールは未取得時のみ検索
-		if (m_BallController == null)
+		// 自由練習および本番のマーカーは個人用ではなく試合用ボールを参照します。
+		MatchManager match = MatchManager.Instance;
+		if (match != null && match.MatchBall != null)
 		{
-			m_BallController = FindFirstObjectByType<BallController>();
+			m_BallController = match.MatchBall;
+		}
+		else if (m_BallController == null || m_BallController.IsTutorialBall)
+		{
+			m_BallController = null;
+			// 管理対象の試合用ボールがないシーンでも個人用ボールは表示しません。
+			foreach (BallController ball in FindObjectsByType<BallController>(FindObjectsSortMode.None))
+			{
+				if (!ball.IsTutorialBall)
+				{
+					m_BallController = ball;
+					break;
+				}
+			}
 		}
 
 		// ゴールを検索(初回のみシーンから取得して再利用)
@@ -1039,6 +1061,7 @@ public class PlayerWorldTargetUI : MonoBehaviour
 	/// </summary>
 	private void UpdatePlayerMarkers()
 	{
+		MatchManager match = MatchManager.Instance;
 		foreach (var pair in m_PlayerMarkers)
 		{
 			PlayerMarker marker = pair.Value;
@@ -1046,6 +1069,14 @@ public class PlayerWorldTargetUI : MonoBehaviour
 			if (marker.m_Target == null ||
 				marker.m_View == null)
 			{
+				continue;
+			}
+
+			// 自由練習中でも、まだ個別課題にいる味方は表示しません。
+			if (match != null && match.ShouldSeparateTutorialPlayers(
+				m_LocalNetworkObject.OwnerClientId, marker.m_OwnerClientId))
+			{
+				SetObjectActiveIfChanged(marker.m_View.m_Root, false);
 				continue;
 			}
 
